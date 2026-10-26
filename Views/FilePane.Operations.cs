@@ -1,0 +1,689 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using DirTrail.Models;
+using DirTrail.Services;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace DirTrail.Views;
+
+public sealed partial class FilePane
+{
+    internal string[] PinnedLegacyVerbs { get; set; } = Array.Empty<string>();
+    internal Task<LegacyContextMenu.Entry[]> GetLegacyCustomizationEntriesAsync()
+    {
+        var selection = SelectedEntries();
+        return LegacyContextMenu.GetEntriesAsync(selection.Length > 0
+            ? selection.Select(item => item.FullPath).ToArray() : new[] { _currentPath });
+    }
+    private async Task PopulatePinnedLegacyAsync(string[] paths, MenuFlyoutSubItem menu, MenuFlyoutItem placeholder, Func<bool> isCurrent)
+    {
+        var pinned = (string[])PinnedLegacyVerbs.Clone();
+        AppLog.Write("legacy-pinned", "query requested=" + string.Join(",", pinned)
+            + " count=" + paths.Length + " types=" + string.Join(",", paths.Select(Path.GetExtension).Distinct()));
+        try
+        {
+            var entries = await LegacyContextMenu.GetEntriesAsync(paths, backgroundSubmenu: true);
+            AppLog.Write("legacy-pinned", "available=" + string.Join(",", entries.Select(item => item.Verb)));
+            if (!isCurrent()) return;
+            int position = menu.Items.IndexOf(placeholder);
+            if (position < 0) { AppLog.Write("legacy-pinned", "discard: menu request expired"); return; }
+            menu.Items.RemoveAt(position);
+            var inserted = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string verb in pinned.Concat(ShowLegacyShellMenu ? entries.Select(entry => entry.Verb) : Array.Empty<string>()))
+            {
+                var entry = LegacyContextMenu.FindPinnedEntry(entries, verb, paths);
+                if (entry is null) { AppLog.Write("legacy-pinned", "missing verb=" + verb); continue; }
+                if (!inserted.Add(entry.Verb)) continue;
+                AppLog.Write("legacy-pinned", $"insert requested={verb} verb={entry.Verb} enabled={entry.Enabled}");
+                var item = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8A5", FontSize = 16 }, Text = entry.Title, IsEnabled = entry.Enabled && !_modernCommandRunning };
+                item.Click += async (_, _) =>
+                {
+                    if (_modernCommandRunning) return;
+                    _modernCommandRunning = true;
+                    item.IsEnabled = false;
+                    try { await LegacyContextMenu.InvokePinnedAsync(paths, OwnerWindowHandle, entry.Verb); }
+                    catch (Exception ex) { SetCopyStatus("実行できませんでした", ex.Message, InfoBarSeverity.Error); }
+                    finally { _modernCommandRunning = false; RefreshLocation(); }
+                };
+                var segments = entry.Title.Split(" › ", StringSplitOptions.RemoveEmptyEntries);
+                System.Collections.Generic.IList<MenuFlyoutItemBase> children = menu.Items;
+                for (int i = 0; i < segments.Length - 1; i++)
+                {
+                    var group = children.OfType<MenuFlyoutSubItem>().FirstOrDefault(candidate => candidate.Text == segments[i]);
+                    if (group is null) { group = new MenuFlyoutSubItem { Text = segments[i] }; children.Add(group); }
+                    children = group.Items;
+                }
+                item.Text = segments.Length > 0 ? segments[^1] : entry.Title;
+                children.Add(item);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!isCurrent()) return;
+            placeholder.Text = "旧メニューの項目を取得できませんでした";
+            AppLog.Write("context-menu", "extension query incomplete", ex);
+        }
+    }
+
+    internal bool ShowLegacyShellMenu { get; set; }
+    internal bool ShowModernShellMenu { get; set; }
+    internal string ContextMenuCommands { get; set; } = ContextMenuLayout.DefaultOrder;
+    internal string HiddenModernCommands { get; set; } = "";
+    internal string ModernCommandOrder { get; set; } = "";
+    internal Task<ExplorerCommands.Entry[]> GetModernCustomizationEntriesAsync()
+    {
+        var selection = SelectedEntries();
+        return selection.Length > 0
+            ? ExplorerCommands.GetAsync(selection.Select(x => x.FullPath).ToArray(), selection.Select(x => x.IsDirectory).ToArray())
+            : ExplorerCommands.GetAsync(new[] { _currentPath }, new[] { true });
+    }
+
+    private async Task ShowLegacyMenuAsync(string[] paths)
+    {
+        try { await LegacyContextMenu.ShowAsync(paths, applicationOwner: OwnerWindowHandle); }
+        catch (Exception ex) { SetCopyStatus("Windowsメニューを開けませんでした", ex.Message, InfoBarSeverity.Error); }
+        finally { RefreshLocation(); }
+    }
+
+    private bool _modernCommandRunning;
+    private async Task PopulateModernMenuAsync(FileItem[] selection, MenuFlyoutSubItem menu, MenuFlyoutItem placeholder, Func<bool> isCurrent)
+    {
+        string[] paths = selection.Select(item => item.FullPath).ToArray();
+        try
+        {
+            var entries = await ExplorerCommands.GetAsync(paths, selection.Select(item => item.IsDirectory).ToArray(),
+                HiddenModernCommands.Split(',', StringSplitOptions.RemoveEmptyEntries), backgroundSubmenu: true);
+            MenuFlyoutItemBase Convert(ExplorerCommands.Entry entry)
+            {
+                if (entry.Children.Length > 0)
+                {
+                    var parent = new MenuFlyoutSubItem { Icon = new FontIcon { Glyph = "\uE8A5", FontSize = 16 }, Text = entry.Title, IsEnabled = entry.Enabled && !_modernCommandRunning };
+                    _ = SetModernMenuIconAsync(parent, entry.IconLocation);
+                    foreach (var child in entry.Children) parent.Items.Add(Convert(child));
+                    return parent;
+                }
+                var command = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8A5", FontSize = 16 }, Text = entry.Title, IsEnabled = entry.Enabled && !_modernCommandRunning };
+                _ = SetModernMenuIconAsync(command, entry.IconLocation);
+                command.Click += async (_, _) =>
+                {
+                    if (_modernCommandRunning) return;
+                    _modernCommandRunning = true;
+                    command.IsEnabled = false;
+                    try { await ExplorerCommands.InvokeAsync(entry, paths); }
+                    catch (Exception ex) { SetCopyStatus("実行できませんでした", ex.Message, InfoBarSeverity.Error); }
+                    finally { _modernCommandRunning = false; command.IsEnabled = entry.Enabled; RefreshLocation(); }
+                };
+                return command;
+            }
+            if (!isCurrent()) return;
+            int insertion = menu.Items.IndexOf(placeholder);
+            if (insertion < 0) return;
+            menu.Items.RemoveAt(insertion);
+            var hidden = HiddenModernCommands.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var order = ModernCommandOrder.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var entry in entries.Where(entry => !hidden.Contains(entry.ClassId.ToString("D")))
+                .OrderBy(entry => { int index = Array.FindIndex(order, id => id.Equals(entry.ClassId.ToString("D"), StringComparison.OrdinalIgnoreCase)); return index < 0 ? int.MaxValue : index; }))
+                menu.Items.Insert(insertion++, Convert(entry));
+            if (menu.Items.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "利用できる項目はありません", IsEnabled = false });
+        }
+        catch (Exception ex)
+        {
+            if (!isCurrent()) return;
+            placeholder.Text = "拡張を読み込めませんでした";
+            AppLog.Write("context-menu", "extension query incomplete", ex);
+        }
+    }
+    private async Task SetModernMenuIconAsync(MenuFlyoutItemBase item, string? location)
+    {
+        if (string.IsNullOrWhiteSpace(location)) return;
+        try
+        {
+            var size = ShellIconService.PixelSize(16, XamlRoot?.RasterizationScale ?? 1);
+            var bytes = await ShellIconService.GetCommandIconAsync(location, size);
+            if (bytes is null) return;
+            var icon = new ImageIcon { Source = await PreviewImages.GetAsync(bytes) };
+            if (item is MenuFlyoutItem command) command.Icon = icon;
+            else if (item is MenuFlyoutSubItem parent) parent.Icon = icon;
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Menu icon: {ex.Message}"); }
+    }
+
+    private FileItem[] SelectedEntries() => FileList.SelectedItems.OfType<FileItem>().Where(x => x.Name != "..").ToArray();
+
+    internal Func<Task> CaptureOperation(string command)
+    {
+        var entries = SelectedEntries();
+        string parent = _currentPath;
+        if (IsPortableLocation && command is not ("Open" or "Copy" or "CopyPath" or "CopyNames" or "FolderPath" or "Paste" or "Rename" or "Delete")) return () => Task.CompletedTask;
+        if (NetworkShares.IsServer(parent) && command is "Cut" or "Copy" or "Paste" or "Rename" or "Delete")
+            return () => Task.CompletedTask;
+        return command switch
+        {
+            "Open" => () => OpenEntriesAsync(entries),
+            "Properties" => () => ShowPropertiesAsync(entries, parent),
+            "Cut" => () => SetClipboardAsync(true, entries),
+            "Copy" => () => SetClipboardAsync(false, entries),
+            "Paste" => () => PasteAsync(parent),
+            "Rename" => () => RenameSelectedAsync(entries),
+            "Delete" => () => DeleteSelectedAsync(entries),
+            "CopyPath" => () => CopyPathsAsync(false, entries, parent),
+            "CopyNames" => () => CopyNamesAsync(entries),
+            "FolderPath" => () => CopyPathsAsync(true, entries, parent),
+            _ => () => Task.CompletedTask
+        };
+    }
+
+    private Task CopyNamesAsync(FileItem[] entries)
+    {
+        try
+        {
+            if (entries.Length == 0) return Task.CompletedTask;
+            var data = new DataPackage();
+            data.SetText(string.Join(Environment.NewLine, entries.Select(item => item.Name)));
+            Clipboard.SetContent(data);
+            Clipboard.Flush();
+            PaneStatus.Text = $"{entries.Length}件の名前をコピー";
+        }
+        catch (Exception ex) { SetCopyStatus("コピーできませんでした", ex.Message, InfoBarSeverity.Error); }
+        return Task.CompletedTask;
+    }
+
+    private async Task TransferToOtherPaneAsync(FileItem[] entries, FilePane other, string destination, bool move)
+    {
+        if (PortableLocation.IsPortable(destination))
+        {
+            if (!move && PortableLocation.CanWriteTo(destination) && entries.Length > 0 && !entries.Any(item => item.IsPortable) && !other.IsOperationBusy)
+                await CopyPortableToAsync(entries.Select(item => item.FullPath).ToArray(), destination);
+            return;
+        }
+        if (entries.Any(item => item.IsPortable))
+        {
+            if (move || entries.Any(item => PortableLocation.Parts(item.FullPath).Length < 2)) return;
+            await CopyPortableToAsync(entries.Select(item => item.FullPath).ToArray(), destination);
+            return;
+        }
+        if (NetworkShares.IsServer(_currentPath) || NetworkShares.IsServer(destination)) return;
+        if (_copyInProgress || other._copyInProgress || entries.Length == 0) return;
+        _copyInProgress = other._copyInProgress = true;
+        var sourceParents = entries.Select(item => System.IO.Path.GetDirectoryName(item.FullPath)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        try
+        {
+            var paths = entries.Select(item => item.FullPath).ToArray();
+            bool done = move ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
+                : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
+            SetCopyStatus(done ? (move ? "移動完了" : "コピー完了") : "操作を中断しました", "", done ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        }
+        catch (Exception ex) { SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error); }
+        finally
+        {
+            _copyInProgress = other._copyInProgress = false;
+            FilesCopied?.Invoke(this, destination);
+            if (move)
+                foreach (string source in sourceParents) FilesCopied?.Invoke(this, source);
+        }
+    }
+
+    internal Task CopyPathsAsync(bool currentFolder, FileItem[]? selection = null, string? parent = null)
+    {
+        try
+        {
+            var paths = currentFolder ? new[] { parent ?? _currentPath } : (selection ?? SelectedEntries()).Select(x => x.FullPath).ToArray();
+            if (paths.Length == 0 || paths.Any(string.IsNullOrEmpty)) return Task.CompletedTask;
+            var data = new DataPackage();
+            data.SetText(string.Join(Environment.NewLine, paths.Select(p => $"\"{p}\"")));
+            Clipboard.SetContent(data);
+            Clipboard.Flush();
+            SetCopyStatus("パスをコピーしました", $"{paths.Length}件", InfoBarSeverity.Informational);
+        }
+        catch (Exception ex) { SetCopyStatus("パスをコピーできませんでした", ex.Message, InfoBarSeverity.Error); }
+        return Task.CompletedTask;
+    }
+
+    private MenuFlyoutSubItem NewItemMenu(MenuFlyout owner)
+    {
+        string parent = _currentPath;
+        var menu = new MenuFlyoutSubItem { Text = "新規作成", Icon = new SymbolIcon(Symbol.Add), IsEnabled = !IsPortableLocation && !_copyInProgress && !string.IsNullOrEmpty(_currentPath) };
+        var folder = new MenuFlyoutItem { Text = "フォルダー (Ctrl+Shift+N)", Icon = new SymbolIcon(Symbol.Folder) };
+        folder.Click += async (_, _) => await CreateAfterMenuClosedAsync(owner, true, parent);
+        var text = new MenuFlyoutItem { Text = "テキスト文書", Icon = new SymbolIcon(Symbol.Page) };
+        text.Click += async (_, _) => await CreateAfterMenuClosedAsync(owner, false, parent);
+        menu.Items.Add(folder);
+        menu.Items.Add(text);
+        return menu;
+    }
+
+    internal void ShowNewMenu(FrameworkElement anchor)
+    {
+        var menu = new MenuFlyout();
+        var entries = NewItemMenu(menu);
+        while (entries.Items.Count > 0)
+        {
+            var item = entries.Items[0];
+            entries.Items.RemoveAt(0);
+            item.IsEnabled = entries.IsEnabled;
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(anchor);
+    }
+
+    private async Task CreateItemAsync(bool folder, string? destination = null)
+    {
+        string parent = destination ?? _currentPath;
+        if (PortableLocation.IsPortable(parent) || NetworkShares.IsServer(parent)) return;
+        if (_copyInProgress || string.IsNullOrEmpty(parent)) return;
+        _copyInProgress = true;
+        try
+        {
+            CancelInlineEdit();
+            string path = await NewItemService.CreateUniqueAsync(parent, folder);
+            if (string.Equals(parent, _currentPath, StringComparison.OrdinalIgnoreCase))
+            {
+                // Reveal the created item even when a filter/files-only view would hide it.
+                FilterBox.Text = "";
+                if (folder) FilesOnly = false;
+                _selectionAfterRefresh = new[] { path };
+                await LoadDirectoryAsync(parent, NavigationKind.Refresh);
+                await BeginCreatedItemEditAsync(path);
+            }
+            if (OtherPane is { } other) _ = other.RefreshAfterCopyAsync(parent);
+        }
+        catch (Exception ex) { SetCopyStatus("作成できませんでした", ex.Message, InfoBarSeverity.Error); }
+        finally { _copyInProgress = false; }
+    }
+
+    internal async Task SetClipboardAsync(bool cut, FileItem[]? selection = null)
+    {
+        if (_copyInProgress) return;
+        var entries = selection ?? SelectedEntries();
+        if (entries.Any(item => item.IsPortable) && (cut || entries.Any(item => PortableLocation.Parts(item.FullPath).Length < 2))) return;
+        if (entries.Length == 0) return;
+        _copyInProgress = true;
+        try
+        {
+            await FileClipboard.SetAsync(entries, cut, OwnerWindowHandle);
+            SetCopyStatus(cut ? "切り取りを準備しました" : "クリップボードにコピーしました",
+                $"{entries.Length}件。貼り付け先で Ctrl+V を押してください。", InfoBarSeverity.Informational);
+        }
+        catch (Exception ex) { AppLog.Write("clipboard", "set failed", ex); SetCopyStatus("クリップボードに設定できませんでした", ex.Message, InfoBarSeverity.Error); }
+        finally { _copyInProgress = false; }
+    }
+
+    internal async Task PasteAsync(string? target = null)
+    {
+        string destination = target ?? _currentPath;
+        if (PortableLocation.IsPortable(destination) && !PortableLocation.CanWriteTo(destination)) return;
+        string operationId = Guid.NewGuid().ToString("N");
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        string stage = "start";
+        void Trace(string message, Exception? ex = null) => AppLog.Write("paste",
+            $"id={operationId} stage={stage} elapsed={timer.ElapsedMilliseconds}ms destination={destination} {message}", ex);
+        Trace($"busy={_copyInProgress}");
+        if (_copyInProgress || string.IsNullOrEmpty(destination)) { Trace("ignored"); return; }
+        _copyInProgress = true;
+        string[] paths = Array.Empty<string>();
+        bool attempted = false;
+        try
+        {
+            uint sequence = FileClipboard.GetClipboardSequenceNumber();
+            stage = "get-clipboard";
+            var data = Clipboard.GetContent();
+            if (data.Contains(FileClipboard.PortableFormat))
+            {
+                var json = await data.GetDataAsync(FileClipboard.PortableFormat) as string;
+                var portablePaths = System.Text.Json.JsonSerializer.Deserialize<string[]>(json ?? "[]") ?? Array.Empty<string>();
+                if (portablePaths.Length == 0 || portablePaths.Length > 10000 || portablePaths.Any(path => path is null || !PortableLocation.IsPortable(path)))
+                    throw new InvalidOperationException("端末のコピー情報が不正です。");
+                attempted = true;
+                await PortableDeviceService.CopyPathsAsync(portablePaths, destination, System.Threading.CancellationToken.None);
+                SetCopyStatus("コピーが完了しました", destination, InfoBarSeverity.Success);
+                return;
+            }
+            stage = "read-clipboard";
+            Trace($"formats={string.Join(",", data.AvailableFormats)} sequence={sequence}");
+            paths = (await FileDropData.ReadAsync(data)).ToArray();
+            Trace($"count={paths.Length} sources={System.Text.Json.JsonSerializer.Serialize(paths)}");
+            if (paths.Length == 0) return;
+            stage = "read-effect";
+            bool move = await FileClipboard.IsMoveAsync(data);
+            if (PortableLocation.IsPortable(destination))
+            {
+                if (move) throw new InvalidOperationException("端末へは切り取りではなく、コピーして貼り付けてください。");
+                attempted = true;
+                await PortableDeviceService.CopyPathsAsync(paths, destination, System.Threading.CancellationToken.None);
+                SetCopyStatus("コピーが完了しました", destination, InfoBarSeverity.Success);
+                return;
+            }
+            stage = "shell-operation";
+            Trace($"move={move}");
+            string title = move ? "移動" : "コピー";
+            SetCopyStatus(title + "中", $"{paths.Length}件 → {destination}", InfoBarSeverity.Informational);
+            attempted = true;
+            bool completed = move
+                ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
+                : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
+            Trace($"completed={completed}");
+            stage = "completion";
+            // Skipped and same-folder moves must not invalidate the clipboard or tell the source to delete anything.
+            bool allMoved = move && completed && await DirectoryWork.RunAsync(() => paths.All(p => !File.Exists(p) && !Directory.Exists(p)));
+            if (completed && (!move || allMoved))
+            {
+                try { data.ReportOperationCompleted(move ? DataPackageOperation.Move : DataPackageOperation.Copy); }
+                catch (Exception ex) { LogDragDrop($"Clipboard completion notification: {ex.Message}"); }
+                if (allMoved && sequence == FileClipboard.GetClipboardSequenceNumber()) Clipboard.Clear();
+            }
+            SetCopyStatus(completed ? title + "処理が完了しました" : title + "は中断されました",
+                completed ? destination : "一部だけ処理されている場合があります。", completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        }
+        catch (Exception ex) { Trace("failed", ex); SetCopyStatus("貼り付けできませんでした", ex.Message, InfoBarSeverity.Error); }
+        finally
+        {
+            _copyInProgress = false;
+            if (attempted) NotifyChanges(paths, destination);
+        }
+    }
+
+    private void NotifyChanges(string[] paths, string? destination = null)
+    {
+        foreach (var folder in paths.Select(Path.GetDirectoryName).Append(destination)
+            .Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+            FilesCopied?.Invoke(this, folder!);
+    }
+
+    internal async Task DeleteSelectedAsync(FileItem[]? selection = null)
+    {
+        if (_copyInProgress) return;
+        string[] paths = (selection ?? SelectedEntries()).Select(x => x.FullPath).ToArray();
+        if (paths.Any(PortableLocation.IsPortable)) { await DeletePortableAsync(paths); return; }
+        if (paths.Length == 0) return;
+        _copyInProgress = true;
+        bool attempted = false;
+        try
+        {
+            attempted = true;
+            bool completed = await ShellCopyService.DeleteAsync(paths, OwnerWindowHandle);
+            SetCopyStatus(completed ? "削除処理が完了しました" : "削除は中断されました",
+                "表示を更新します。", completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        }
+        catch (Exception ex) { SetCopyStatus("削除できませんでした", ex.Message, InfoBarSeverity.Error); }
+        finally { _copyInProgress = false; if (attempted) NotifyChanges(paths); }
+    }
+
+    internal async Task RenameSelectedAsync(FileItem[]? selection = null)
+    {
+        if (_copyInProgress) return;
+        var entries = selection ?? SelectedEntries();
+        if (entries.Any(item => item.IsPortable))
+        {
+            if (entries.Length == 1 && PortableLocation.CanModify(entries[0].FullPath)) await BeginCreatedItemEditAsync(entries[0].FullPath);
+            return;
+        }
+        if (entries.Length > 1) { await MultiRenameAsync(entries); return; }
+        if (entries.Length != 1) return;
+        var entry = entries[0];
+        string? parent = Path.GetDirectoryName(entry.FullPath);
+        if (parent is null) return;
+        // Search results can refer to an item outside the currently displayed folder.
+        if (!string.Equals(parent, _currentPath, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await LoadDirectoryAsync(parent, NavigationKind.Navigate)) return;
+        }
+        FilterBox.Text = "";
+        await BeginCreatedItemEditAsync(entry.FullPath);
+    }
+
+    private async void FileList_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_inlineEditor is not null) return;
+        bool control = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;
+        bool shift = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0;
+        bool alt = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & CoreVirtualKeyStates.Down) != 0;
+        if (alt)
+        {
+            if (e.Key == VirtualKey.Enter && !control && !shift) { e.Handled = true; await ShowPropertiesAsync(SelectedEntries(), _currentPath); }
+            return;
+        }
+        Task? task = null;
+        if (control && shift)
+        {
+            if (e.Key == VirtualKey.N) { e.Handled = true; task = CreateItemAsync(true); }
+            else if (e.Key == VirtualKey.C) { e.Handled = true; task = CopyPathsAsync(false); }
+        }
+        else if (control && !shift)
+        {
+            switch (e.Key)
+            {
+                case VirtualKey.C: e.Handled = true; task = SetClipboardAsync(false); break;
+                case VirtualKey.X: e.Handled = true; task = SetClipboardAsync(true); break;
+                case VirtualKey.V: e.Handled = true; task = PasteAsync(); break;
+                case VirtualKey.A: e.Handled = true; FileList.SelectAll(); break;
+                case VirtualKey.Z: e.Handled = true; task = UndoCopyAsync(false); break;
+                case VirtualKey.Y: e.Handled = true; task = UndoCopyAsync(true); break;
+            }
+        }
+        else if (!control && !shift)
+        {
+            if (e.Key == VirtualKey.Enter) { e.Handled = true; task = OpenEntriesAsync(SelectedEntries()); }
+            if (e.Key == VirtualKey.Delete) { e.Handled = true; task = DeleteSelectedAsync(); }
+            else if (e.Key == VirtualKey.F2) { e.Handled = true; task = RenameSelectedAsync(); }
+        }
+        if (task is not null) await task;
+    }
+
+    private async Task UndoCopyAsync(bool redo)
+    {
+        if (_copyInProgress || OtherPane?.IsOperationBusy == true) return;
+        string? action = ShellCopyService.HistoryAction(redo);
+        if (action is null) { PaneStatus.Text = redo ? "やり直せる操作はありません" : "元に戻せる操作はありません"; return; }
+        var other = OtherPane;
+        _copyInProgress = true;
+        if (other is not null) other._copyInProgress = true;
+        try
+        {
+            var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ElementTheme.Dark,
+                Title = redo ? $"{action}をやり直す" : $"{action}を元に戻す",
+                Content = redo ? $"直前に取り消した{action}を再実行します。" : action == "移動" ? "移動した項目を元の場所に戻します。" : "直前のコピーで作成した項目を削除します。コピー元は残ります。",
+                PrimaryButtonText = redo ? "やり直す" : "元に戻す", CloseButtonText = "キャンセル" };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            foreach (string folder in await ShellCopyService.UndoCopyAsync(OwnerWindowHandle, redo)) FilesCopied?.Invoke(this, folder);
+            PaneStatus.Text = redo ? $"{action}をやり直しました" : $"{action}を元に戻しました";
+        }
+        catch (Exception ex) { SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Warning); }
+        finally { _copyInProgress = false; if (other is not null) other._copyInProgress = false; RefreshLocation(); other?.RefreshLocation(); }
+    }
+
+    // Use the same built-in WinUI symbols as the shared command bar.
+    // Each item gets its own IconElement so XAML never shares a visual parent.
+    private static IconElement? StandardMenuIcon(string label)
+    {
+        Symbol? symbol = ContextMenuLayout.IdForLabel(label) switch
+        {
+            "open" => Symbol.OpenFile,
+            "tab" => Symbol.NewWindow,
+            "properties" => Symbol.Setting,
+            "copy" or "names" or "other-copy" => Symbol.Copy,
+            "cut" => Symbol.Cut,
+            "paste" => Symbol.Paste,
+            "rename" => Symbol.Rename,
+            "delete" => Symbol.Delete,
+            "path" or "folder-path" => Symbol.Link,
+            "other-move" => Symbol.Forward,
+            "new" => Symbol.Add,
+            _ => label is "Windowsの旧メニュー" or "このフォルダーのWindowsメニュー"
+                ? Symbol.More : null
+        };
+        return symbol is { } value ? new SymbolIcon(value) : null;
+    }
+
+    private int _contextMenuRequest;
+    private void FileList_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+        int request = ++_contextMenuRequest;
+        var position = e.GetPosition(FileList);
+        string location = _currentPath;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var pending = new System.Collections.Generic.List<Func<Task>>();
+        Activated?.Invoke(this, EventArgs.Empty);
+        DependencyObject? element = e.OriginalSource as DependencyObject;
+        while (element is not null && element != FileList && element is not ListViewItem)
+            element = VisualTreeHelper.GetParent(element);
+        if (element is ListViewItem { Content: FileItem clickedItem })
+        {
+            if (!FileList.SelectedItems.Contains(clickedItem)) { FileList.SelectedItems.Clear(); FileList.SelectedItem = clickedItem; }
+        }
+        else FileList.SelectedItems.Clear();
+        int count = SelectedEntries().Length;
+        var menu = new MenuFlyout();
+        var actions = new System.Collections.Generic.Dictionary<MenuFlyoutItem, Func<Task>>();
+        void Add(string text, Func<Task> action, bool enabled)
+        {
+            if (IsPortableLocation)
+            {
+                string? id = ContextMenuLayout.IdForLabel(text);
+                enabled &= id is "copy" or "path" or "folder-path" or "other-copy" or "paste" or "rename" or "delete" || text is "開く (Enter)" or "新しいタブで開く" or "ファイル名のコピー";
+                if (id is "copy" or "other-copy") enabled &= CanCopySelection;
+                if (id is "rename" or "delete") enabled &= SelectedEntries().All(item => PortableLocation.CanModify(item.FullPath));
+                if (id == "rename") enabled &= count == 1;
+            }
+            var command = new MenuFlyoutItem { Text = text, Icon = StandardMenuIcon(text), IsEnabled = enabled && (!_copyInProgress || text == "開く (Enter)") };
+            command.Click += async (_, _) => await action();
+            actions.Add(command, action);
+            menu.Items.Add(command);
+        }
+        if (count > 0) Add("開く (Enter)", CaptureOperation("Open"), count > 0);
+        if (count == 1) Add("プレビュー (Space)", ShowQuickLookAsync, true);
+        if (SelectedEntries() is { Length: 1 } selected && selected[0].IsDirectory)
+        {
+            string tabPath = selected[0].FullPath;
+            Add("新しいタブで開く", () => AddTabAsync(tabPath), true);
+        }
+        Add("プロパティ (Alt+Enter)", CaptureOperation("Properties"), count > 0 || !string.IsNullOrEmpty(_currentPath));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("コピー (Ctrl+C)", CaptureOperation("Copy"), count > 0);
+        Add("切り取り (Ctrl+X)", CaptureOperation("Cut"), count > 0);
+        Add("この場所に貼り付け (Ctrl+V)", CaptureOperation("Paste"),
+            FileClipboard.CanPaste(_currentPath, _copyInProgress, FileClipboard.HasFiles()));
+        Add("名前の変更 (F2)", CaptureOperation("Rename"), count > 0);
+        var sizeTargets = SelectedEntries().Where(item => item.IsDirectory).ToArray();
+        if (sizeTargets.Length > 0) Add("フォルダー容量を取得", () => CalculateFolderSizesAsync(sizeTargets), true);
+        Add("削除 (Delete)", CaptureOperation("Delete"), count > 0);
+        if (count > 0) Add("パスのコピー (Ctrl+Shift+C)", CaptureOperation("CopyPath"), count > 0);
+        if (count > 0) Add("ファイル名のコピー", CaptureOperation("CopyNames"), count > 0);
+        if (count > 0 && OtherPane is { } other)
+        {
+            var selection = SelectedEntries();
+            string destination = other.CurrentPath;
+            Add("反対のペインへコピー", () => TransferToOtherPaneAsync(selection, other, destination, false), count > 0 && destination.Length > 0 && (!other.IsPortableLocation || !IsPortableLocation && PortableLocation.CanWriteTo(destination)) && !other.IsOperationBusy);
+            Add("反対のペインへ移動", () => TransferToOtherPaneAsync(selection, other, destination, true), count > 0 && destination.Length > 0 && !other.IsPortableLocation && !other.IsOperationBusy);
+        }
+        if (count == 0) Add("現在の場所をツリーに表示", () => { RevealInTreeRequested?.Invoke(this, EventArgs.Empty); return Task.CompletedTask; }, !string.IsNullOrEmpty(_currentPath));
+        Add("現在のフォルダーのパスをコピー", CaptureOperation("FolderPath"), !string.IsNullOrEmpty(_currentPath));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(NewItemMenu(menu));
+        var shellSelection = SelectedEntries();
+        bool closed = false;
+        menu.Closed += (_, _) => closed = true;
+        bool IsCurrent() => !closed && request == _contextMenuRequest && IsLoaded && location == _currentPath &&
+            shellSelection.Select(item => item.FullPath).SequenceEqual(SelectedEntries().Select(item => item.FullPath));
+        if (!IsPortableLocation && (ShowLegacyShellMenu || PinnedLegacyVerbs.Length > 0) && shellSelection.Length > 0)
+        {
+            var sub = new MenuFlyoutSubItem { Text = "Windows の旧メニュー" };
+            var loading = new MenuFlyoutItem { Text = "読み込み中…", IsEnabled = false };
+            sub.Items.Add(loading);
+            string[] paths = shellSelection.Select(item => item.FullPath).ToArray();
+            var native = new MenuFlyoutItem { Text = "従来のWindowsメニューを開く…" };
+            native.Click += async (_, _) => await ShowLegacyMenuAsync(paths);
+            sub.Items.Add(native);
+            menu.Items.Add(sub);
+            pending.Add(() => PopulatePinnedLegacyAsync(paths, sub, loading, IsCurrent));
+        }
+        if (!IsPortableLocation && ShowModernShellMenu && shellSelection.Length > 0)
+        {
+            var sub = new MenuFlyoutSubItem { Text = "Windows 11 のメニュー" };
+            var loading = new MenuFlyoutItem { Text = "読み込み中…", IsEnabled = false };
+            sub.Items.Add(loading);
+            menu.Items.Add(sub);
+            pending.Add(() => PopulateModernMenuAsync(shellSelection, sub, loading, IsCurrent));
+        }
+        var built = menu.Items.Where(item => item is not MenuFlyoutSeparator).ToArray();
+        menu.Items.Clear();
+        string Label(MenuFlyoutItemBase item) => item switch { MenuFlyoutItem command => command.Text, MenuFlyoutSubItem sub => sub.Text, _ => "" };
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
+        };
+        foreach (string id in ContextMenuLayout.PrimaryCommands)
+        {
+            var command = built.OfType<MenuFlyoutItem>().First(item => ContextMenuLayout.IdForLabel(item.Text) == id);
+            var button = new Button
+            {
+                Content = StandardMenuIcon(command.Text),
+                IsEnabled = command.IsEnabled,
+                Width = 40,
+                Height = 36,
+                Padding = new Thickness(8),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0)
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, command.Text);
+            ToolTipService.SetToolTip(button, command.Text);
+            var action = actions[command];
+            button.Click += async (_, _) =>
+            {
+                // Release menu focus before inline editing or showing an operation dialog.
+                menu.Hide();
+                await action();
+            };
+            row.Children.Add(button);
+        }
+        var host = new MenuFlyoutItem
+        {
+            Template = (ControlTemplate)Application.Current.Resources["ContextCommandRowTemplate"],
+            Tag = row,
+            MinWidth = ContextMenuLayout.PrimaryCommands.Length * 44 + 4
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(host,
+            Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        host.GotFocus += (_, args) =>
+        {
+            if (args.OriginalSource == host)
+                row.Children.OfType<Button>().FirstOrDefault(button => button.IsEnabled)
+                    ?.Focus(host.FocusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Programmatic);
+        };
+        menu.Items.Add(host);
+        var remaining = ContextMenuLayout.Parse(ContextMenuCommands).Where(id => !ContextMenuLayout.IsPrimary(id))
+            .SelectMany(id => built.Where(item => ContextMenuLayout.IdForLabel(Label(item)) == id)).ToArray();
+        if (remaining.Length > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var item in remaining) menu.Items.Add(item);
+        var shellItems = built.Where(item => ContextMenuLayout.IdForLabel(Label(item)) is null).ToArray();
+        if (menu.Items.Count > 0 && shellItems.Length > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var item in shellItems) menu.Items.Add(item);
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "設定で表示項目を選択してください", IsEnabled = false });
+        AppLog.Write("context-menu", $"show request={request} elapsedMs={clock.ElapsedMilliseconds} items={menu.Items.Count} x={position.X:0} y={position.Y:0}");
+        try
+        {
+            menu.ShowAt(FileList, position);
+            // Schedule after ShowAt so even synchronously available metadata cannot delay the parent menu.
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
+            {
+                if (!IsCurrent()) return;
+                try { await Task.WhenAll(pending.Select(load => load())); }
+                catch (Exception ex) { AppLog.Write("context-menu", "submenu load failed", ex); }
+                AppLog.Write("context-menu", $"submenus request={request} elapsedMs={clock.ElapsedMilliseconds} current={IsCurrent()}");
+            });
+        }
+        catch (Exception ex) { AppLog.Write("context-menu", "show failed", ex); }
+        e.Handled = true;
+    }
+}

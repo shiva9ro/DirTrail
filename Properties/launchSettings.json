@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "DirTrail (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "DirTrail (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

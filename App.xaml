@@ -1,0 +1,41 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="DirTrail.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:DirTrail">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- Other merged dictionaries here -->
+            </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <!-- Keep selection, hover, borders and semantic status colors distinct. -->
+                    <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="LayerFillColorAltBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="ContentDialogBackground" Color="#FF000000" />
+                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="#FF000000" />
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FF000000" />
+                    <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FF000000" />
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#FF000000" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FF000000" />
+                    <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="TabViewBackground" Color="#FF000000" />
+                    <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="#FF000000" />
+                    <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF000000" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <ControlTemplate x:Key="ContextCommandRowTemplate" TargetType="MenuFlyoutItem">
+                <ContentPresenter Content="{TemplateBinding Tag}" Margin="4,2" />
+            </ControlTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

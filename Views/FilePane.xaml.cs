@@ -1,0 +1,847 @@
+﻿using System;
+using System.IO;
+using Windows.ApplicationModel.DataTransfer;
+using System.Linq;
+using System.Collections.Generic;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using DirTrail.Models;
+using DirTrail.Services;
+using Windows.Storage;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace DirTrail.Views;
+
+public sealed partial class FilePane : UserControl
+{
+    private readonly FileSystemService _fileSystemService = new();
+    private readonly BulkObservableCollection<FileItem> _items = new();
+    private NavigationHistory _history = new();
+    private bool _operationBusy;
+    private bool _copyInProgress
+    {
+        get => _operationBusy;
+        set { _operationBusy = value; if (!value) ReleaseBackgroundItems(); CommandStateChanged?.Invoke(this, EventArgs.Empty); }
+    }
+    public event EventHandler? CommandStateChanged;
+    internal event EventHandler? RevealInTreeRequested;
+    internal bool IsOperationBusy => _copyInProgress || _inlineEditor is not null;
+    internal bool CanAcceptExternalOpen => _inlineEditor is null && !_copyInProgress && !_switchingTabs && _navigationCancellation is null && _currentPath.Length > 0;
+    internal FilePane? OtherPane { get; set; }
+    internal bool FilesOnly { get; private set; }
+    internal bool ShowHidden { get; private set; }
+    internal bool ShowSystem { get; private set; }
+    internal void SetHiddenVisibility(bool hidden, bool system)
+    { ShowHidden = hidden; ShowSystem = system; ApplySort(); SaveFolderViewSettings(); }
+    internal void RefreshFileNames() { foreach (var item in _directoryItems) item.RefreshDisplayName(); }
+    internal void SetFilesOnly(bool value) { FilesOnly = value; ApplySort(); }
+    internal bool IsPortableLocation => PortableLocation.IsPortable(_currentPath);
+    internal bool CanModifyPortableSelection => SelectedEntries() is { Length: > 0 } entries && entries.All(item => PortableLocation.CanModify(item.FullPath));
+    internal bool CanCopySelection => SelectedEntries() is { Length: > 0 } selection && selection.All(item => !item.IsPortable || PortableLocation.Parts(item.FullPath).Length > 1);
+    internal int SelectionCount => SelectedEntries().Length;
+    internal int ViewMode => _viewMode;
+    internal string SortColumn => _sortColumn;
+    internal bool SortDescending => _sortDescending;
+    private CancellationTokenSource? _navigationCancellation;
+    private int _navigationVersion;
+    private string[]? _selectionAfterRefresh;
+    private string? _pendingRefresh;
+    private enum NavigationKind { Navigate, Refresh, Back, Forward }
+    public IntPtr OwnerWindowHandle { get; set; }
+    public event EventHandler<string>? FilesCopied;
+
+    public event EventHandler? Activated;
+    public event EventHandler<string>? CurrentPathChanged;
+    public event EventHandler<string>? LocationVisited;
+
+    public string CurrentPath => _currentPath;
+    private string? _pendingStartupPath;
+    internal string SessionPath => _pendingStartupPath ?? _currentPath;
+
+    public void NavigateTo(string path) => LoadDirectory(path);
+    internal Func<string, Task<bool>>? AddressCommandHandler { get; set; }
+    internal int NavigationVersion => _navigationVersion;
+    internal int AddressInputVersion { get; private set; }
+
+    internal async Task OpenSearchResultAsync(string path, bool directory)
+    {
+        string target = directory ? path : Path.GetDirectoryName(path)!;
+        await LoadDirectoryAsync(target, NavigationKind.Navigate);
+        if (!directory && string.Equals(_currentPath, target, StringComparison.OrdinalIgnoreCase))
+        {
+            FilterBox.Text = "";
+            var item = _items.FirstOrDefault(entry => string.Equals(entry.FullPath, path, StringComparison.OrdinalIgnoreCase));
+            if (item is not null) { FileList.SelectedItem = item; FileList.ScrollIntoView(item); }
+        }
+    }
+
+    public void SetActive(bool active)
+    {
+        PathBox.BorderBrush = active
+            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 55, 145, 225))
+            : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 100, 100, 100));
+        PathBox.BorderThickness = new Thickness(1);
+    }
+
+    private string _currentPath = string.Empty;
+    private string _sortColumn = "Name";
+    private bool _sortDescending;
+    private readonly List<FileItem> _directoryItems = new();
+    private readonly Dictionary<FilePreview, FileItem> _previews = new();
+    private int _viewMode;
+    private double PreviewSize => _viewMode switch { 2 => 48, 3 => 96, 4 => 160, _ => 24 };
+
+    private void FileList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (AppLog.DetailedLogging)
+            AppLog.Write("preview-detail", $"container pane={Name} recycle={args.InRecycleQueue} phase={args.Phase} item={(args.Item as FileItem)?.FullPath} root={args.ItemContainer.ContentTemplateRoot?.GetType().Name}");
+        if (!args.InRecycleQueue && args.ItemContainer.ContentTemplateRoot is Grid { Name: "DetailsRow" } row)
+            ApplyColumnWidths(row);
+        if (args.ItemContainer.ContentTemplateRoot is FrameworkElement root && root.FindName("Preview") is FilePreview preview)
+        {
+            preview.Loaded -= Preview_Loaded;
+            preview.Loaded += Preview_Loaded;
+            preview.Unloaded -= Preview_Unloaded;
+            preview.Unloaded += Preview_Unloaded;
+            if (args.InRecycleQueue)
+            {
+                _previews.Remove(preview);
+                preview.SetItem(null, false);
+            }
+            else if (args.Item is FileItem item)
+            {
+                _previews[preview] = item;
+                preview.SetItem(item, _viewMode >= 2, PreviewSize);
+            }
+        }
+    }
+
+    private void Preview_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FilePreview { Item: { } item } preview)
+        {
+            _previews[preview] = item;
+            preview.SetItem(item, _viewMode >= 2, PreviewSize);
+        }
+    }
+
+    private void Preview_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FilePreview preview)
+            DispatcherQueue.TryEnqueue(() => { if (!preview.IsLoaded) _previews.Remove(preview); });
+    }
+
+    internal void SetViewMode(int mode, bool persist = true)
+    {
+        if (mode < 0 || mode > 4 || mode == _viewMode) return;
+        CancelInlineEdit();
+        _viewMode = mode;
+        var selected = FileList.SelectedItems.OfType<FileItem>().ToArray();
+        FileList.ItemTemplate = (DataTemplate)Resources[_viewMode == 0 ? "DetailsTemplate" : _viewMode == 1 ? "ListTemplate" : "TilesTemplate"];
+        FileList.ItemsPanel = (ItemsPanelTemplate)Resources[_viewMode switch { 2 => "MediumTilesPanel", 3 => "LargeTilesPanel", 4 => "ExtraLargeTilesPanel", _ => "RowsPanel" }];
+        ColumnHeaders.Visibility = _viewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, _viewMode >= 2, PreviewSize);
+        foreach (var item in selected) if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
+        if (persist) SaveFolderViewSettings();
+        CommandStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public FilePane()
+    {
+        InitializeComponent();
+        InitializeMouseSelection();
+        InitializeDirectoryWatching();
+        InitializeTabs();
+        CloseControls.Configure(CopyStatus);
+
+        FileList.ItemsSource = _items;
+        FileList.SelectionChanged += (_, _) => { QueueSelectionStatus(); CommandStateChanged?.Invoke(this, EventArgs.Empty); };
+        Unloaded += (_, _) => { _navigationCancellation?.Cancel(); CancelFolderSizes(); CancelInlineEdit(); };
+        // Include pointer events already handled by child controls such as ListView and TextBox.
+        AddHandler(UIElement.PointerPressedEvent,
+            new PointerEventHandler(Pane_PointerPressed), true);
+        GotFocus += (sender, args) =>
+        {
+            if (AppLog.DetailedLogging)
+            {
+                var focus = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot);
+                AppLog.Write("focus-detail", $"pane-got-focus pane={Name} path={_currentPath} source={args.OriginalSource?.GetType().Name} focus={focus?.GetType().Name}:{(focus as FrameworkElement)?.Name} inline={_inlineEditor is not null}");
+            }
+            Activated?.Invoke(this, EventArgs.Empty);
+        };
+    }
+
+
+    // Keep transfer diagnostics available for physical Explorer interoperability checks.
+    private static void LogDragDrop(string message) => AppLog.Write("dragdrop", message);
+
+    private IReadOnlyList<string> _dragPaths = Array.Empty<string>();
+    private Task<IReadOnlyList<string>>? _dragRead;
+    private int _dragVersion;
+    private DataPackageOperation DropEffect(DragEventArgs e, IReadOnlyList<string> paths, string destination) =>
+        NetworkShares.IsServer(destination) ? DataPackageOperation.None : (DataPackageOperation)DropOperationPolicy.Choose(paths, destination, (uint)e.AllowedOperations,
+            e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Control),
+            e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Shift),
+            e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Alt));
+
+    private async void FileList_DragEnter(object sender, DragEventArgs e)
+    {
+        LogDragDrop($"DragEnter entry pane={Name} target={_currentPath}");
+        var storageItems = e.DataView.Contains(StandardDataFormats.StorageItems);
+        LogDragDrop($"Formats={string.Join(",", e.DataView.AvailableFormats)} storageItems={storageItems}");
+        e.AcceptedOperation = DataPackageOperation.None;
+        if (!CanReceiveCopy(e)) return;
+        int version = ++_dragVersion;
+        _dragPaths = Array.Empty<string>();
+        var deferral = e.GetDeferral();
+        try
+        {
+            _dragRead = FileDropData.ReadAsync(e.DataView);
+            var paths = await _dragRead;
+            if (version != _dragVersion) return;
+            _dragPaths = paths;
+            e.AcceptedOperation = DropEffect(e, paths, GetDropDestination(e));
+        }
+        catch (Exception ex) { LogDragDrop("DragEnter read: " + ex.Message); }
+        finally { deferral.Complete(); }
+    }
+
+    private void FileList_DragOver(object sender, DragEventArgs e)
+    {
+        // DragOver fires repeatedly; log only DragEnter / Drop / DragLeave.
+        e.AcceptedOperation = CanReceiveCopy(e) ? DropEffect(e, _dragPaths, GetDropDestination(e)) : DataPackageOperation.None;
+        if (e.AcceptedOperation != DataPackageOperation.None)
+            e.DragUIOverride.Caption = (e.AcceptedOperation == DataPackageOperation.Move ? "移動先: " : "コピー先: ") + GetDropDestination(e);
+    }
+
+    private void FileList_DragLeave(object sender, DragEventArgs e)
+    {
+        LogDragDrop($"DragLeave target={_currentPath}");
+        _dragVersion++;
+        _dragPaths = Array.Empty<string>();
+        _dragRead = null;
+    }
+
+    private async void FileList_Drop(object sender, DragEventArgs e)
+    {
+        LogDragDrop($"Drop entry pane={Name} target={GetDropDestination(e)}");
+        e.Handled = true;
+        var deferral = e.GetDeferral();
+        e.AcceptedOperation = DataPackageOperation.None;
+        if (!CanReceiveCopy(e)) { deferral.Complete(); return; }
+        _copyInProgress = true;
+        string destination = GetDropDestination(e); // Capture before any asynchronous work.
+        bool attempted = false;
+        string[] movedParents = Array.Empty<string>();
+        try
+        {
+            // Prefer the complete Shell path list; never concatenate duplicate formats.
+            var paths = await (_dragRead ?? FileDropData.ReadAsync(e.DataView));
+            LogDragDrop($"Received count={paths.Count}");
+            foreach (var path in paths)
+                LogDragDrop($"Received {path}");
+            if (paths.Count == 0) return;
+            var effect = DropEffect(e, paths, destination);
+            if (effect == DataPackageOperation.None) return;
+            bool move = effect == DataPackageOperation.Move;
+            if (move) movedParents = paths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            SetCopyStatus(move ? "移動中" : "コピー中", "", InfoBarSeverity.Informational);
+            attempted = true;
+            LogDragDrop($"CopyStart count={paths.Count} destination={destination}");
+            bool completed = move ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
+                : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
+            e.AcceptedOperation = completed ? effect : DataPackageOperation.None;
+            LogDragDrop($"CopyEnd completed={completed} destination={destination}");
+            SetCopyStatus(completed ? (move ? "移動完了" : "コピー完了") : "操作を中断しました",
+                "", completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        }
+        catch (Exception ex)
+        {
+            LogDragDrop($"ReceiveError {ex}");
+            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+        }
+        finally
+        {
+            _copyInProgress = false;
+            _dragVersion++; _dragPaths = Array.Empty<string>(); _dragRead = null;
+            deferral.Complete();
+            if (attempted) FilesCopied?.Invoke(this, destination);
+            if (attempted)
+                foreach (string parent in movedParents) FilesCopied?.Invoke(this, parent);
+        }
+    }
+
+    private bool CanReceiveCopy(DragEventArgs e) =>
+        !IsPortableLocation && !_copyInProgress && (e.AllowedOperations & (DataPackageOperation.Copy | DataPackageOperation.Move)) != 0 &&
+        (e.DataView.Contains(StandardDataFormats.StorageItems) || e.DataView.Contains(FileDropData.Format));
+
+    private string GetDropDestination(DragEventArgs e)
+    {
+        var element = e.OriginalSource as DependencyObject;
+        while (element is not null && element != FileList)
+        {
+            if (element is ListViewItem { Content: FileItem item })
+                return item.IsDirectory && item.Name != ".." ? item.FullPath : _currentPath;
+            element = VisualTreeHelper.GetParent(element);
+        }
+        return _currentPath;
+    }
+
+    private void SetCopyStatus(string title, string message, InfoBarSeverity severity)
+    {
+        if (severity is InfoBarSeverity.Success or InfoBarSeverity.Informational)
+        {
+            CopyStatus.IsOpen = false;
+            PaneStatus.Text = title;
+            return;
+        }
+        CopyStatus.Title = title;
+        CopyStatus.Message = message;
+        CopyStatus.Severity = severity;
+        CopyStatus.IsOpen = true;
+    }
+
+    public async System.Threading.Tasks.Task RefreshAfterCopyAsync(string destination)
+    {
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(_currentPath), Path.TrimEndingDirectorySeparator(destination), StringComparison.OrdinalIgnoreCase)) return;
+        if (_navigationCancellation is not null) { _pendingRefresh = destination; return; }
+        await LoadDirectoryAsync(destination, NavigationKind.Refresh, background: true);
+    }
+
+    private bool _nativeSourceRunning;
+    private Windows.Foundation.Point? _nativeDragOrigin;
+    private ListViewItem? _nativeDragItem;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+    private static bool IsNativeLeftButtonDown => (GetAsyncKeyState(1) & 0x8000) != 0;
+
+    private void TryStartNativeDrag(PointerRoutedEventArgs e)
+    {
+        if (IsPortableLocation) return;
+        if (_nativeDragOrigin is not { } origin || _nativeDragItem is not { } container || _nativeSourceRunning) return;
+        if (!IsNativeLeftButtonDown) { _nativeDragOrigin = null; _nativeDragItem = null; return; }
+        var point = e.GetCurrentPoint(FileList).Position;
+        if (Math.Abs(point.X - origin.X) < 5 && Math.Abs(point.Y - origin.Y) < 5) return;
+        _nativeDragOrigin = null; _nativeDragItem = null;
+        if (_copyInProgress || NetworkShares.IsServer(_currentPath)) return;
+        if (FileList.ItemFromContainer(container) is not FileItem item || item.Name == "..") return;
+        var paths = (FileList.SelectedItems.Contains(item) ? FileList.SelectedItems.OfType<FileItem>() : new[] { item })
+            .Where(entry => entry.Name != "..").Select(entry => entry.FullPath).ToArray();
+        container.ReleasePointerCaptures();
+        EndMouseSelection();
+        e.Handled = true;
+        StartNativeDrag(paths);
+    }
+
+    private void FileList_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        e.Cancel = true; // All sources and targets use OLE, including same-window drags.
+    }
+
+    internal event Action<FilePane, string[]>? LocalDragRequested;
+    internal void EndLocalDrag()
+    {
+        _nativeSourceRunning = false;
+        _nativeDragCount = 0;
+        ClearNativeDropFeedback();
+        EndMouseSelection();
+    }
+    private void StartNativeDrag(string[] paths)
+    {
+        if (_nativeSourceRunning || OleFileSender.IsRunning || _copyInProgress || paths.Length == 0) return;
+        _nativeSourceRunning = true;
+        _nativeDragCount = paths.Length;
+        ShowNativeDropFeedback($"{paths.Length} 項目をドラッグ中");
+        try
+        {
+            if (LocalDragRequested is null) EndLocalDrag();
+            else LocalDragRequested(this, paths);
+        }
+        catch { EndLocalDrag(); throw; }
+    }
+    private void FileList_DragStarting(UIElement sender, DragStartingEventArgs e)
+    {
+        e.AllowedOperations = DataPackageOperation.Copy | DataPackageOperation.Move;
+    }
+
+    private void FileList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs e)
+    {
+        LogDragDrop($"DragItemsCompleted result={e.DropResult}");
+        if (e.DropResult == DataPackageOperation.Move) RefreshLocation();
+    }
+
+    internal async Task InitializeLocationAsync(string path)
+    {
+        bool network = path.StartsWith(@"\\", StringComparison.Ordinal);
+        if (!network && Path.IsPathFullyQualified(path))
+        {
+            try { network = new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network; }
+            catch (ArgumentException) { }
+            catch (IOException) { }
+        }
+        if (network)
+        {
+            // Restore the location immediately, but start network I/O only after startup unlocks the UI.
+            _pendingStartupPath = path;
+            PathBox.Text = path;
+            UpdateAddressCrumbs();
+            UpdateTabLocation(path);
+            PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
+            PaneStatus.Text = "接続待ち…";
+            RestoreNetworkButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        await LoadDirectoryAsync(path, NavigationKind.Navigate);
+        if (string.IsNullOrEmpty(_currentPath))
+            await LoadDirectoryAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), NavigationKind.Navigate);
+    }
+
+    internal void StartPendingNetworkRestore()
+    {
+        if (_pendingStartupPath is { } path)
+        {
+            AppLog.Write("startup-network", $"connect path={path}");
+            _ = LoadDirectoryAsync(path, NavigationKind.Navigate);
+        }
+    }
+
+    private void RestoreNetwork_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingStartupPath is { } path) NavigateTo(path);
+    }
+
+    private void LoadDirectory(string path, bool addHistory = true)
+    {
+        if (_switchingTabs) return;
+        _ = LoadDirectoryAsync(path, addHistory ? NavigationKind.Navigate : NavigationKind.Refresh);
+    }
+
+    private async Task<bool> LoadDirectoryAsync(string path, NavigationKind kind, bool background = false)
+    {
+        if (_backgroundSuspended) return false;
+        using var measurement = !background && kind != NavigationKind.Refresh ? DirectoryBench.NavigationMeasurement.Begin("DirTrail", path) : null;
+        if (!background)
+        {
+            CancelInlineEdit();
+            // Dismiss the previous operation's notice on explicit navigation/refresh.
+            // Watcher refreshes must not erase a message the user is reading.
+            CopyStatus.IsOpen = false;
+            RestoreNetworkButton.Visibility = Visibility.Collapsed;
+        }
+        if (kind != NavigationKind.Refresh || !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
+            CancelFolderSizes();
+        _navigationCancellation?.Cancel();
+        using var cancellation = new CancellationTokenSource();
+        _navigationCancellation = cancellation;
+        int version = ++_navigationVersion;
+        LoadingIndicator.IsActive = !background;
+        LoadingIndicator.Visibility = background ? Visibility.Collapsed : Visibility.Visible;
+        if (!background) PaneStatus.Text = "読み込み中…";
+        bool portableCommitted = false, portableFinished = false;
+        try
+        {
+            path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("フォルダーのパスを入力してください。");
+            bool portable = PortableLocation.IsPortable(path);
+            if (!portable) path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path,
+                string.IsNullOrEmpty(_currentPath) || IsPortableLocation ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : _currentPath));
+            FileItem[] entries;
+            int skippedPortableItems = 0;
+            if (portable)
+            {
+                var readToken = cancellation.Token;
+                void Heartbeat()
+                {
+                    // Timeout means no progress, not a limit on the size of a folder.
+                    if (!readToken.IsCancellationRequested)
+                        try { cancellation.CancelAfter(TimeSpan.FromSeconds(30)); }
+                        catch (ObjectDisposedException) { } // A native call can return after navigation has ended.
+                }
+                Heartbeat();
+                var progress = new Progress<PortableReadProgress>(update =>
+                {
+                    if (portableFinished || version != _navigationVersion || readToken.IsCancellationRequested) return;
+                    bool first = !portableCommitted;
+                    if (first)
+                    {
+                        if (kind == NavigationKind.Back) _history.Back(_currentPath);
+                        else if (kind == NavigationKind.Forward) _history.Forward(_currentPath);
+                        else if (kind == NavigationKind.Navigate) _history.Navigate(_currentPath, path);
+                        bool changed = !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
+                        _currentPath = path;
+                        _pendingStartupPath = null;
+                        WatchDirectory(path);
+                        _watchRetryTimer.Stop();
+                        ConnectionStatus.Visibility = Visibility.Collapsed;
+                        RestoreNetworkButton.Visibility = Visibility.Collapsed;
+                        GroupByCreated = false;
+                        if (changed) FilterBox.Text = "";
+                        UpdateTabLocation(path);
+                        PathBox.Text = path;
+                        UpdateAddressCrumbs();
+                        PaneTitle.Text = PortableDeviceService.DisplayName(path);
+                        portableCommitted = true;
+                        if (changed) CurrentPathChanged?.Invoke(this, path);
+                    }
+                    _directoryItems.Clear();
+                    _directoryItems.AddRange(update.Items);
+                    ApplySort(incremental: !first);
+                    PaneStatus.Text = $"{update.Items.Length:N0} 項目を読み込み済み…";
+                    CommandStateChanged?.Invoke(this, EventArgs.Empty);
+                });
+                (entries, skippedPortableItems) = await PortableDeviceService.RunAsync(
+                    () => PortableDeviceService.ReadLocationAsync(path, readToken, progress, Heartbeat), readToken, waitForPrevious: true);
+                portableFinished = true;
+            }
+            else entries = await DirectoryWork.RunAsync(() => _fileSystemService.GetEntries(path).ToArray(), cancellation.Token);
+            FolderViewSettings? settings = null;
+            if (!portable && kind != NavigationKind.Refresh && !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                try { settings = await FolderViewSettingsStore.Shared.LoadAsync(path); }
+                catch (Exception ex)
+                {
+                    SetCopyStatus("表示設定を読み込めませんでした", ex.Message, InfoBarSeverity.Warning);
+                }
+            }
+            if (version != _navigationVersion) return false;
+            ConnectionStatus.Visibility = Visibility.Collapsed;
+            _watchRetryTimer.Stop();
+            WatchDirectory(path);
+            if (background && string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase) &&
+                _directoryItems.Count == entries.Length &&
+                _directoryItems.Select(ItemSnapshot).ToHashSet().SetEquals(entries.Select(ItemSnapshot))) return true;
+            // Commit path and history together only after a successful directory read.
+            if (!portableCommitted)
+            {
+                if (kind == NavigationKind.Back) _history.Back(_currentPath);
+                else if (kind == NavigationKind.Forward) _history.Forward(_currentPath);
+                else if (kind == NavigationKind.Navigate) _history.Navigate(_currentPath, path);
+            }
+            bool pathChanged = !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
+            bool visited = kind != NavigationKind.Refresh && pathChanged;
+            if (kind != NavigationKind.Refresh || _pendingStartupPath is not null)
+            {
+                _pendingStartupPath = null;
+                RestoreNetworkButton.Visibility = Visibility.Collapsed;
+            }
+            if (visited) FilterBox.Text = "";
+            _currentPath = path;
+            UpdateTabLocation(path);
+            WatchDirectory(path);
+            if (!background || pathChanged)
+            {
+                PathBox.Text = path;
+                UpdateAddressCrumbs();
+            }
+            PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
+            double? scroll = kind == NavigationKind.Refresh && !_switchingTabs ? VisualChild<ScrollViewer>(FileList)?.VerticalOffset : null;
+            bool reuseRows = !pathChanged && !_switchingTabs && (background || kind == NavigationKind.Refresh);
+            if (reuseRows)
+            {
+                var previous = _directoryItems.ToDictionary(item => item.FullPath, StringComparer.OrdinalIgnoreCase);
+                var changedPreviews = new HashSet<FileItem>();
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    if (!previous.TryGetValue(entries[i].FullPath, out var old) || old.IsDirectory != entries[i].IsDirectory) continue;
+                    if (old.UpdateFrom(entries[i])) changedPreviews.Add(old);
+                    entries[i] = old;
+                }
+                foreach (var pair in _previews.ToArray())
+                {
+                    if (changedPreviews.Contains(pair.Value)) pair.Key.RefreshMetadata();
+                    else if (!background) pair.Key.RetryMissing();
+                }
+            }
+            if (!background) ApplyFolderSizeCache(entries);
+            _directoryItems.Clear();
+            _directoryItems.AddRange(entries);
+            if (portable) GroupByCreated = false;
+            if (settings is not null)
+            {
+                GroupByCreated = settings.GroupByCreated ?? DownloadDateGroups.IsDownloads(path);
+                // Column widths are transient tab state, not folder preferences.
+                RestoreVisibleColumns(settings.VisibleColumns);
+                ShowHidden = settings.ShowHidden;
+                ShowSystem = settings.ShowSystem;
+                SetViewMode(settings.ViewMode, persist: false);
+                SetSort(settings.SortColumn, settings.SortDescending, persist: false);
+            }
+            else ApplySort(incremental: reuseRows);
+            if (scroll is not null)
+            {
+                FileList.UpdateLayout();
+                VisualChild<ScrollViewer>(FileList)?.ChangeView(null, scroll, null, true);
+            }
+            // A refresh is not navigation. Notifying the tree writes its diagnostic
+            // log, which otherwise triggers another refresh when Downloads is open.
+            if (pathChanged) CurrentPathChanged?.Invoke(this, path);
+            if (visited && !portable) LocationVisited?.Invoke(this, path);
+            CommandStateChanged?.Invoke(this, EventArgs.Empty);
+            if (skippedPortableItems > 0)
+                SetCopyStatus("一部の項目を読み取れませんでした", $"{skippedPortableItems}件を省略しています。表示できた項目のみの一覧です。", InfoBarSeverity.Warning);
+            measurement?.Complete(_items.Count, cancellation.IsCancellationRequested);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            if (version == _navigationVersion)
+                PaneStatus.Text = portableCommitted ? $"読み込みを中止しました（{_directoryItems.Count:N0}項目までの不完全な一覧）" : "読み込みを中止しました。";
+        }
+        catch (Exception ex)
+        {
+            if (version == _navigationVersion)
+            {
+                AppLog.Write("directory-read", $"failed background={background} path={path}", ex);
+                if (background) PauseDirectoryWatching(ex);
+                else
+                {
+                    PathBox.Text = SessionPath;
+                    if (_pendingStartupPath is { } pendingPath)
+                    {
+                        RestoreNetworkText.Text = "接続できませんでした。クリックして再試行：\n" + pendingPath;
+                        ToolTipService.SetToolTip(RestoreNetworkButton, "保存したネットワークフォルダーへの接続を再試行します。");
+                        RestoreNetworkButton.Visibility = Visibility.Visible;
+                    }
+                    PaneStatus.Text = portableCommitted ? $"読み込みに失敗しました（{_directoryItems.Count:N0}項目までの不完全な一覧）" : "読み込みに失敗しました";
+                    SetCopyStatus("フォルダーを開けませんでした", ex.Message, InfoBarSeverity.Warning);
+                }
+            }
+        }
+        finally
+        {
+            portableFinished = true;
+            if (version == _navigationVersion)
+            {
+                _navigationCancellation = null;
+                LoadingIndicator.IsActive = false;
+                LoadingIndicator.Visibility = Visibility.Collapsed;
+                BackButton.IsEnabled = _history.BackTarget is not null;
+                ForwardButton.IsEnabled = _history.ForwardTarget is not null;
+                var pending = _pendingRefresh;
+                _pendingRefresh = null;
+                if (pending is not null) _ = RefreshAfterCopyAsync(pending);
+            }
+        }
+        return false;
+    }
+
+    public void GoBack()
+    {
+        if (_switchingTabs) return;
+        if (_history.BackTarget is { } path) _ = LoadDirectoryAsync(path, NavigationKind.Back);
+    }
+    public void GoForward()
+    {
+        if (_switchingTabs) return;
+        if (_history.ForwardTarget is { } path) _ = LoadDirectoryAsync(path, NavigationKind.Forward);
+    }
+    public void GoUp()
+    {
+        if (_switchingTabs) return;
+        if (IsPortableLocation) { if (PortableLocation.Parent(_currentPath) is { } parentLocation) NavigateTo(parentLocation); return; }
+        if (NetworkShares.IsServer(_currentPath)) return;
+        if (_currentPath.StartsWith(@"\\")) { int cut = _currentPath.TrimEnd('\\').LastIndexOf('\\'); if (cut > 1) LoadDirectory(_currentPath.Substring(0, cut)); return; }
+        if (!string.IsNullOrEmpty(_currentPath) && Path.GetDirectoryName(_currentPath) is { Length: > 0 } parent)
+            LoadDirectory(parent);
+    }
+    public void RefreshLocation()
+    {
+        if (_pendingStartupPath is { } pending) { LoadDirectory(pending); return; }
+        if (!string.IsNullOrEmpty(_currentPath)) { StopDirectoryWatching(); LoadDirectory(_currentPath, false); }
+    }
+    public void FocusAddress() { AddressCrumbs.Visibility = Visibility.Collapsed; PathBox.Visibility = Visibility.Visible; PathBox.Focus(FocusState.Programmatic); PathBox.SelectAll(); }
+    // Move focus off a disappearing row/editor before WinUI chooses another pane.
+    // Never pull focus back when the user has already clicked elsewhere.
+    internal static void PreserveListFocus(FrameworkElement scope)
+    {
+        if (scope.XamlRoot is null) return;
+        var focus = FocusManager.GetFocusedElement(scope.XamlRoot) as DependencyObject;
+        bool inside = false;
+        for (var node = focus; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, scope)) { inside = true; break; }
+        if (!inside) return;
+        ListView? list = null;
+        for (DependencyObject? node = scope; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is ListView found) { list = found; break; }
+        if (list is null) return;
+        var stable = VisualChild<ScrollViewer>(list);
+        bool moved = stable is not null ? stable.Focus(FocusState.Programmatic) : list.Focus(FocusState.Programmatic);
+        if (AppLog.DetailedLogging) AppLog.Write("focus-detail", $"park-list-focus success={moved} source={scope.GetType().Name}");
+    }
+
+    public void FocusFileList() => FileList.Focus(FocusState.Programmatic);
+    public void FocusFilter() { FilterBox.Visibility = Visibility.Visible; FilterBox.Focus(FocusState.Programmatic); }
+    private void Filter_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (FilterBox.Text.Length > 0) FilterBox.Visibility = Visibility.Visible;
+        if (FileList is not null && PaneStatus is not null) ApplySort();
+    }
+
+    private void Pane_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        Activated?.Invoke(this, EventArgs.Empty);
+        var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (kind == Microsoft.UI.Input.PointerUpdateKind.XButton1Pressed) { GoBack(); e.Handled = true; }
+        else if (kind == Microsoft.UI.Input.PointerUpdateKind.XButton2Pressed) { GoForward(); e.Handled = true; }
+    }
+
+    private static (string, bool, long, DateTime, System.IO.FileAttributes, DateTime) ItemSnapshot(FileItem item)
+        => (item.FullPath, item.IsDirectory, item.Size, item.Modified, item.Attributes, item.Created);
+
+    private void ApplySort(bool incremental = false)
+    {
+        var selection = new HashSet<string>(_selectionAfterRefresh ?? FileList.SelectedItems.OfType<FileItem>().Select(x => x.FullPath).ToArray(), StringComparer.OrdinalIgnoreCase);
+        _selectionAfterRefresh = null;
+
+        string query = FilterBox.Text.Trim();
+        var eligible = _directoryItems.Where(item =>
+            (ShowHidden || (item.Attributes & System.IO.FileAttributes.Hidden) == 0) &&
+            (ShowSystem || (item.Attributes & System.IO.FileAttributes.System) == 0)).ToArray();
+        var visible = eligible.Where(item => (!FilesOnly || !item.IsDirectory) && item.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+        IEnumerable<FileItem> directories = visible.Where(item => item.IsDirectory);
+        IEnumerable<FileItem> files = visible.Where(item => !item.IsDirectory);
+
+        // フォルダを常に先頭に配置し、各グループ内でソートする。
+        var sorted = SortItems(directories).Concat(SortItems(files)).ToArray();
+        if (GroupByCreated)
+        {
+            var today = DateTime.Today;
+            var groups = sorted.GroupBy(item => DownloadDateGroups.Bucket(GroupDate(item), today));
+            // Bucket 1 is today; larger keys are older. Only date sort changes group direction.
+            sorted = ((_sortColumn is "Modified" or "Created") && !_sortDescending
+                ? groups.OrderByDescending(group => group.Key)
+                : groups.OrderBy(group => group.Key)).SelectMany(group => group).ToArray();
+        }
+        // Also covers deletion and a renamed item being replaced in a date group.
+        if (!incremental || !_items.SequenceEqual(sorted)) PreserveListFocus(FileList);
+        if (incremental) CollectionReconciler.Apply(_items, sorted);
+        else _items.ReplaceAll(sorted);
+        UpdateDateGroups();
+        foreach (var item in _items.Where(item => selection.Contains(item.FullPath)))
+            if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
+        PaneStatus.Text = _items.Count == eligible.Length ? $"{_items.Count:N0} 項目" : $"{_items.Count:N0} / {eligible.Length:N0} 項目";
+    }
+
+    private IEnumerable<FileItem> SortItems(IEnumerable<FileItem> items)
+    {
+        return _sortColumn switch
+        {
+            "Type" => _sortDescending
+                ? items.OrderByDescending(item => item.Type, StringComparer.CurrentCultureIgnoreCase)
+                       .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.Type, StringComparer.CurrentCultureIgnoreCase)
+                       .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Size" => _sortDescending
+                ? items.OrderByDescending(item => item.IsDirectory ? item.FolderBytes ?? -1 : item.Size).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.IsDirectory ? item.FolderBytes ?? -1 : item.Size).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Created" => _sortDescending
+                ? items.OrderByDescending(item => item.Created).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.Created).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Extension" => _sortDescending
+                ? items.OrderByDescending(item => item.Extension, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.Extension, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Attributes" => _sortDescending
+                ? items.OrderByDescending(item => item.AttributesText, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.AttributesText, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Modified" => _sortDescending
+                ? items.OrderByDescending(item => item.Modified).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.Modified).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => _sortDescending
+                ? items.OrderByDescending(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+        };
+    }
+
+    private void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is not string column)
+            return;
+        SetSort(column, _sortColumn == column && !_sortDescending);
+    }
+
+    internal void SetSort(string column, bool descending, bool persist = true)
+    {
+        if (column is not ("Name" or "Type" or "Size" or "Modified" or "Created" or "Extension" or "Attributes")) return;
+        _sortColumn = column;
+        _sortDescending = descending;
+        UpdateSortHeaders();
+
+        ApplySort();
+        if (persist) SaveFolderViewSettings();
+        CommandStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async void SaveFolderViewSettings()
+    {
+        if (IsPortableLocation || string.IsNullOrEmpty(_currentPath)) return;
+        string path = _currentPath;
+        var settings = new FolderViewSettings(_viewMode, _sortColumn, _sortDescending, ShowHidden, ShowSystem, new FolderViewSettings().ColumnWidths, GroupByCreated, VisibleColumnSettings);
+        try { await FolderViewSettingsStore.Shared.SaveAsync(path, settings); }
+        catch (Exception ex)
+        {
+            SetCopyStatus("表示設定を保存できませんでした", ex.Message, InfoBarSeverity.Warning);
+        }
+    }
+
+    private void Refresh()
+    {
+        RefreshLocation();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e)
+    {
+        GoBack();
+    }
+
+    private void Forward_Click(object sender, RoutedEventArgs e)
+    {
+        GoForward();
+    }
+
+    private void Parent_Click(object sender, RoutedEventArgs e)
+    {
+        GoUp();
+    }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        Refresh();
+    }
+
+    private async void FileList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (_inlineEditor is not null || _nativeSourceRunning || OleFileSender.IsRunning) { e.Handled = true; return; }
+        var node = e.OriginalSource as DependencyObject;
+        while (node is not null && node != FileList && node is not ListViewItem)
+        {
+            if (node is Button or TextBox) return;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        if (node is ListViewItem { Content: FileItem item })
+        {
+            e.Handled = true;
+            await OpenEntriesAsync(new[] { item });
+        }
+    }
+
+    private async void PathBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            AddressInputVersion++;
+            string input = PathBox.Text;
+            try
+            {
+                if (AddressCommandHandler is not null && await AddressCommandHandler(input)) return;
+                LoadDirectory(input);
+            }
+            catch (Exception ex) { SetCopyStatus("移動できませんでした", ex.Message, InfoBarSeverity.Warning); }
+        }
+        else if (e.Key == Windows.System.VirtualKey.Escape) { AddressInputVersion++; PathBox.Text = SessionPath; UpdateAddressCrumbs(); FileList.Focus(FocusState.Programmatic); e.Handled = true; }
+    }
+}

@@ -1,0 +1,19 @@
+# ネイティブOLE受信（2026-10-17）
+
+通常画面の受信を `OleFileReceiver` の `IDropTarget` に変更。Edenのウィンドウ登録方式を参考に、既存のWinUI UIとShellCopyServiceに合わせ独自実装した。参考OSSコードのコピーや依存追加は行っていない。
+
+- XAML一覧のAllowDropを無効化し、初期化後にメインHWNDと同じUIスレッドのInputSite/DesktopChildSiteBridgeへ登録する。
+- 既存登録がある場合に限り、対象HWNDの登録を置換する。終了時に解除しOleUninitializeを対応させる。セキュリティ設定・メッセージフィルタは変更しない。
+- CF_HDROPをUnicodeパスとして取得。STGMEDIUMは必ず解放し、ドラッグ中に保持するのはパス文字列だけ。
+- スクリーン座標からクライアント座標・DIPへ変換し、一覧領域内の左右ペインとフォルダ行を判定。ツールバー・設定ダイアログ・共有一覧直下・読み込み中は受信しない。
+- DropOperationPolicyとShellCopyServiceを再利用。コピー/移動の完了までOLEのDropを返さず、別STA上の操作を待つ間はCoWaitForMultipleHandlesでメッセージを処理する。操作途中のウィンドウ終了は抑止する。
+- 2026-10-18: WinUI送信のペイン間操作で受信通知が来ずNoneとなる実機ログを確認。DragItemsStartingでWinUI側をキャンセルし、イベント終了後にOleFileSenderのDoDragDropを開始する方式へ変更した。CF_HDROPを供給し、Escで中止、左ボタンを離すとドロップする。送信元はMove完了時に表示を更新するだけで、ファイルを再度削除しない。
+
+ログ: Downloads/DirTrail_native_drop.txt。初期化のPID・STA・子HWND・登録HRESULT、DragEnterの件数と効果、Dropの完了結果を記録する。
+
+追加クリックが必要な問題（継続調査）: 11:29のログではeffect=0終了直後にphysicalLeft=Trueとなっていた。ポインター入力とOLEのマウスメッセージの不整合を候補とし、Windows 11ではDoDragDrop直前にConvertPrimaryPointerToMouseDragを試行する。公式文書の指定どおりuser32 ordinal 2811を使用し、エントリーが存在しない環境では従来処理を維持。公式文書にプレビュー注記があるため互換性と実機効果は未確認。QueryContinueDragのkeysと物理ボタン状態、変換成否をログ追加。一覧上部の非ヒットテスト表示でドラッグ中・コピー/移動先・禁止理由を表示する。
+参照: https://learn.microsoft.com/en-us/windows/win32/winmsg/winuser/nf-winuser-convertprimarypointertomousedrag
+
+2026-10-18 入力終了の追加対策: 実機ログでは右→左のMoveが約135msで完了していた一方、送信開始からDragEnterまで約3秒の間があった。追加クリックとの因果関係は未確定。CanDragItemsを無効にし、行上のPointerPressed→5 DIP移動で直接OLE送信を予約する方式に変更。行と一覧のポインターキャプチャを解放し、予約実行時も実際の左ボタン押下を確認する。終了時に選択ジェスチャー状態を解除。監視更新の待機判定もWinUIのスレッド内キー状態からGetAsyncKeyStateへ変更した。物理操作による再検証が必要。
+
+未検証: UAC無効環境のExplorer受信、ペイン間、フォルダ上、Ctrl/Shift、キャンセル、DPIが異なるモニター。登録成功やビルド成功だけでは相互運用成功とは扱わない。仮想ファイル（CF_HDROPを持たない添付等）は対象外。自動スクロール・ホバーによるタブ切替はこの受信実装には含めていない。
