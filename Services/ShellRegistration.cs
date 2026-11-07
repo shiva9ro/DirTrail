@@ -11,8 +11,7 @@ internal static partial class ShellRegistration
 {
     private const string ShellKey = @"Software\Classes\Directory\shell";
     private const string Verb = "OpenInDirTrail";
-    private const string Owner = "DirTrail.ManagedVerb";
-    private static string Backup => Path.Combine(AppLog.DirectoryPath, "..", "shell-registration.json");
+    private static string Backup => BackupPath("shell-registration.json");
     private sealed record DefaultBackup(bool Present, string? Value, RegistryValueKind Kind);
 
     public static string? StartupPath()
@@ -26,6 +25,12 @@ internal static partial class ShellRegistration
         }
         return null;
     }
+
+    internal static bool SupportsMenu
+    {
+        get { try { _ = Windows.ApplicationModel.Package.Current.Id; return true; } catch { return false; } }
+    }
+    private static string MenuDisabledFlag => Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "shell-menu.disabled");
 
     private static string Executable()
     {
@@ -48,19 +53,14 @@ internal static partial class ShellRegistration
         return exe;
     }
 
-    internal sealed record RegistrationStatus(string Menu, string Default, bool Managed);
+    internal sealed record RegistrationStatus(string Menu, string Default);
     internal static RegistrationStatus ReadStatus()
     {
-        using var root = Registry.CurrentUser.OpenSubKey(ShellKey);
-        using var verb = root?.OpenSubKey(Verb);
-        using var command = verb?.OpenSubKey("command");
-        bool managed = (string?)verb?.GetValue("DirTrailOwner") == Owner;
-        string? registered = command?.GetValue("") as string;
         string expected;
         try { expected = "\"" + Executable() + "\" --open \"%1\""; }
         catch { expected = ""; }
-        bool valid = managed && expected.Length > 0 && string.Equals(registered, expected, StringComparison.OrdinalIgnoreCase);
-        string menu = verb is null ? "未登録" : valid ? "登録済み" : "登録先に問題あり、または手動登録";
+        string menu = !SupportsMenu ? "インストール版で利用できます" :
+            File.Exists(MenuDisabledFlag) ? "未登録" : "登録済み";
         using var effective = Registry.ClassesRoot.OpenSubKey(@"Directory\shell");
         string? defaultVerb = effective?.GetValue("") as string;
         if (string.IsNullOrEmpty(defaultVerb)) defaultVerb = "open";
@@ -69,7 +69,7 @@ internal static partial class ShellRegistration
         bool ours = string.IsNullOrEmpty(defaultCommand?.GetValue("DelegateExecute") as string) &&
             ((expected.Length > 0 && string.Equals(actualCommand, expected, StringComparison.OrdinalIgnoreCase)) ||
              (File.Exists(OpenBackup) && ReadOpenState().AppliedCommands.Contains(actualCommand, StringComparer.OrdinalIgnoreCase)));
-        return new(menu, ours ? "DirTrail" : "その他（Windows側の設定）", managed);
+        return new(menu, ours ? "DirTrail" : "その他（Windows側の設定）");
     }
 
     private static void SaveDefault(RegistryKey root)
@@ -87,34 +87,10 @@ internal static partial class ShellRegistration
 
     public static void SetMenuEnabled(bool enabled)
     {
-        using var root = Registry.CurrentUser.CreateSubKey(ShellKey);
-        using (var existing = root.OpenSubKey(Verb))
-            if (existing is not null && (string?)existing.GetValue("DirTrailOwner") != Owner)
-                throw new InvalidOperationException("同名の手動登録は変更しません。");
-        if (enabled)
-        {
-            string exe = Executable();
-            using var verb = root.CreateSubKey(Verb);
-            verb.SetValue("DirTrailOwner", Owner);
-            verb.SetValue("", "DirTrailで開く");
-            verb.SetValue("Icon", "\"" + exe + "\",0");
-            using var command = verb.CreateSubKey("command");
-            command.SetValue("", "\"" + exe + "\" --open \"%1\"");
-        }
-        else
-        {
-            // Older versions used the visible menu verb as the default. Migrate
-            // that routing before removing the menu, preserving its original backup.
-            if (string.Equals(root.GetValue("") as string, Verb, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!File.Exists(Backup)) throw new InvalidOperationException("復元用バックアップがないため、登録を保持しました。");
-                RegisterOpenCommands(Executable());
-                root.SetValue("", "open");
-            }
-            root.DeleteSubKeyTree(Verb, false);
-        }
-        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
-        AppLog.Write("shell-registration", $"menu enabled={enabled}");
+        if (!SupportsMenu) throw new InvalidOperationException("インストール版で利用できます");
+        if (enabled) File.Delete(MenuDisabledFlag);
+        else File.WriteAllText(MenuDisabledFlag, "disabled");
+        AppLog.Write("shell-registration", $"packaged menu enabled={enabled}");
     }
 
     public static void SetDefaultEnabled(bool enabled)
@@ -122,7 +98,7 @@ internal static partial class ShellRegistration
         using var root = Registry.CurrentUser.CreateSubKey(ShellKey);
         if (enabled)
         {
-            string exe = Executable();
+            string exe = PrepareLauncher();
             SaveDefault(root);
             RegisterOpenCommands(exe);
             // The standard open verb is independent of our optional context menu.
@@ -147,20 +123,11 @@ internal static partial class ShellRegistration
                 else root.DeleteValue("", false);
             }
             if (File.Exists(Backup)) File.Delete(Backup);
+            RemoveLauncherState();
         }
         SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         AppLog.Write("shell-registration", $"default enabled={enabled}");
     }
 
-    public static void Register(bool makeDefault)
-    {
-        SetMenuEnabled(true);
-        if (makeDefault) SetDefaultEnabled(true);
-    }
-    public static void Unregister()
-    {
-        SetDefaultEnabled(false);
-        SetMenuEnabled(false);
-    }
     [DllImport("shell32.dll")] private static extern void SHChangeNotify(uint id, uint flags, IntPtr item1, IntPtr item2);
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -87,18 +87,21 @@ public sealed partial class FilePane
         }
     }
 
+    private bool _showingProperties;
     private async Task ShowPropertiesAsync(FileItem[] entries, string parent)
     {
-        if (PortableLocation.IsPortable(parent) || entries.Any(item => item.IsPortable) || _copyInProgress) return;
+        if (_showingProperties || PortableLocation.IsPortable(parent) || entries.Any(item => item.IsPortable)) return;
         var paths = entries.Length == 0 ? new[] { parent } : entries.Select(item => item.FullPath).ToArray();
         if (paths.Any(string.IsNullOrWhiteSpace)) return;
         AppLog.Write("shell-properties", $"request pane={Name} selected={entries.Length} parent={parent} paths={System.Text.Json.JsonSerializer.Serialize(paths)}");
+        _showingProperties = true;
         try { await ShellProperties.ShowAsync(paths, OwnerWindowHandle); }
         catch (Exception ex)
         {
             AppLog.Write("shell-properties", $"request-failed pane={Name} hr=0x{ex.HResult:X8}", ex);
             SetCopyStatus("プロパティを開けませんでした", ex.Message, InfoBarSeverity.Warning);
         }
+        finally { _showingProperties = false; }
 
     }
 }

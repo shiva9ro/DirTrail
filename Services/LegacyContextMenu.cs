@@ -1,13 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace DirTrail.Services;
 
 // Native classic Shell menu; this is not Windows 11's packaged ExplorerCommand menu.
-internal static class LegacyContextMenu
+internal static partial class LegacyContextMenu
 {
-    internal sealed record Entry(string Verb, string Title, bool Enabled);
+    internal sealed record Entry(string Verb, string Title, bool Enabled, uint CommandId = 0);
     // Registry catalog names and IContextMenu canonical verbs can differ.
     // Only bridge the observed shortcut alias; never guess by a translated title.
     internal static Entry? FindPinnedEntry(Entry[] entries, string verb, string[] paths)
@@ -59,7 +59,7 @@ internal static class LegacyContextMenu
         => Show(paths, owner, verb: "properties", retainApartment: true);
 
     private static void Show(string[] paths, IntPtr owner, bool display = true, string? verb = null,
-        List<Entry>? collected = null, bool validateVerb = false, Point? position = null, IntPtr applicationOwner = default, bool retainApartment = false)
+        List<Entry>? collected = null, bool validateVerb = false, Point? position = null, IntPtr applicationOwner = default, bool retainApartment = false, Session? session = null)
     {
         if (paths.Length == 0) return;
         // Properties diagnostics are deliberately normal logs: a Shell error dialog
@@ -104,15 +104,19 @@ internal static class LegacyContextMenu
                     finally { if (parsedName != IntPtr.Zero) Marshal.FreeCoTaskMem(parsedName); }
                 }
             }
-            stage = "create-array";
-            int arrayHr = SHCreateShellItemArrayFromIDLists((uint)pidls.Count, pidls.ToArray(), out array);
-            Trace($"hr=0x{arrayHr:X8}");
-            Marshal.ThrowExceptionForHR(arrayHr);
-            Guid bhid = new("3981E225-F559-11D3-8E3A-00C04F6837D5"), iid = typeof(IContextMenu).GUID;
-            stage = "bind-context-menu";
-            Trace("begin");
-            array.BindToHandler(IntPtr.Zero, ref bhid, ref iid, out IntPtr pointer);
-            Trace($"returned pointerNonNull={pointer != IntPtr.Zero}");
+            Guid iid = typeof(IContextMenu).GUID;
+            IntPtr pointer;
+            // Keep the existing property-sheet route and mixed-parent selection support.
+            bool commonParent = !traceProperties && Array.TrueForAll(paths, path =>
+                string.Equals(System.IO.Path.GetDirectoryName(path), System.IO.Path.GetDirectoryName(paths[0]), StringComparison.OrdinalIgnoreCase));
+            if (commonParent && TryCreateDefaultMenu(pidls, owner, ref iid, out pointer))
+                Trace("created-default-context-menu");
+            else
+            {
+                Marshal.ThrowExceptionForHR(SHCreateShellItemArrayFromIDLists((uint)pidls.Count, pidls.ToArray(), out array));
+                Guid bhid = new("3981E225-F559-11D3-8E3A-00C04F6837D5");
+                array.BindToHandler(IntPtr.Zero, ref bhid, ref iid, out pointer);
+            }
             try { menuObject = Marshal.GetObjectForIUnknown(pointer); }
             finally { Marshal.Release(pointer); }
             var menu = (IContextMenu)menuObject;
@@ -121,11 +125,14 @@ internal static class LegacyContextMenu
             stage = "query-context-menu";
             int queryHr = menu.QueryContextMenu(popup, 0, 1, 0x7FFF, 0);
             Trace($"hr=0x{queryHr:X8} menuItems={GetMenuItemCount(popup)}");
+            if (AppLog.DetailedLogging && (collected is not null || session is not null))
+                AppLog.Write("legacy-menu-detail", $"Query popup=0x{popup:X} selectedCount={paths.Length} hr=0x{queryHr:X8} items={GetMenuItemCount(popup)}");
             Marshal.ThrowExceptionForHR(queryHr);
-            if (collected is not null || validateVerb)
+            if (collected is not null || validateVerb || session is not null)
             {
                 var available = collected ?? new List<Entry>();
-                CollectEntries(menu, menuObject, popup, "", available, true, 0);
+                CollectEntries(menu, menuObject, popup, "", available, true, 0, session is not null);
+                if (session is not null) { session.Run(menu, available.ToArray(), owner); return; }
                 if (validateVerb && !available.Exists(entry => entry.Enabled &&
                     entry.Verb.Equals(verb, StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("この項目は現在の選択では実行できません。メニューを開き直してください。");
@@ -216,10 +223,17 @@ internal static class LegacyContextMenu
     }
 
     private static void CollectEntries(IContextMenu menu, object owner, IntPtr popup, string prefix,
-        List<Entry> entries, bool parentEnabled, int depth)
+        List<Entry> entries, bool parentEnabled, int depth, bool includeTransient = false)
     {
-        if (depth > 4) return;
-        int count = Math.Min(GetMenuItemCount(popup), 256);
+        void Log(string message)
+        {
+            if (AppLog.DetailedLogging)
+                AppLog.Write("legacy-menu-detail", $"popup=0x{popup:X} depth={depth} {message}");
+        }
+        if (depth > 4) { Log("skip=depth-limit"); return; }
+        int rawCount = GetMenuItemCount(popup);
+        Log($"Begin items={rawCount} collected={entries.Count}");
+        int count = Math.Min(rawCount, 256);
         for (uint index = 0; index < count && entries.Count < 512; index++)
         {
             IntPtr text = Marshal.AllocCoTaskMem(2048);
@@ -228,29 +242,44 @@ internal static class LegacyContextMenu
                 Marshal.WriteInt16(text, 0);
                 var item = new MenuItemInfo { Size = (uint)Marshal.SizeOf<MenuItemInfo>(),
                     Mask = 0x147, Text = text, TextLength = 1023 };
-                if (!GetMenuItemInfo(popup, index, true, ref item) || (item.Type & 0x800) != 0) continue;
+                if (!GetMenuItemInfo(popup, index, true, ref item))
+                { Log($"index={index} skip=item-info-failed"); continue; }
+                if ((item.Type & 0x800) != 0) continue; // Separator, not a command.
                 string title = (Marshal.PtrToStringUni(text) ?? "").Split('\t')[0]
                     .Replace("&&", "\0").Replace("&", "").Replace("\0", "&");
-                if (title.Length == 0) continue;
+                Log($"index={index} id={item.Id} title={prefix + title} state=0x{item.State:X} submenu={item.SubMenu != IntPtr.Zero}");
+                if (title.Length == 0) { Log($"index={index} skip=empty-title"); continue; }
                 bool enabled = parentEnabled && (item.State & 3) == 0;
                 if (item.SubMenu != IntPtr.Zero)
                 {
                     // Populate lazily-created submenus before collecting stable verbs.
                     if (owner is IContextMenu3 menu3) menu3.HandleMenuMsg2(0x117, item.SubMenu, (IntPtr)index, out _);
                     else if (owner is IContextMenu2 menu2) menu2.HandleMenuMsg(0x117, item.SubMenu, (IntPtr)index);
-                    CollectEntries(menu, owner, item.SubMenu, prefix + title + " › ", entries, enabled, depth + 1);
+                    CollectEntries(menu, owner, item.SubMenu, prefix + title + " › ", entries, enabled, depth + 1, includeTransient);
                     continue;
                 }
-                if (item.Id is 0 or > 0x7FFF) continue;
+                if (item.Id is 0 or > 0x7FFF) { Log($"index={index} skip=command-id-range"); continue; }
                 Marshal.WriteInt16(text, 0);
-                try { if (menu.GetCommandString((UIntPtr)(item.Id - 1), 4, IntPtr.Zero, text, 1024) < 0) continue; }
-                catch (COMException) { continue; }
+                try
+                {
+                    int hr = menu.GetCommandString((UIntPtr)(item.Id - 1), 4, IntPtr.Zero, text, 1024);
+                    if (hr < 0) { Log($"index={index} verb-failed hr=0x{hr:X8}"); Marshal.WriteInt16(text, 0); if (!includeTransient) continue; }
+                }
+                catch (COMException ex) { Log($"index={index} verb-exception hr=0x{ex.HResult:X8}"); Marshal.WriteInt16(text, 0); if (!includeTransient) continue; }
                 string verb = Marshal.PtrToStringUni(text) ?? "";
-                if (verb.Length == 0 || entries.Exists(e => e.Verb.Equals(verb, StringComparison.OrdinalIgnoreCase))) continue;
-                entries.Add(new(verb, prefix + title, enabled));
+                if (verb.Length == 0)
+                {
+                    if (!includeTransient) { Log($"index={index} skip=empty-verb"); continue; }
+                    verb = "session-command:" + item.Id;
+                }
+                if (entries.Exists(e => e.Verb.Equals(verb, StringComparison.OrdinalIgnoreCase)))
+                { Log($"index={index} skip=duplicate-verb verb={verb}"); continue; }
+                entries.Add(new(verb, prefix + title, enabled, item.Id));
+                Log($"index={index} accepted verb={verb} enabled={enabled}");
             }
             finally { Marshal.FreeCoTaskMem(text); }
         }
+        Log($"End collected={entries.Count} itemLimit={rawCount > 256} entryLimit={entries.Count >= 512}");
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct MenuItemInfo

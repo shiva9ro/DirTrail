@@ -13,7 +13,7 @@ public sealed partial class FilePane
         _backgroundSuspended = true;
         ++_contextMenuRequest;
         ++_navigationVersion;
-        _navigationCancellation?.Cancel();
+        CancelTabReads();
         _navigationCancellation = null;
         _pendingRefresh = null;
         CancelFolderSizes();
@@ -28,6 +28,8 @@ public sealed partial class FilePane
         _previews.Clear();
         _items.Clear();
         _directoryItems.Clear();
+        foreach (var tab in PaneTabs.TabItems.OfType<Microsoft.UI.Xaml.Controls.TabViewItem>())
+            if (tab.Tag is PaneTabState state) state.Items = null;
         LoadingIndicator.IsActive = false;
         LoadingIndicator.Visibility = Visibility.Collapsed;
     }

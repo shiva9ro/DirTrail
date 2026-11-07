@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -8,6 +8,7 @@ namespace DirTrail.Services;
 
 internal sealed record AppPreferences
 {
+    public int HomeFolders { get; init; } = 127;
     public bool LeaveAppRunning { get; init; } = true;
     public bool RecordHistory { get; init; } = true;
     public int HistoryLimit { get; init; } = 1000;
@@ -18,10 +19,15 @@ internal sealed record AppPreferences
     public int LogRetentionDays { get; init; } = 7;
     public bool DetailedLogging { get; init; }
     public string PowerShellPath { get; init; } = "";
+    public string FolderAppName { get; init; } = "VS Code";
+    public string FolderAppPath { get; init; } = "";
+    public string FolderAppArguments { get; init; } = "";
     public bool DualPane { get; init; } = true;
     public bool RestoreSession { get; init; } = true;
     public bool RestoreWindow { get; init; } = true;
     public WindowPlacementSettings? WindowPlacement { get; init; }
+    public bool PreviewVisible { get; init; }
+    public double PreviewWidth { get; init; } = 320;
     public double SidebarWidth { get; init; } = 220;
     public string LeftStart { get; init; } = "";
     public string RightStart { get; init; } = "";
@@ -30,13 +36,17 @@ internal sealed record AppPreferences
     public string LeftTabs { get; init; } = "";
     public string RightTabs { get; init; } = "";
     public bool LeftActive { get; init; } = true;
-    public bool ContentSearchEnabled { get; init; }
     public bool LocalSearchContents { get; init; }
     public bool LocalSearchRecursive { get; init; } = true;
     public bool NetworkSearchContents { get; init; }
     public bool NetworkSearchRecursive { get; init; }
+    public SearchConditions? LocalSearchConditions { get; init; }
+    public SearchConditions? NetworkSearchConditions { get; init; }
     public int LocalSearchMode { get; init; } = -1;
     public int NetworkSearchMode { get; init; } = -1;
+    public string ContentSearchExcludedExtensions { get; init; } = "jpg;jpeg;jpe;jfif;png;gif;bmp;tif;tiff;webp;heic;heif;avif;ico;mp4;m4v;mkv;avi;mov;wmv;mpeg;mpg;webm;mp3;wav;flac;aac;m4a;ogg;wma;exe;dll;sys;pdb;zip;7z;rar;gz;bz2;xz;tar;iso;msi;msix;msixbundle;appx;appxbundle";
+    public int LocalEnumerationParallelism { get; init; } = 4;
+    public int NetworkEnumerationParallelism { get; init; } = 2;
     public int LocalSearchParallelism { get; init; } = 4;
     public int NetworkSearchParallelism { get; init; } = 2;
     public int SearchTimeoutSeconds { get; init; } = 30;

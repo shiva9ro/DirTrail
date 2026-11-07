@@ -23,8 +23,13 @@ internal sealed class OleDragInputBridge : IDisposable
     private bool _reportedUnexpectedCapture;
     private bool _reportedMissingWindow;
 
-    internal OleDragInputBridge()
+    private readonly Func<string>? _diagnosticSnapshot;
+    private long _lastDiagnosticTick;
+    private IntPtr _lastDiagnosticWindow;
+
+    internal OleDragInputBridge(Func<string>? diagnosticSnapshot = null)
     {
+        _diagnosticSnapshot = diagnosticSnapshot;
         _timer = new Timer(Tick, null, 0, 16);
     }
 
@@ -34,6 +39,7 @@ internal sealed class OleDragInputBridge : IDisposable
         try
         {
             if (Volatile.Read(ref _disposed) != 0) return;
+            TraceCursor();
             // GetCapture() checks only the *calling* thread. This callback is on
             // a worker thread, so query the GUI state of the DoDragDrop thread.
             IntPtr capture = IntPtr.Zero;
@@ -79,6 +85,28 @@ internal sealed class OleDragInputBridge : IDisposable
         finally { Volatile.Write(ref _working, 0); }
     }
 
+    private void TraceCursor()
+    {
+        if (!AppLog.DetailedLogging || _diagnosticSnapshot is null) return;
+        long now = Environment.TickCount64;
+        if (now - _lastDiagnosticTick < 200 || !GetCursorPos(out var point)) return;
+        IntPtr window = WindowFromPoint(point);
+        if (window == _lastDiagnosticWindow && now - _lastDiagnosticTick < 1000) return;
+        _lastDiagnosticWindow = window;
+        _lastDiagnosticTick = now;
+        uint thread = GetWindowThreadProcessId(window, out uint process);
+        var name = new StringBuilder(128);
+        GetClassName(window, name, name.Capacity);
+        var cursor = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
+        bool cursorOk = GetCursorInfo(ref cursor);
+        int cursorError = cursorOk ? 0 : Marshal.GetLastWin32Error();
+        IntPtr prohibited = LoadCursor(IntPtr.Zero, (IntPtr)32648);
+        OleFileReceiver.Log($"Source monitor screen=({point.X},{point.Y}) cursorWindow=0x{window.ToInt64():X} " +
+            $"class={name} pid={process} tid={thread} physicalLeft={Down(1)} escape={Down(0x1B)} " +
+            $"cursorOk={cursorOk} cursorError={cursorError} cursorFlags={cursor.Flags} cursorHandle=0x{cursor.Cursor:X} " +
+            $"prohibitedHandle=0x{prohibited:X} {_diagnosticSnapshot()}");
+    }
+
     internal static bool IsOleCapture(uint thread, uint process, string name, uint expectedThread, uint expectedProcess) =>
         thread == expectedThread && process == expectedProcess && name == "CLIPBRDWNDCLASS";
 
@@ -115,6 +143,9 @@ internal sealed class OleDragInputBridge : IDisposable
         _timer.Dispose();
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct CursorInfo { public int Size; public uint Flags; public IntPtr Cursor; public Point Position; }
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool GetCursorInfo(ref CursorInfo info);
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")] private static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] private struct GuiThreadInfo
     {
@@ -136,6 +167,7 @@ internal sealed class OleDragInputBridge : IDisposable
     private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? title);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr window, ref Point point);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);

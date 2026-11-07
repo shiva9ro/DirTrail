@@ -25,6 +25,15 @@ public class FileItem : INotifyPropertyChanged
         return previewChanged;
     }
 
+    private bool _isCut;
+    public double CutOpacity => _isCut ? 0.4 : 1.0;
+    internal void SetCut(bool value)
+    {
+        if (_isCut == value) return;
+        _isCut = value;
+        Notify(nameof(CutOpacity));
+    }
+
     public string CreatedText => Created == default ? string.Empty : Created.ToString("yyyy/MM/dd HH:mm");
     public string Extension => IsDirectory ? string.Empty : Path.GetExtension(Name);
     public string AttributesText => string.Concat(
@@ -97,17 +106,17 @@ public class FileItem : INotifyPropertyChanged
     public string SizeText => IsPortable ? "" : !IsDirectory ? FormatSize(Size) : _sizeBusy ? "Calculating..."
         : FolderBytes is { } bytes ? FormatSize(bytes) + (_sizePartial ? "（一部）" : "") : "View size";
 
+    private static readonly string[] SizeUnits = { "B", "KB", "MB", "GB", "TB" };
     private static string FormatSize(long size)
     {
-        if (size < 1024)
-            return $"{size} B";
-
-        if (size < 1024 * 1024)
-            return $"{size / 1024:N1} KB";
-
-        if (size < 1024 * 1024 * 1024)
-            return $"{size / 1024 / 1024:N1} MB";
-
-        return $"{size / 1024 / 1024 / 1024:N1} GB";
+        if (size < 1024) return $"{size} B";
+        double value = size;
+        int unit = 0;
+        while (value >= 1024 && unit < SizeUnits.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+        return $"{value:N1} {SizeUnits[unit]}";
     }
 }

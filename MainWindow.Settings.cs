@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -83,8 +83,11 @@ public sealed partial class MainWindow
             FolderViewSettingsStore.Remember = _preferences.RememberFolderViews;
             DirTrail.Models.FileItem.ShowExtensions = _preferences.ShowFileExtensions;
             await SharedTree.ConfigureHistoryAsync(_preferences.HistoryLimit);
+            _previewVisible = _preferences.PreviewVisible;
+            _previewWidth = double.IsFinite(_preferences.PreviewWidth) ? Math.Clamp(_preferences.PreviewWidth, 180, 800) : 320;
             _sidebarWidth = double.IsFinite(_preferences.SidebarWidth) ? Math.Clamp(_preferences.SidebarWidth, 140, 600) : 220;
             ApplySidebarWidth();
+            SharedTree.ConfigureHome(_preferences.HomeFolders);
             await Task.WhenAll(LeftPane.InitializeLocationAsync(_preferences.StartPath(true)),
                 RightPane.InitializeLocationAsync(_preferences.StartPath(false)));
             if (_closing) return;
@@ -135,12 +138,14 @@ public sealed partial class MainWindow
     {
         if (_allowClose) return;
         args.Cancel = true;
+        AppLog.Write("lifetime", $"window-close endingSession={_endingSession} forceExit={_forceExit} background={_background}");
+        if (_endingSession) return; // Wait for confirmation/cancellation of the system request.
         await CloseOrBackgroundAsync();
     }
 
     private async Task CloseOrBackgroundAsync()
     {
-        if (_allowClose) return;
+        if (_allowClose || _endingSession) return;
         if (_nativeDropRunning || _localDragSource is not null || OleFileSender.IsRunning) { _forceExit = false; return; }
         if (_closing || _dialogOpen) { _forceExit = false; return; }
         if (!_forceExit && _preferences.LeaveAppRunning && _sessionReady && EnterBackground()) return;
@@ -157,7 +162,9 @@ public sealed partial class MainWindow
         Close();
     }
 
-    private async void Settings_Click(object sender, RoutedEventArgs e)
+    private async void Settings_Click(object sender, RoutedEventArgs e) => await ShowSettingsAsync();
+
+    private async Task ShowSettingsAsync(string initialCategory = "起動")
     {
         if (_dialogOpen || !_sessionReady) return;
         bool openLogsAfterClose = false;
@@ -174,21 +181,21 @@ public sealed partial class MainWindow
             restore.Checked += (_, _) => UpdateStarts();
             restore.Unchecked += (_, _) => UpdateStarts();
             UpdateStarts();
-            var content = new CheckBox { Content = "ファイル内容の検索を有効にする（Office・PDF・テキスト）", IsChecked = _preferences.ContentSearchEnabled };
-            var localContents = new CheckBox { Content = "ファイルの内容も検索", IsChecked = _preferences.LocalSearchContents };
-            var localRecursive = new CheckBox { Content = "サブフォルダーを含む", IsChecked = _preferences.LocalSearchRecursive };
-            var networkContents = new CheckBox { Content = "ファイルの内容も検索", IsChecked = _preferences.NetworkSearchContents };
-            var networkRecursive = new CheckBox { Content = "サブフォルダーを含む", IsChecked = _preferences.NetworkSearchRecursive };
-            var executable = new TextBox { Header = "ripgrep (rg.exe・空欄は自動検出)", Text = _preferences.RipgrepPath };
-            var officePath = new TextBox { Header = "Office Oxide（空欄は同梱・開発環境から検出）", Text = _preferences.OfficeOxidePath };
-            var pdfPath = new TextBox { Header = "pdftotext（空欄は同梱・開発環境から検出）", Text = _preferences.PdfToTextPath };
+            var executable = new TextBox { Header = "ripgrep（rg.exe）— テキストの内容検索", Text = _preferences.RipgrepPath };
+            var officePath = new TextBox { Header = "Office Oxide（office-oxide.exe）— Officeの内容検索・文字プレビュー", Text = _preferences.OfficeOxidePath };
+            var pdfPath = new TextBox { Header = "pdftotext（Poppler等）— PDFの内容検索", Text = _preferences.PdfToTextPath };
+            var contentExclusions = new TextBox { Header = "内容検索から除外する拡張子（セミコロン区切り）", Text = _preferences.ContentSearchExcludedExtensions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+            var resetContentExclusions = new Button { Content = "除外する拡張子を初期値に戻す" };
+            resetContentExclusions.Click += (_, _) => contentExclusions.Text = SearchOptions.DefaultContentExcludedExtensions;
+            var localEnumeration = new NumberBox { Header = "ローカルのフォルダー調査並列数", Minimum = 1, Maximum = 8, Value = _preferences.LocalEnumerationParallelism };
+            var networkEnumeration = new NumberBox { Header = "ネットワークのフォルダー調査並列数", Minimum = 1, Maximum = 8, Value = _preferences.NetworkEnumerationParallelism };
             var localWorkers = new NumberBox { Header = "ローカルの本文検索並列数", Minimum = 1, Maximum = 8, Value = _preferences.LocalSearchParallelism };
             var networkWorkers = new NumberBox { Header = "ネットワークの本文検索並列数", Minimum = 1, Maximum = 8, Value = _preferences.NetworkSearchParallelism };
             var searchTimeout = new NumberBox { Header = "1ファイルの検索制限時間（秒）", Minimum = 1, Maximum = 3600, Value = _preferences.SearchTimeoutSeconds };
             var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var zoxide = new CheckBox { Content = "zoxideの候補も左側の履歴に表示する（重複はまとめる）", IsChecked = _preferences.ZoxideEnabled };
             var record = new CheckBox { Content = "訪問したフォルダーをzoxideにも記録する", IsChecked = _preferences.ZoxideRecordVisits };
-            var zoxidePath = new TextBox { Header = "zoxide (zoxide.exe・空欄は自動検出)", Text = _preferences.ZoxidePath };
+            var zoxidePath = new TextBox { Header = "zoxide（zoxide.exe）— 訪問先の連携", Text = _preferences.ZoxidePath };
             var recordHistory = new CheckBox { Content = "訪問したフォルダーを記録する", IsChecked = _preferences.RecordHistory };
             var historyLimit = new NumberBox { Header = "履歴の保持件数（100～10000）", Minimum = 100, Maximum = 10000, Value = _preferences.HistoryLimit, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
             var excludedHistory = new TextBox { Header = "記録しないフォルダー（配下も対象・1行に1つ）", AcceptsReturn = true, Text = _preferences.HistoryExcludedPaths, MinHeight = 80 };
@@ -197,7 +204,7 @@ public sealed partial class MainWindow
             var hidden = new CheckBox { Content = "操作中ペインで隠しファイルを表示する", IsChecked = ActivePane.ShowHidden };
             var system = new CheckBox { Content = "操作中ペインでシステムファイルを表示する", IsChecked = ActivePane.ShowSystem };
             var completedLimit = new NumberBox { Header = "処理状況に残す完了結果（5～100件）", Minimum = 5, Maximum = 100, Value = _preferences.CompletedOperationLimit, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-            var powershellPath = new TextBox { Header = "PowerShell（空欄は自動検出）", Text = _preferences.PowerShellPath };
+            var powershellPath = new TextBox { Header = "PowerShell — ターミナル起動", Text = _preferences.PowerShellPath };
             var displayPanel = new StackPanel { Spacing = 12 };
             displayPanel.Children.Add(extensions); displayPanel.Children.Add(rememberViews);
             displayPanel.Children.Add(hidden); displayPanel.Children.Add(system);
@@ -207,12 +214,14 @@ public sealed partial class MainWindow
             operationPanel.Children.Add(completedLimit);
             operationPanel.Children.Add(new TextBlock { Text = "完了通知は処理状況を開くまで残ります。結果一覧は個別または一括で消去できます。", TextWrapping = TextWrapping.Wrap });
             var terminalPanel = new StackPanel { Spacing = 12 };
-            terminalPanel.Children.Add(new TextBlock { Text = "PowerShellを別ウィンドウで開くときの設定です。空欄なら自動検出します。", TextWrapping = TextWrapping.Wrap });
+            terminalPanel.Children.Add(new TextBlock { Text = "PowerShellを別ウィンドウで開くときの設定です。", TextWrapping = TextWrapping.Wrap });
             terminalPanel.Children.Add(powershellPath);
-            void AddToolStatus(StackPanel parent, TextBox input, Func<string?> find)
+            void AddToolStatus(StackPanel parent, TextBox input, Func<string?> find, string automatic = "空欄の場合は自動検出します。見つからない場合は実行ファイルのフルパスを指定してください。", bool userTools = false)
             {
+                input.PlaceholderText = "実行ファイルのフルパス（省略可）";
+                parent.Children.Add(new TextBlock { Text = automatic, TextWrapping = TextWrapping.Wrap });
                 var state = new TextBlock { TextWrapping = TextWrapping.Wrap };
-                var check = new Button { Content = "実行ファイルを確認" };
+                var check = new Button { Content = userTools ? "再検出・確認" : "実行ファイルを確認" };
                 int version = 0;
                 async Task Update()
                 {
@@ -224,19 +233,53 @@ public sealed partial class MainWindow
                         string? resolved = await Task.Run(() => configured.Length == 0 ? find() : configured);
                         bool exists = resolved is not null && await Task.Run(() => File.Exists(resolved));
                         if (current != version) return;
-                        state.Text = exists ? "検出済み：" + resolved : "見つかりません。実行ファイルのパスを指定してください。";
+                        string source = configured.Length == 0 ? "自動検出" : "指定したパス";
+                        state.Text = exists ? source + "：" + resolved : source + "：見つかりません。";
                     }
                     catch (Exception ex) { if (current == version) state.Text = "確認できません：" + ex.Message; }
                 }
                 check.Click += async (_, _) => await Update();
-                input.TextChanged += (_, _) => { ++version; state.Text = "パスが変更されました。「実行ファイルを確認」で確認できます。"; };
+                input.TextChanged += (_, _) => { ++version; state.Text = "パスが変更されました。下のボタンで再確認できます。"; };
                 parent.Children.Add(state); parent.Children.Add(check);
+                if (userTools)
+                {
+                    parent.Children.Add(new TextBlock { Text = "配置先：" + SearchTools.UserToolsDirectory +
+                        "\n展開したツールをフォルダーごと置いて再検出してください。PopplerのDLL・データも残してください。手動指定がある場合はそのパスを優先します。", TextWrapping = TextWrapping.Wrap });
+                    var openTools = new Button { Content = "ツールフォルダーを開く" };
+                    openTools.Click += (_, _) =>
+                    {
+                        try
+                        {
+                            string path = SearchTools.UserToolsDirectory;
+                            Directory.CreateDirectory(path);
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
+                        }
+                        catch (Exception ex) { state.Text = "開けません：" + ex.Message; }
+                    };
+                    parent.Children.Add(openTools);
+                }
                 _ = Update();
             }
             AddToolStatus(terminalPanel, powershellPath, () => ShellLauncher.FindPowerShell());
+            var folderAppPanel = new StackPanel { Spacing = 12 };
+            var folderAppName = new TextBox { Header = "表示名", Text = _preferences.FolderAppName };
+            var folderAppPath = new TextBox { Header = "実行ファイル（.exeのフルパス）", Text = _preferences.FolderAppPath };
+            var folderAppArguments = new TextBox { Header = "起動引数（通常は空欄）", Text = _preferences.FolderAppArguments, PlaceholderText = "例：--new-window {folder}" };
+            folderAppPanel.Children.Add(new TextBlock { Text = "上部のボタンから、操作中ペインの現在のフォルダーを開きます。使用アプリは1つ設定できます。", TextWrapping = TextWrapping.Wrap });
+            folderAppPanel.Children.Add(folderAppName);
+            folderAppPanel.Children.Add(folderAppPath);
+            AddToolStatus(folderAppPanel, folderAppPath, FolderAppLauncher.FindVSCode, "空欄の場合はVS Codeを自動検出します。別のアプリを使う場合は実行ファイルのフルパスを指定してください。");
+            folderAppPanel.Children.Add(folderAppArguments);
+            folderAppPanel.Children.Add(new TextBlock { Text = "空欄ならフォルダーパスを1つの引数として渡します。指定する場合は {folder} を含めてください。VS CodeのCode.exe、Visual Studioのdevenv.exeは通常、空欄で使えます。ソリューションの自動検索は行いません。", TextWrapping = TextWrapping.Wrap });
             var panel = new StackPanel { Spacing = 12 };
             var generalPanel = panel;
+            var homeOptions = HomeFolders.Get().Select(entry => new CheckBox {
+                Content = entry.Name, Tag = entry.Flag, IsChecked = (_preferences.HomeFolders & entry.Flag) != 0 }).ToArray();
+            panel.Children.Add(new TextBlock { Text = "ホームに表示するフォルダー", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            foreach (var option in homeOptions) panel.Children.Add(option);
+            panel.Children.Add(new TextBlock { Text = "お気に入りの取り込みでは、ここで表示しているフォルダーとの重複を除きます。", TextWrapping = TextWrapping.Wrap });
             var searchPanel = new StackPanel { Spacing = 12 };
+            var toolsPanel = new StackPanel { Spacing = 12 };
             var historyPanel = new StackPanel { Spacing = 12 };
             var menuPanel = new StackPanel { Spacing = 12 };
             var extensionPanel = new StackPanel { Spacing = 12 };
@@ -246,23 +289,20 @@ public sealed partial class MainWindow
             panel.Children.Add(restoreWindow);
             panel.Children.Add(new TextBlock { Text = "オフの場合は、画面内に収まる標準サイズで中央に起動します。", TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(restore); panel.Children.Add(left); panel.Children.Add(right);
-            void UpdateContentOptions() { localContents.IsEnabled = networkContents.IsEnabled = content.IsChecked == true; }
-            content.Checked += (_, _) => UpdateContentOptions();
-            content.Unchecked += (_, _) => UpdateContentOptions();
-            UpdateContentOptions();
-            searchPanel.Children.Add(content);
-            searchPanel.Children.Add(executable);
-            AddToolStatus(searchPanel, executable, () => FileSearch.FindRipgrep());
-            searchPanel.Children.Add(officePath);
-            AddToolStatus(searchPanel, officePath, () => SearchTools.Resolve("office-oxide", ""));
-            searchPanel.Children.Add(pdfPath);
-            AddToolStatus(searchPanel, pdfPath, () => SearchTools.Resolve("pdftotext", ""));
+            toolsPanel.Children.Add(new TextBlock { Text = "必要な機能のツールだけ設定してください。名前検索と通常の履歴には不要です。", TextWrapping = TextWrapping.Wrap });
+            toolsPanel.Children.Add(executable);
+            AddToolStatus(toolsPanel, executable, () => FileSearch.FindRipgrep(), userTools: true);
+            toolsPanel.Children.Add(officePath);
+            AddToolStatus(toolsPanel, officePath, () => SearchTools.Resolve("office-oxide", ""), userTools: true);
+            toolsPanel.Children.Add(pdfPath);
+            AddToolStatus(toolsPanel, pdfPath, () => SearchTools.Resolve("pdftotext", ""), userTools: true);
+            searchPanel.Children.Add(new TextBlock { Text = "検索条件は検索ウィンドウで指定します。ローカルとネットワークで別々に記憶します。ここでは負荷と除外対象を調整できます。", TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(contentExclusions);
+            searchPanel.Children.Add(resetContentExclusions);
+            searchPanel.Children.Add(new TextBlock { Text = "名前検索には影響しません。拡張子なし・未登録の拡張子は内容検索の対象です。空欄で除外なし。", TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(localEnumeration); searchPanel.Children.Add(networkEnumeration);
+            searchPanel.Children.Add(new TextBlock { Text = "フォルダー調査と本文検索は別の処理です。本文並列数Nでは、rgがNスレッド、同時にOffice・PDFが最大N−1件を処理します（N=1では順番に処理）。初期値はローカル4・ネットワーク2です。ネットワークの応答が悪化する場合は減らしてください。", TextWrapping = TextWrapping.Wrap });
             searchPanel.Children.Add(localWorkers); searchPanel.Children.Add(networkWorkers); searchPanel.Children.Add(searchTimeout);
-            searchPanel.Children.Add(new TextBlock { Text = "ローカルの検索", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            searchPanel.Children.Add(localContents); searchPanel.Children.Add(localRecursive);
-            searchPanel.Children.Add(new TextBlock { Text = "ネットワークの検索（割り当てドライブを含む）", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            searchPanel.Children.Add(networkContents); searchPanel.Children.Add(networkRecursive);
-            searchPanel.Children.Add(new TextBlock { Text = "検索画面で変更したチェック状態も、種類ごとに記憶します。内容検索はOffice・PDF・テキストが対象です。画像PDFの文字認識は行いません。", TextWrapping = TextWrapping.Wrap });
             historyPanel.Children.Add(recordHistory); historyPanel.Children.Add(historyLimit); historyPanel.Children.Add(excludedHistory);
             historyPanel.Children.Add(new TextBlock { Text = "保持件数を減らすと古い履歴から削除します。左側は最大100件を表示し、検索は保持している履歴が対象です。記録対象外は今後の訪問記録とzoxideへの送信に適用します。", TextWrapping = TextWrapping.Wrap });
             var clearHistory = new Button { Content = "DirTrailの履歴を消去…" };
@@ -275,8 +315,8 @@ public sealed partial class MainWindow
             historyPanel.Children.Add(clearHistory);
             historyPanel.Children.Add(new TextBlock { Text = "zoxideとの連携", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             historyPanel.Children.Add(record); historyPanel.Children.Add(zoxide);
-            historyPanel.Children.Add(zoxidePath);
-            AddToolStatus(historyPanel, zoxidePath, () => ZoxideService.FindExecutable());
+            toolsPanel.Children.Add(zoxidePath);
+            AddToolStatus(toolsPanel, zoxidePath, () => ZoxideService.FindExecutable(), userTools: true);
             historyPanel.Children.Add(new TextBlock { Text = "自前の履歴とzoxideは別々に保持します。同じパスは重複表示しません。過去の履歴や訪問回数の同期は行いません。記録と候補表示は、それぞれ独立して切り替えられます。", TextWrapping = TextWrapping.Wrap });
             panel = menuPanel;
             panel.Children.Add(legacy); panel.Children.Add(modern);
@@ -462,7 +502,8 @@ public sealed partial class MainWindow
                     var state = ShellRegistration.ReadStatus();
                     registerMenu.IsOn = state.Menu == "登録済み";
                     setDefault.IsOn = state.Default == "DirTrail";
-                    registerMenu.IsEnabled = setDefault.IsEnabled = !changingIntegration;
+                    registerMenu.IsEnabled = !changingIntegration && ShellRegistration.SupportsMenu;
+                    setDefault.IsEnabled = !changingIntegration;
                     if (state.Menu != "登録済み" && state.Menu != "未登録") menuResult.Text = state.Menu;
                 }
                 catch (Exception ex)
@@ -544,8 +585,8 @@ public sealed partial class MainWindow
             chooseFavorites.Children.Add(favoriteList); chooseFavorites.Children.Add(applyFavorites);
             favoritesPanel.Children.Add(exportFavorites); favoritesPanel.Children.Add(chooseFavorites); favoritesPanel.Children.Add(exportResult);
             integrationPanel.Children.Add(new TextBlock { Text = "外部からのフォルダー指定は、既存ウィンドウの操作中ペインに新しいタブで開きます。Explorerを直接指定する他のアプリには、この登録が適用されない場合があります。", TextWrapping = TextWrapping.Wrap });
-            var pages = new[] { generalPanel, displayPanel, operationPanel, searchPanel, historyPanel, menuPanel, terminalPanel, integrationPanel, favoritesPanel, diagnosticsPanel };
-            var labels = new[] { "起動", "表示", "ファイル操作", "検索", "履歴", "右クリックメニュー", "ターミナル", "Windows連携", "お気に入り", "診断" };
+            var pages = new[] { generalPanel, displayPanel, operationPanel, searchPanel, historyPanel, menuPanel, terminalPanel, folderAppPanel, integrationPanel, favoritesPanel, diagnosticsPanel, toolsPanel };
+            var labels = new[] { "起動", "表示", "ファイル操作", "検索", "履歴", "右クリックメニュー", "ターミナル", "外部アプリ", "Windows連携", "お気に入り", "診断", "外部ツール" };
             var category = new ListView { SelectionMode = ListViewSelectionMode.Single };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(category, "設定カテゴリ");
             foreach (string label in labels)
@@ -568,7 +609,7 @@ public sealed partial class MainWindow
                 pageHost.Content = pages[category.SelectedIndex];
                 pageHost.ChangeView(0, 0, null);
             };
-            category.SelectedIndex = 0;
+            category.SelectedIndex = Math.Max(0, Array.IndexOf(labels, initialCategory));
             var body = new Grid { ColumnSpacing = 20 };
             var navigationWidth = new ColumnDefinition { Width = new GridLength(180) };
             body.ColumnDefinitions.Add(navigationWidth);
@@ -631,21 +672,26 @@ public sealed partial class MainWindow
                     foreach (var excluded in excludedHistory.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         if (!Path.IsPathFullyQualified(excluded)) throw new ArgumentException("記録しないフォルダーは絶対パスで指定してください。");
                     if (!double.IsFinite(historyLimit.Value) || !double.IsFinite(completedLimit.Value) || !double.IsFinite(logDays.Value)) throw new ArgumentException("保持件数を入力してください。");
+                    FolderAppLauncher.ExpandArguments(folderAppArguments.Text, @"C:\");
+                    if (!string.IsNullOrWhiteSpace(folderAppPath.Text))
+                        FolderAppLauncher.CreateStartInfo(folderAppPath.Text, folderAppArguments.Text, @"C:\");
+                    FileSearch.ParseExtensions(contentExclusions.Text);
                     var next = _preferences with {
+                        HomeFolders = homeOptions.Where(option => option.IsChecked == true).Sum(option => (int)option.Tag),
                         LogRetentionDays = (int)Math.Clamp(logDays.Value, 1, 90), DetailedLogging = detailedLogs.IsChecked == true,
                         RecordHistory = recordHistory.IsChecked == true, HistoryLimit = (int)Math.Clamp(historyLimit.Value, 100, 10000), HistoryExcludedPaths = excludedHistory.Text.Trim(),
                         RememberFolderViews = rememberViews.IsChecked == true, ShowFileExtensions = extensions.IsChecked == true,
                         CompletedOperationLimit = (int)Math.Clamp(completedLimit.Value, 5, 100), PowerShellPath = ps,
+                        FolderAppName = folderAppName.Text.Trim(), FolderAppPath = folderAppPath.Text.Trim().Trim('"'), FolderAppArguments = folderAppArguments.Text,
                         LeaveAppRunning = leaveRunning.IsChecked == true, RestoreWindow = restoreWindow.IsChecked == true, RestoreSession = restore.IsChecked == true,
                         LeftStart = NormalizeStart(left.Text), RightStart = NormalizeStart(right.Text),
-                        ContentSearchEnabled = content.IsChecked == true, RipgrepPath = rg,
+                        ContentSearchExcludedExtensions = contentExclusions.Text.Trim(),
+                        RipgrepPath = rg,
                         OfficeOxidePath = office, PdfToTextPath = pdf,
+                        LocalEnumerationParallelism = double.IsFinite(localEnumeration.Value) ? (int)Math.Clamp(localEnumeration.Value, 1, 8) : 4,
+                        NetworkEnumerationParallelism = double.IsFinite(networkEnumeration.Value) ? (int)Math.Clamp(networkEnumeration.Value, 1, 8) : 2,
                         LocalSearchParallelism = (int)Math.Clamp(localWorkers.Value, 1, 8), NetworkSearchParallelism = (int)Math.Clamp(networkWorkers.Value, 1, 8),
                         SearchTimeoutSeconds = (int)Math.Clamp(searchTimeout.Value, 1, 3600),
-                        LocalSearchMode = localContents.IsChecked == _preferences.LocalSearchContents ? _preferences.LocalSearchMode : localContents.IsChecked == true ? 2 : 0,
-                        NetworkSearchMode = networkContents.IsChecked == _preferences.NetworkSearchContents ? _preferences.NetworkSearchMode : networkContents.IsChecked == true ? 2 : 0,
-                        LocalSearchContents = localContents.IsChecked == true, LocalSearchRecursive = localRecursive.IsChecked == true,
-                        NetworkSearchContents = networkContents.IsChecked == true, NetworkSearchRecursive = networkRecursive.IsChecked == true,
                         ZoxideEnabled = zoxide.IsChecked == true, ZoxideRecordVisits = record.IsChecked == true, ZoxidePath = zo };
                     next = next with { ShowLegacyShellMenu = legacy.IsChecked == true, ShowModernShellMenu = modern.IsChecked == true,
                         ContextMenuCommands = string.Join(",", menuRows.Children.OfType<StackPanel>()
@@ -665,7 +711,9 @@ public sealed partial class MainWindow
                         try { _lastSave = _preferencesStore.SaveAsync(next); await _lastSave; }
                         catch { _preferences = previous; throw; }
                         AppLog.Write("menu-settings", "saved pinnedLegacy=" + string.Join(",", next.PinnedLegacyVerbs));
+                        SharedTree.ConfigureHome(next.HomeFolders);
                         ApplyMenuSettings();
+                        UpdateCommands();
                         if (previous.HistoryLimit != next.HistoryLimit) await SharedTree.ConfigureHistoryAsync(next.HistoryLimit);
                         if (previous.ZoxideEnabled != next.ZoxideEnabled || previous.ZoxidePath != next.ZoxidePath) _ = RefreshZoxideHistoryAsync();
                     }

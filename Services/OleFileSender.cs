@@ -17,24 +17,25 @@ internal static class OleFileSender
     private static int _running;
     internal static bool IsRunning => Volatile.Read(ref _running) != 0;
 
-    internal static uint Send(string[] paths)
+    internal static uint Send(string[] paths, Action? feedback = null, Action? finishing = null, Func<uint, bool>? effectChanged = null)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return 0;
-        try { return SendCore(paths); }
+        try { return SendCore(paths, feedback, finishing, effectChanged); }
         finally { Volatile.Write(ref _running, 0); }
     }
-    private static uint SendCore(string[] paths)
+    private static uint SendCore(string[] paths, Action? feedback, Action? finishing, Func<uint, bool>? effectChanged)
     {
         OleFileReceiver.Log($"Source UI managedThread={Environment.CurrentManagedThreadId} apartment={Thread.CurrentThread.GetApartmentState()}");
         Marshal.ThrowExceptionForHR(OleInitialize(IntPtr.Zero));
         try
         {
             var data = new FileData(paths);
-            var source = new Source();
-            using var input = new OleDragInputBridge();
+            var source = new Source(feedback, finishing, effectChanged);
+            using var input = new OleDragInputBridge(source.DiagnosticSnapshot);
             OleFileReceiver.Log("Source entering DoDragDrop");
             int hr = DoDragDrop(data, source, 3, out uint effect);
             GC.KeepAlive(data); GC.KeepAlive(source);
+            if (AppLog.DetailedLogging) OleFileReceiver.Log("Source final " + source.DiagnosticSnapshot());
             uint actualEffect = data.PerformedEffect ?? effect;
             OleFileReceiver.Log($"Source completed hr=0x{hr:X8} effect={effect} performed={data.PerformedEffect?.ToString() ?? "none"}");
             Marshal.ThrowExceptionForHR(hr);
@@ -47,16 +48,90 @@ internal static class OleFileSender
     private sealed class Source : INativeDropSource
     {
         private uint? _lastKeys;
+        private long _lastQueryTick, _lastFeedbackTick;
+        private int _queryCount, _feedbackCount, _feedbackEffect = -1;
+        private int _feedbackActive, _feedbackCompleted;
+        private long _feedbackCompletedTick;
+        internal string DiagnosticSnapshot()
+        {
+            long now = Environment.TickCount64;
+            long query = Interlocked.Read(ref _lastQueryTick), feedback = Interlocked.Read(ref _lastFeedbackTick);
+            return $"queryCount={Volatile.Read(ref _queryCount)} queryAgeMs={(query == 0 ? -1 : now - query)} " +
+                $"feedbackCount={Volatile.Read(ref _feedbackCount)} feedbackAgeMs={(feedback == 0 ? -1 : now - feedback)} effect={Volatile.Read(ref _feedbackEffect)} " +
+                $"imageCallbackActive={Volatile.Read(ref _feedbackActive)} imageCallbackCompleted={Volatile.Read(ref _feedbackCompleted)} " +
+                $"imageCallbackEndTick={Interlocked.Read(ref _feedbackCompletedTick)}";
+        }
+        private readonly Action? _feedback;
+        private readonly Action? _finishing;
+        private readonly Func<uint, bool>? _effectChanged;
+        private bool _finished;
+        internal Source(Action? feedback, Action? finishing, Func<uint, bool>? effectChanged)
+        { _feedback = feedback; _finishing = finishing; _effectChanged = effectChanged; }
         public int QueryContinueDrag(bool escape, uint keys)
         {
+            Interlocked.Exchange(ref _lastQueryTick, Environment.TickCount64);
+            Interlocked.Increment(ref _queryCount);
             if (_lastKeys != keys || escape)
             {
                 _lastKeys = keys;
                 OleFileReceiver.Log($"Source QueryContinue keys={keys} escape={escape} physicalLeft={(GetAsyncKeyState(1) & 0x8000) != 0}");
             }
-            return escape || (GetAsyncKeyState(0x1B) & 0x8000) != 0 ? 0x40101 : (keys & 1) == 0 ? 0x40100 : 0;
+            int result = escape || (GetAsyncKeyState(0x1B) & 0x8000) != 0 ? 0x40101 : (keys & 1) == 0 ? 0x40100 : 0;
+            if (result != 0 && !_finished)
+            {
+                _finished = true;
+                try { _finishing?.Invoke(); }
+                catch (Exception ex) { OleFileReceiver.Log("Drag image cleanup failed: " + ex.Message); }
+            }
+            // GiveFeedback can stop on a rejecting WinUI target; QueryContinueDrag still runs.
+            if (result == 0)
+            {
+                int effect = Volatile.Read(ref _feedbackEffect);
+                // Reapply the cursor even when the rejecting target stops GiveFeedback callbacks.
+                if (effect >= 0 && !_finished)
+                {
+                    try { _effectChanged?.Invoke((uint)effect); }
+                    catch (Exception ex) { OleFileReceiver.Log("Drag effect display failed: " + ex.Message); }
+                }
+                UpdateDragImage();
+            }
+            return result;
         }
-        public int GiveFeedback(uint effect) => 0x40102;
+        public int GiveFeedback(uint effect)
+        {
+            Interlocked.Exchange(ref _lastFeedbackTick, Environment.TickCount64);
+            Interlocked.Increment(ref _feedbackCount);
+            int previous = Interlocked.Exchange(ref _feedbackEffect, (int)effect);
+            if (previous != (int)effect)
+            {
+                OleFileReceiver.Log($"Source GiveFeedback effect={effect}");
+            }
+            try
+            {
+                if (!_finished && _effectChanged?.Invoke(effect) == true)
+                    return 0; // The callback has explicitly set the neutral or prohibited cursor.
+            }
+            catch (Exception ex) { OleFileReceiver.Log("Drag effect display failed: " + ex.Message); }
+            return 0x40102;
+        }
+        private void UpdateDragImage()
+        {
+            try
+            {
+                if (!_finished && _feedback is not null)
+                {
+                    Interlocked.Increment(ref _feedbackActive);
+                    try { _feedback.Invoke(); }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _feedbackCompletedTick, Environment.TickCount64);
+                        Interlocked.Increment(ref _feedbackCompleted);
+                        Interlocked.Decrement(ref _feedbackActive);
+                    }
+                }
+            }
+            catch (Exception ex) { OleFileReceiver.Log("Drag image update failed: " + ex.Message); }
+        }
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
@@ -70,8 +145,14 @@ internal static class OleFileSender
         internal uint? PerformedEffect => _logical ?? _performed;
         internal FileData(string[] paths) => _payload = FileDropPayload.Create(paths);
         private static FORMATETC Format => new() { cfFormat = 15, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL };
-        public int QueryGetData(ref FORMATETC format) => format.cfFormat == 15 && format.dwAspect == DVASPECT.DVASPECT_CONTENT &&
-            format.lindex == -1 && (format.tymed & TYMED.TYMED_HGLOBAL) != 0 ? 0 : unchecked((int)0x80040064);
+        public int QueryGetData(ref FORMATETC format)
+        {
+            int hr = format.cfFormat == 15 && format.dwAspect == DVASPECT.DVASPECT_CONTENT &&
+                format.lindex == -1 && (format.tymed & TYMED.TYMED_HGLOBAL) != 0 ? 0 : unchecked((int)0x80040064);
+            if (AppLog.DetailedLogging)
+                OleFileReceiver.Log($"Source QueryGetData format={format.cfFormat} tymed={format.tymed} aspect={format.dwAspect} index={format.lindex} hr=0x{hr:X8}");
+            return hr;
+        }
         public void GetData(ref FORMATETC format, out STGMEDIUM medium)
         {
             if (_loggedFormats.Add(format.cfFormat)) OleFileReceiver.Log($"Source GetData format={format.cfFormat}");
@@ -85,6 +166,7 @@ internal static class OleFileSender
             catch { GlobalUnlock(memory); GlobalFree(memory); throw; }
             GlobalUnlock(memory);
             medium = new STGMEDIUM { tymed = TYMED.TYMED_HGLOBAL, unionmember = memory };
+            OleFileReceiver.Log($"Source GetData returned format={format.cfFormat} bytes={_payload.Length}");
         }
         public IEnumFORMATETC EnumFormatEtc(DATADIR direction)
         {

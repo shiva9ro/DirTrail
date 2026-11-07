@@ -70,6 +70,7 @@ internal static class ShellProperties
                     try
                     {
                         if (!IsWindow(request.Owner)) throw new InvalidOperationException("ウィンドウは既に閉じられています。");
+                        SignaturePropertyFilter.Track(request.Owner);
                         AppLog.Write("shell-properties", $"launch count={request.Paths.Length} owner=0x{request.Owner.ToInt64():X} thread={Environment.CurrentManagedThreadId}");
                         if (request.Paths.Length == 1)
                         {
@@ -108,6 +109,7 @@ internal static class ShellProperties
         catch (Exception ex) { AppLog.Write("shell-properties", "apartment failed", ex); }
         finally
         {
+            SignaturePropertyFilter.Stop();
             Shutdown();
             while (Pending.TryDequeue(out var request))
                 request.Completion.TrySetException(new InvalidOperationException("プロパティの処理を終了しました。"));

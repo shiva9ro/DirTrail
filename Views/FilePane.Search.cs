@@ -36,7 +36,7 @@ public sealed partial class FilePane
             var sub = new MenuFlyoutSubItem { Text = "Windowsの旧メニュー" };
             var loading = new MenuFlyoutItem { Text = "読み込み中…", IsEnabled = false };
             sub.Items.Add(loading); menu.Items.Add(sub);
-            _ = PopulatePinnedLegacyAsync(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(entries, x => x.FullPath)), sub, loading, () => open);
+            _ = PopulatePinnedLegacyAsync(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(entries, x => x.FullPath)), sub, loading, () => open, menu);
         }
     }
 }

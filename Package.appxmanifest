@@ -8,12 +8,15 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:systemai="http://schemas.microsoft.com/appx/manifest/systemai/windows10"
-  IgnorableNamespaces="virtualization uap uap5 rescap systemai">
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+ IgnorableNamespaces="com desktop4 desktop5 virtualization uap uap5 rescap systemai">
 
   <Identity
     Name="DirTrail"
     Publisher="CN=shiva9ro"
-    Version="1.0.62.0" />
+    Version="1.0.116.0" />
 
   <mp:PhoneIdentity PhoneProductId="3c82f14a-a8a9-4f59-82be-a8becd2e25b6" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -52,6 +55,16 @@
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
     <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer><com:SurrogateServer DisplayName="DirTrail">
+            <com:Class Id="40E833B8-94ED-49AE-968B-24B2A28BDD79" Path="DirTrail.ShellCommand.dll" ThreadingModel="STA" />
+          </com:SurrogateServer></com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="Directory"><desktop5:Verb Id="OpenInDirTrail" Clsid="40E833B8-94ED-49AE-968B-24B2A28BDD79" /></desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="DirTrail.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="DirTrail.exe"/></uap5:AppExecutionAlias>
         </uap5:Extension>

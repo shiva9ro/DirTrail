@@ -79,7 +79,7 @@ internal sealed class OleFileReceiver : IDisposable
             _paths = Array.Empty<string>(); _allowed = effect;
             try
             {
-                _paths = ReadPaths(data);
+                _paths = ReadPaths(data, "DragEnter");
                 effect = _hover(point, _paths, keys, _allowed);
                 Log($"DragEnter count={_paths.Length} offered={_allowed} accepted={effect}");
             }
@@ -103,7 +103,7 @@ internal sealed class OleFileReceiver : IDisposable
             effect = 0;
             try
             {
-                var paths = ReadPaths(data);
+                var paths = ReadPaths(data, "Drop");
                 uint chosen = _hover(point, paths, keys, _allowed);
                 if (chosen != 0 && _drop(point, paths, keys, chosen)) effect = chosen;
                 Log($"Drop count={paths.Length} completedEffect={effect}");
@@ -118,11 +118,23 @@ internal sealed class OleFileReceiver : IDisposable
         }
     }
 
-    private static string[] ReadPaths(IDataObject data)
+    private static string[] ReadPaths(IDataObject data, string phase)
     {
         var format = new FORMATETC { cfFormat = 15, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL };
-        if (data.QueryGetData(ref format) != 0) return Array.Empty<string>();
-        data.GetData(ref format, out var medium);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Log($"Receive {phase} QueryGetData begin format=15 tymed=1 aspect=1 index=-1");
+        int hr = data.QueryGetData(ref format);
+        Log($"Receive {phase} QueryGetData end hr=0x{hr:X8} elapsedMs={watch.ElapsedMilliseconds}");
+        if (hr != 0) return Array.Empty<string>();
+        Log($"Receive {phase} GetData begin");
+        STGMEDIUM medium;
+        try { data.GetData(ref format, out medium); }
+        catch (Exception ex)
+        {
+            Log($"Receive {phase} GetData failed hr=0x{ex.HResult:X8} elapsedMs={watch.ElapsedMilliseconds}");
+            throw;
+        }
+        Log($"Receive {phase} GetData end tymed={medium.tymed} elapsedMs={watch.ElapsedMilliseconds}");
         try
         {
             if (medium.tymed != TYMED.TYMED_HGLOBAL || medium.unionmember == IntPtr.Zero) return Array.Empty<string>();

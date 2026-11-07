@@ -16,7 +16,7 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,12,8,12">
             <Grid.Resources><Style TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="7"/></Style></Grid.Resources>
             <Button x:Name="PlacesHeading" Content="▾ 場所" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="PlacesHeading_Click" AutomationProperties.Name="場所を折りたたむ"/>
-            <Button Grid.Column="1" Click="CollapseAll_Click" ToolTipService.ToolTip="場所の枝をすべて折りたたむ" AutomationProperties.Name="場所の枝をすべて折りたたむ"><FontIcon Glyph="&#xF165;" FontSize="14"/></Button>
+            <Button x:Name="PlacesExpansionButton" Grid.Column="1" Click="CollapseAll_Click" ToolTipService.ToolTip="場所の枝をすべて折りたたむ" AutomationProperties.Name="場所の枝をすべて折りたたむ"><FontIcon Glyph="&#xF165;" FontSize="14"/></Button>
         </Grid>
         <Grid x:Name="PlacesBody" Grid.Row="1" RowDefinitions="Auto,*">
 
@@ -38,7 +38,7 @@
         </primitives:Thumb>
         <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="12,4,8,8">
             <Button x:Name="HistoryHeading" Content="▾ 履歴" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="HistoryHeading_Click" AutomationProperties.Name="履歴を折りたたむ"/>
-            <Button Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="7" Click="CollapseHistory_Click" ToolTipService.ToolTip="履歴の枝をすべて折りたたむ" AutomationProperties.Name="履歴の枝をすべて折りたたむ"><FontIcon Glyph="&#xF165;" FontSize="14"/></Button>
+            <Button x:Name="HistoryExpansionButton" Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="7" Click="CollapseHistory_Click" ToolTipService.ToolTip="履歴の枝をすべて折りたたむ" AutomationProperties.Name="履歴の枝をすべて折りたたむ"><FontIcon Glyph="&#xF165;" FontSize="14"/></Button>
         </Grid>
         <Grid x:Name="HistoryPanel" Grid.Row="4" RowDefinitions="Auto,Auto,*">
             <TextBox x:Name="HistorySearch" Margin="8,0,8,6" PlaceholderText="履歴を検索" AutomationProperties.Name="訪問履歴を検索" TextChanged="HistorySearch_TextChanged"/>

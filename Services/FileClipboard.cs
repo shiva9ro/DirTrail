@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -45,6 +45,7 @@ internal static class FileClipboard
         for (int i = 0; i < entries.Count; i++) paths[i] = entries[i].FullPath;
         AppLog.Write("clipboard", $"native-set begin count={paths.Length} cut={cut}");
         await NativeFileClipboard.SetAsync(paths, cut, owner);
+        CutSelection.Set(cut ? paths : Array.Empty<string>(), GetClipboardSequenceNumber());
         AppLog.Write("clipboard", $"native-set complete elapsed={watch.ElapsedMilliseconds}ms count={paths.Length} cut={cut}");
     }
     public static async Task<bool> IsMoveAsync(DataPackageView data)

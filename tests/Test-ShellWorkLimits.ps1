@@ -9,6 +9,13 @@ $parts = foreach ($file in $files) {
 }
 $checks = @"
 namespace DirTrail.Services {
+// Native property windows are outside this worker-limit test.
+internal static class ShellProperties {
+ internal static Task ShowAsync(string[] paths, IntPtr owner) => throw new InvalidOperationException("Unexpected property window");
+}
+internal static class AppLog {
+ internal static void Write(string category, string message, Exception? error = null) {}
+}
 internal sealed record MenuCandidate(string Id, string Title);
 internal static class MenuDiscoveryStore {
  internal static Task RememberAsync(bool modern, System.Collections.Generic.IEnumerable<MenuCandidate> items) => Task.CompletedTask;

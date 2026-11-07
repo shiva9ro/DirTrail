@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -30,6 +30,16 @@ public sealed partial class MainWindow
         catch (Exception ex) { ReportError("PowerShellを開けませんでした", ex); }
     }
 
+    private async void FolderApp_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_sessionReady || _dialogOpen) return;
+        var pane = ActivePane;
+        if (pane.IsPortableLocation || string.IsNullOrEmpty(pane.CurrentPath) || NetworkShares.IsServer(pane.CurrentPath)) return;
+        string folder = pane.CurrentPath, executable = _preferences.FolderAppPath, arguments = _preferences.FolderAppArguments;
+        try { await Task.Run(() => FolderAppLauncher.Open(executable, arguments, folder)); }
+        catch (Exception ex) { ReportError("外部アプリで開けませんでした", ex); }
+    }
+
     private async Task<bool> HandleAddressCommandAsync(Views.FilePane pane, string input)
     {
         var command = AddressCommand.Parse(input);
@@ -56,6 +66,11 @@ public sealed partial class MainWindow
                 if (pane.NavigationVersion == version && pane.AddressInputVersion == request) pane.NavigateTo(candidate);
                 return true;
             }
+        }
+        if (SearchTools.Resolve("zoxide", _preferences.ZoxidePath) is null)
+        {
+            pane.ShowToolSetupNotice("zoxideが見つかりません。外部ツールで設定してください。", async () => { Activate(); await ShowSettingsAsync("外部ツール"); });
+            return true;
         }
         string? target = await new ZoxideService(ZoxideExecutable()).ResolveAsync(command.Words, current, _zoxideShutdown.Token);
         ZoxideService.Log($"resolved target={target ?? "(none)"}");

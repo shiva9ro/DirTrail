@@ -1,10 +1,10 @@
-<Window
+﻿<Window
     x:Class="DirTrail.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="using:DirTrail.Views"
     xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives">
-    <Grid x:Name="WindowRoot" RowDefinitions="Auto,Auto,Auto,*" RequestedTheme="Dark" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Grid x:Name="WindowRoot" RowDefinitions="Auto,*" RequestedTheme="Dark" Background="{StaticResource DirTrailCanvasBackground}">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="S" Modifiers="Control,Shift" Invoked="PaneMode_Invoked"/>
             <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="SwitchPane_Invoked"/>
@@ -25,59 +25,71 @@
             <TextBlock Text="DirTrail" Margin="40,0,160,0" VerticalAlignment="Center"
                        FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
         </Grid>
-        <Grid x:Name="ToolbarLayout" Grid.Row="1" ColumnDefinitions="220,12,*" Margin="8,8,12,12">
-            <Border Grid.Column="2" Padding="4,4">
-                <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="44" ColumnSpacing="16">
-                    <CommandBar x:Name="SharedCommands" HorizontalAlignment="Left" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True" OverflowButtonVisibility="Collapsed" DynamicOverflowItemsChanging="Commands_OverflowChanged" Background="Transparent" Opening="Commands_Opening" Closed="Commands_Closed">
-                        <AppBarButton x:Name="NewCommand" Icon="Add" Label="新規作成" Click="New_Click" ToolTipService.ToolTip="新規作成"/>
-                        <AppBarSeparator/>
-                        <AppBarButton x:Name="CutCommand" Icon="Cut" Label="切り取り" LabelPosition="Collapsed" Tag="Cut" Click="Operation_Click" ToolTipService.ToolTip="切り取り (Ctrl+X)"/>
-                        <AppBarButton x:Name="CopyCommand" Icon="Copy" Label="コピー" LabelPosition="Collapsed" Tag="Copy" Click="Operation_Click" ToolTipService.ToolTip="コピー (Ctrl+C)"/>
-                        <AppBarButton x:Name="PasteCommand" Icon="Paste" Label="貼り付け" LabelPosition="Collapsed" Tag="Paste" Click="Operation_Click" ToolTipService.ToolTip="貼り付け (Ctrl+V)"/>
-                        <AppBarButton x:Name="RenameCommand" Icon="Rename" Label="名前の変更" LabelPosition="Collapsed" Tag="Rename" Click="Operation_Click" ToolTipService.ToolTip="名前の変更 (F2)"/>
-                        <AppBarButton x:Name="DeleteCommand" Icon="Delete" Label="削除" LabelPosition="Collapsed" Tag="Delete" Click="Operation_Click" ToolTipService.ToolTip="削除 (Delete)"/>
+        <Grid x:Name="PaneLayout" Grid.Row="1" RowDefinitions="Auto,Auto,*" ColumnDefinitions="220,12,*,8,*,0,0" Margin="8,0,12,0" SizeChanged="PaneLayout_SizeChanged">
+            <Grid x:Name="ToolbarLayout" Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="5" Margin="0,8,0,12">
+                <Border Padding="4,4">
+                    <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="44" ColumnSpacing="16">
+                        <CommandBar x:Name="SharedCommands" HorizontalAlignment="Left" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True" OverflowButtonVisibility="Collapsed" DynamicOverflowItemsChanging="Commands_OverflowChanged" Background="Transparent" Opening="Commands_Opening" Closed="Commands_Closed">
+                            <AppBarButton x:Name="NewCommand" Icon="Add" Label="新規作成" Click="New_Click" ToolTipService.ToolTip="新規作成"/>
+                            <AppBarSeparator/>
+                            <AppBarButton x:Name="CutCommand" Icon="Cut" Label="切り取り" LabelPosition="Collapsed" Tag="Cut" Click="Operation_Click" ToolTipService.ToolTip="切り取り (Ctrl+X)"/>
+                            <AppBarButton x:Name="CopyCommand" Icon="Copy" Label="コピー" LabelPosition="Collapsed" Tag="Copy" Click="Operation_Click" ToolTipService.ToolTip="コピー (Ctrl+C)"/>
+                            <AppBarButton x:Name="PasteCommand" Icon="Paste" Label="貼り付け" LabelPosition="Collapsed" Tag="Paste" Click="Operation_Click" ToolTipService.ToolTip="貼り付け (Ctrl+V)"/>
+                            <AppBarButton x:Name="RenameCommand" Icon="Rename" Label="名前の変更" LabelPosition="Collapsed" Tag="Rename" Click="Operation_Click" ToolTipService.ToolTip="名前の変更 (F2)"/>
+                            <AppBarButton x:Name="DeleteCommand" Icon="Delete" Label="削除" LabelPosition="Collapsed" Tag="Delete" Click="Operation_Click" ToolTipService.ToolTip="削除 (Delete)"/>
 
-                            <AppBarButton x:Name="CopyPathCommand" Icon="Link" Label="パスのコピー" LabelPosition="Collapsed" ToolTipService.ToolTip="選択項目のパスをコピー" Tag="CopyPath" Click="Operation_Click"/>
-                            <AppBarButton x:Name="FolderPathCommand" Icon="Folder" Label="現在のフォルダーのパスをコピー" LabelPosition="Collapsed" ToolTipService.ToolTip="現在のフォルダーのパスをコピー" Tag="FolderPath" Click="Operation_Click"/>
-                            <AppBarButton x:Name="CompareCommand" Icon="Switch" Label="左右の表示項目を比較" LabelPosition="Collapsed" ToolTipService.ToolTip="左右の表示項目を比較" Click="Compare_Click"/>
-                            <AppBarButton Label="PowerShell" LabelPosition="Collapsed" ToolTipService.ToolTip="PowerShellを開く" Click="Shell_Click"><AppBarButton.Icon><FontIcon Glyph="&#xE756;"/></AppBarButton.Icon></AppBarButton>
-                            <AppBarButton Icon="Setting" Label="設定" LabelPosition="Collapsed" ToolTipService.ToolTip="設定" Click="Settings_Click"/>
+                                <AppBarButton x:Name="CopyPathCommand" Icon="Link" Label="パスのコピー" LabelPosition="Collapsed" ToolTipService.ToolTip="選択項目のパスをコピー" Tag="CopyPath" Click="Operation_Click"/>
+                                <AppBarButton x:Name="FolderPathCommand" Icon="Folder" Label="現在のフォルダーのパスをコピー" LabelPosition="Collapsed" ToolTipService.ToolTip="現在のフォルダーのパスをコピー" Tag="FolderPath" Click="Operation_Click"/>
+                                <AppBarButton x:Name="CompareCommand" Icon="Switch" Label="左右の表示項目を比較" LabelPosition="Collapsed" ToolTipService.ToolTip="左右の表示項目を比較" Click="Compare_Click"/>
+                                <AppBarButton Label="PowerShell" LabelPosition="Collapsed" ToolTipService.ToolTip="PowerShellを開く" Click="Shell_Click"><AppBarButton.Icon><FontIcon Glyph="&#xE756;"/></AppBarButton.Icon></AppBarButton>
+                                <AppBarButton x:Name="FolderAppCommand" Icon="OpenFile" Label="VS Codeで開く" LabelPosition="Collapsed" Click="FolderApp_Click" ToolTipService.ToolTip="現在のフォルダーをVS Codeで開く"/>
+                                <AppBarButton Icon="Setting" Label="設定" LabelPosition="Collapsed" ToolTipService.ToolTip="設定" Click="Settings_Click"/>
 
-                    </CommandBar>
-                    <Button x:Name="StatusCenterButton" Grid.Column="2" Width="40" Height="40" Padding="2" VerticalContentAlignment="Center" AutomationProperties.Name="処理状況" Click="StatusCenter_Click" VerticalAlignment="Center" ToolTipService.ToolTip="コピー・移動などの進捗と結果">
-                        <Grid Width="32" Height="32">
-                            <Border x:Name="StatusCenterResultCircle" CornerRadius="16" Visibility="Collapsed"/>
-                            <FontIcon x:Name="StatusCenterIcon" Glyph="&#xE9D9;" FontSize="16"/>
-                            <ProgressRing x:Name="StatusCenterRing" Width="32" Height="32" Minimum="0" Maximum="100" IsActive="False" Visibility="Collapsed"/>
-                            <Border x:Name="StatusCenterBadge" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock x:Name="StatusCenterCount" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            </Border>
-                        </Grid>
-                    </Button>
-                    <CommandBar Grid.Column="1" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="False" OverflowButtonVisibility="Collapsed" Background="Transparent">
-                        <AppBarButton Icon="Sort" Label="並べ替え" LabelPosition="Collapsed" Click="SortMenu_Click" ToolTipService.ToolTip="並べ替え"/>
-                        <AppBarButton x:Name="PaneModeCommand" Label="1ペインにする" LabelPosition="Collapsed" Click="PaneMode_Click" ToolTipService.ToolTip="1／2ペイン切り替え (Ctrl+Shift+S)"><AppBarButton.Icon><FontIcon Glyph="&#xE89F;"/></AppBarButton.Icon></AppBarButton>
-                        <AppBarButton x:Name="ViewCommand" Icon="ViewAll" Label="表示" LabelPosition="Collapsed" Click="ViewMenu_Click" ToolTipService.ToolTip="表示形式"/>
-                        <AppBarButton Icon="Find" Label="検索" LabelPosition="Collapsed" Click="Search_Click" ToolTipService.ToolTip="配下の名前・内容を検索 (Ctrl+Shift+F)"/>
-                    </CommandBar>
+                        </CommandBar>
+                        <Button x:Name="StatusCenterButton" Grid.Column="2" Width="40" Height="40" Padding="2" VerticalContentAlignment="Center" AutomationProperties.Name="処理状況" Click="StatusCenter_Click" VerticalAlignment="Center" ToolTipService.ToolTip="コピー・移動などの進捗と結果">
+                            <Grid Width="32" Height="32">
+                                <Border x:Name="StatusCenterResultCircle" CornerRadius="16" Visibility="Collapsed"/>
+                                <FontIcon x:Name="StatusCenterIcon" Glyph="&#xE9D9;" FontSize="16"/>
+                                <ProgressRing x:Name="StatusCenterRing" Width="32" Height="32" Minimum="0" Maximum="100" IsActive="False" Visibility="Collapsed"/>
+                                <Border x:Name="StatusCenterBadge" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock x:Name="StatusCenterCount" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                        </Button>
+                        <CommandBar Grid.Column="1" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="False" OverflowButtonVisibility="Collapsed" Background="Transparent">
+                            <AppBarButton Icon="Sort" Label="並べ替え" LabelPosition="Collapsed" Click="SortMenu_Click" ToolTipService.ToolTip="並べ替え"/>
+                            <AppBarButton x:Name="PaneModeCommand" Label="1ペインにする" LabelPosition="Collapsed" Click="PaneMode_Click" ToolTipService.ToolTip="1／2ペイン切り替え (Ctrl+Shift+S)"><AppBarButton.Icon><FontIcon Glyph="&#xE89F;"/></AppBarButton.Icon></AppBarButton>
+                            <AppBarToggleButton x:Name="PreviewCommand" Icon="Preview" Label="プレビュー" LabelPosition="Collapsed" Click="Preview_Click" ToolTipService.ToolTip="プレビュー欄を表示"/>
+                            <AppBarButton x:Name="ViewCommand" Icon="ViewAll" Label="表示" LabelPosition="Collapsed" Click="ViewMenu_Click" ToolTipService.ToolTip="表示形式"/>
+                            <AppBarButton Icon="Find" Label="検索" LabelPosition="Collapsed" Click="Search_Click" ToolTipService.ToolTip="配下の名前・内容を検索 (Ctrl+Shift+F)"/>
+                        </CommandBar>
 
-                </Grid>
-            </Border>
-        </Grid>
-        <InfoBar x:Name="AppStatus" Grid.Row="2" IsOpen="False" IsClosable="True" Severity="Warning" Margin="8,0,12,4"/>
-        <Grid x:Name="PaneLayout" Grid.Row="3" ColumnDefinitions="220,12,*,8,*" Margin="8,0,12,0" SizeChanged="PaneLayout_SizeChanged">
-            <views:FolderTree x:Name="SharedTree" Grid.Column="0" NavigateRequested="Tree_NavigateRequested"/>
-            <primitives:Thumb Loaded="SidebarWidth_Loaded" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
+                    </Grid>
+                </Border>
+            </Grid>
+            <InfoBar x:Name="AppStatus" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" IsOpen="False" IsClosable="True" Severity="Warning" Margin="0,0,0,4"/>
+            <views:FolderTree x:Name="SharedTree" Grid.Column="0" Grid.RowSpan="3" Margin="0,8,0,0" NavigateRequested="Tree_NavigateRequested"/>
+            <primitives:Thumb Loaded="SidebarWidth_Loaded" Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                               DragDelta="SidebarWidth_Delta" DragCompleted="SidebarWidth_Completed" DoubleTapped="SidebarWidth_Reset"
                               AutomationProperties.Name="左サイドバーの幅" ToolTipService.ToolTip="ドラッグで幅を変更。ダブルクリックで初期幅に戻す">
                 <primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"/></ControlTemplate></primitives:Thumb.Template>
             </primitives:Thumb>
-            <Border x:Name="LeftBorder" Grid.Column="2" BorderThickness="1" CornerRadius="8">
+            <Border x:Name="LeftBorder" Grid.Row="2" Grid.Column="2" BorderThickness="1" CornerRadius="8">
                 <views:FilePane x:Name="LeftPane"/>
             </Border>
-            <Border x:Name="RightBorder" Grid.Column="4" BorderThickness="1" CornerRadius="8">
+            <Border x:Name="RightBorder" Grid.Row="2" Grid.Column="4" BorderThickness="1" CornerRadius="8">
                 <views:FilePane x:Name="RightPane"/>
             </Border>
+            <primitives:Thumb x:Name="PreviewSplitter" Grid.Row="2" Grid.Column="5" Visibility="Collapsed" Background="Transparent" Loaded="SidebarWidth_Loaded" DragDelta="PreviewWidth_Delta" DragCompleted="PreviewWidth_Completed" AutomationProperties.Name="プレビューの幅">
+                <primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"/></ControlTemplate></primitives:Thumb.Template>
+            </primitives:Thumb>
+            <Grid x:Name="PreviewPanel" Grid.Row="2" Grid.Column="6" Visibility="Collapsed" RowDefinitions="Auto,*" Padding="12" RowSpacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="プレビュー" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="&#xE8BB;" FontFamily="Segoe Fluent Icons" Click="PreviewClose_Click" AutomationProperties.Name="プレビューを閉じる"/>
+                </Grid>
+                <views:SelectionPreview x:Name="SharedPreview" Grid.Row="1"/>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

@@ -1,4 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <EmbeddedResource Remove="tests/**/*" />
+    <Content Remove="tests/**/*" />
+    <None Remove="tests/**/*" />
+  </ItemGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
@@ -99,4 +105,27 @@
     <AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
   </PropertyGroup>
+
+  <!-- The SDK owns certificate validation, elevation and dependency installation.
+       Keep our double-click entry point beside its generated sideload scripts. -->
+  <Target Name="CopyDirTrailInstaller"
+          AfterTargets="_AddWindowsInstallScriptToTestLayout"
+          Condition="'$(AppxPackageTestDir)' != '' and Exists('$(AppxPackageTestDir)Add-AppDevPackage.ps1')">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\scripts\Install-DirTrail.cmd;$(MSBuildProjectDirectory)\scripts\Install-DirTrail.ps1"
+          DestinationFolder="$(AppxPackageTestDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+  <PropertyGroup>
+    <BuildPackagedShellCommand Condition="'$(BuildPackagedShellCommand)' == '' and '$(WindowsPackageType)' == 'MSIX'">true</BuildPackagedShellCommand>
+    <ShellCommandPlatform Condition="'$(Platform)' == 'x86'">Win32</ShellCommandPlatform>
+    <ShellCommandPlatform Condition="'$(ShellCommandPlatform)' == ''">$(Platform)</ShellCommandPlatform>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildPackagedShellCommand)' == 'true'">
+    <Content Include="scripts\Cleanup-FolderLauncher.ps1" Link="Cleanup-FolderLauncher.ps1" TargetPath="Cleanup-FolderLauncher.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Native\FolderLauncher\bin\$(ShellCommandPlatform)\$(Configuration)\DirTrail.FolderLauncher.exe" Link="DirTrail.FolderLauncher.exe" TargetPath="DirTrail.FolderLauncher.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Native\ShellCommand\bin\$(ShellCommandPlatform)\$(Configuration)\DirTrail.ShellCommand.dll" Link="DirTrail.ShellCommand.dll" TargetPath="DirTrail.ShellCommand.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildShellCommand" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildPackagedShellCommand)' == 'true'">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)\scripts\Build-ShellCommand.ps1&quot; -Platform $(Platform) -Configuration $(Configuration)" />
+  </Target>
 </Project>

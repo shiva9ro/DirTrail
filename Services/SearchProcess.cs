@@ -1,5 +1,6 @@
 ﻿using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -10,6 +11,45 @@ namespace DirTrail.Services;
 
 internal static class SearchProcess
 {
+    internal sealed class RipgrepFailure : IOException
+    {
+        internal int FailedPaths { get; }
+        internal RipgrepFailure(string message, int failedPaths) : base(message)
+            => FailedPaths = Math.Max(1, failedPaths);
+    }
+
+    internal sealed class RipgrepErrorCounter
+    {
+        private readonly HashSet<string> paths = new(StringComparer.OrdinalIgnoreCase);
+        private readonly StringBuilder line = new();
+        private bool overlong;
+        internal int Count => paths.Count;
+        internal void Append(ReadOnlySpan<char> text)
+        {
+            foreach (char c in text)
+            {
+                if (c == '\n') { CompleteLine(); continue; }
+                if (line.Length < 65536) line.Append(c);
+                else overlong = true;
+            }
+        }
+        internal void CompleteLine()
+        {
+            // rg diagnostics are not structured output. Count only unambiguous absolute paths.
+            if (!overlong && line.ToString() is string value && value.StartsWith("rg: ", StringComparison.Ordinal))
+            {
+                int end = value.IndexOf(": ", 4, StringComparison.Ordinal);
+                if (end > 4)
+                {
+                    string path = value.Substring(4, end - 4);
+                    try { if (Path.IsPathFullyQualified(path)) paths.Add(Path.GetFullPath(path)); }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+                }
+            }
+            line.Clear(); overlong = false;
+        }
+    }
+
     // Keeps only the overlap needed to match a literal split across stdout chunks.
     internal static async Task<bool> ContainsAsync(TextReader reader, string query, bool ignoreCase, CancellationToken token)
     {
@@ -60,7 +100,7 @@ internal static class SearchProcess
         bool ignoreCase, bool ripgrep, int seconds, CancellationToken token, Action<string>? pathMatch = null, System.Text.RegularExpressions.Regex? pattern = null, bool allowNoMatchExit = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600)));
+        if (seconds > 0) timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600)));
         var ct = timeout.Token;
         var start = new ProcessStartInfo(executable) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -74,14 +114,31 @@ internal static class SearchProcess
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
         }
-        // Read stderr concurrently but do not retain document text or sensitive tool diagnostics.
+        // Drain both streams concurrently; retain only bounded rg diagnostics on failure.
         async Task DrainAsync(TextReader reader)
         {
             var buffer = new char[4096];
             while (await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false) > 0) { }
         }
+        var diagnostics = new StringBuilder();
+        bool diagnosticsTruncated = false;
+        var errorCounter = new RipgrepErrorCounter();
+        async Task ReadErrorsAsync()
+        {
+            var buffer = new char[4096];
+            int length;
+            while ((length = await process.StandardError.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+            {
+                if (!ripgrep) continue;
+                errorCounter.Append(buffer.AsSpan(0, length));
+                int keep = Math.Min(length, 8192 - diagnostics.Length);
+                diagnostics.Append(buffer, 0, keep);
+                diagnosticsTruncated |= keep < length;
+            }
+            errorCounter.CompleteLine();
+        }
         using var registration = ct.Register(Stop);
-        Task errors = DrainAsync(process.StandardError);
+        Task errors = ReadErrorsAsync();
         try
         {
             bool matched;
@@ -119,7 +176,13 @@ internal static class SearchProcess
             if (matched) return true; // Nonzero exit after our deliberate early stop is expected.
             if (ripgrep && process.ExitCode <= 1) return process.ExitCode == 0;
             if (allowNoMatchExit && process.ExitCode == 1) return false;
-            if (process.ExitCode != 0) throw new IOException($"抽出ツール終了コード: {process.ExitCode}");
+            if (process.ExitCode != 0)
+            {
+                string detail = ripgrep ? $" stderr={diagnostics.ToString().Trim()} truncated={diagnosticsTruncated}" : "";
+                string message = $"抽出ツール終了コード: {process.ExitCode}{detail}";
+                if (ripgrep) throw new RipgrepFailure(message, errorCounter.Count);
+                throw new IOException(message);
+            }
             return false;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)

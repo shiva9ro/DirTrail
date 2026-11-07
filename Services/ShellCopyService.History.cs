@@ -23,9 +23,10 @@ public static partial class ShellCopyService
         if (history.Count > HistoryLimit) history.RemoveFirst();
     }
     private static bool _replaying;
-    internal static string? HistoryAction(bool redo)
+    internal static string? HistoryAction(bool redo, out bool busy)
     {
-        if (!Monitor.TryEnter(HistoryGate)) return null;
+        busy = !Monitor.TryEnter(HistoryGate);
+        if (busy) return null;
         try { var history = redo ? _redoCopies : _undoCopies; return history.Last is null ? null : history.Last.Value[0].Move ? "移動" : "コピー"; }
         finally { Monitor.Exit(HistoryGate); }
     }

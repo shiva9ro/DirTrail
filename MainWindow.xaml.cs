@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         InitializeStatusCenter();
+        LeftPane.PreviewRequested += (_, _) => { Activate(true); SetPreviewVisible(true); };
+        RightPane.PreviewRequested += (_, _) => { Activate(false); SetPreviewVisible(true); };
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
             presenter.IsResizable = true;
@@ -50,6 +52,7 @@ public sealed partial class MainWindow : Window
         WindowRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(Window_PointerPressed), true);
         SharedTree.RecycleBinRequested += RecycleBin_Requested;
         LeftPane.OwnerWindowHandle = RightPane.OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _sessionEndMonitor = new Services.SessionEndMonitor(LeftPane.OwnerWindowHandle, OnSessionEnd);
         _resizeBorder = new Services.WindowResizeBorder(LeftPane.OwnerWindowHandle);
         _resizeBorder.DevicesChanged = () => DispatcherQueue.TryEnqueue(() => SharedTree.NotifyDrivesChanged());
         LeftPane.FilesCopied += RefreshCopiedLocation;
@@ -67,6 +70,7 @@ public sealed partial class MainWindow : Window
         LeftPane.CommandStateChanged += (_, _) => QueueCommandUpdate();
         RightPane.CommandStateChanged += (_, _) => QueueCommandUpdate();
         Clipboard.ContentChanged += Clipboard_Changed;
+        Services.CutSelection.Changed += RefreshCutAppearance;
         RefreshClipboardState();
         Activate(true);
     }
@@ -97,7 +101,10 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        ++_previewVersion; SharedPreview.Clear();
         Services.ShellProperties.Shutdown();
+        _sessionEndMonitor?.Dispose();
+        _sessionEndMonitor = null;
         _tray?.Dispose();
         _tray = null;
         _oleReceiver?.Dispose();
@@ -105,6 +112,7 @@ public sealed partial class MainWindow : Window
         _resizeBorder?.Dispose();
         _resizeBorder = null;
         Clipboard.ContentChanged -= Clipboard_Changed;
+        Services.CutSelection.Changed -= RefreshCutAppearance;
         _oleDiagnostic?.Dispose();
         _oleDiagnostic = null;
     }

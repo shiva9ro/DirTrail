@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -284,18 +284,25 @@ public sealed partial class FolderTree
     private async void CollapseHistory()
     {
         var states = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var nodes = ExpansionNodes(HistoryTree.RootNodes).ToArray();
+        var saved = _historyExpansion;
+        bool restore = saved is not null;
+        _historyExpansion = restore ? null : nodes.Where(n => n.IsExpanded && n.Content is HistoryBranch)
+            .Select(n => ((HistoryBranch)n.Content).Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (_historyExpansion?.Count == 0) _historyExpansion = null;
         _rebuildingHistory = true;
         try
         {
-            void Collapse(TreeViewNode node)
+            foreach (var node in nodes.Reverse())
             {
-                foreach (var child in node.Children) Collapse(child);
-                node.IsExpanded = false;
-                if (node.Content is HistoryBranch branch) states[branch.Path] = false;
+                bool expanded = restore && node.Content is HistoryBranch branch && saved!.Contains(branch.Path);
+                node.IsExpanded = expanded;
+                if (node.Content is HistoryBranch entry) states[entry.Path] = expanded;
             }
-            foreach (var root in HistoryTree.RootNodes) Collapse(root);
         }
         finally { _rebuildingHistory = false; }
+        UpdateExpansionButtons();
+        UpdateHistorySelection();
         try { if (await _historyReady && HistorySearch.Text.Trim().Length == 0) await _visitHistory.SetExpansionsAsync(states); }
         catch (Exception ex) { HistoryError(ex); }
     }

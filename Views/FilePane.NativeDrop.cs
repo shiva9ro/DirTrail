@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -13,27 +13,28 @@ namespace DirTrail.Views;
 
 public sealed partial class FilePane
 {
-    private int _nativeDragCount;
-    internal void ShowNativeDropFeedback(string text)
+    internal (string Name, bool Folder, byte[]? Image) DragAppearance(string path)
     {
-        NativeDragText.Text = text;
-        NativeDragBadge.Visibility = Visibility.Visible;
+        var item = _directoryItems.FirstOrDefault(item => string.Equals(item.FullPath, path, StringComparison.OrdinalIgnoreCase));
+        var image = _previews.FirstOrDefault(pair => ReferenceEquals(pair.Value, item)).Key?.DragImageBytes;
+        return (item?.Name ?? Path.GetFileName(path), item?.IsDirectory ?? false, image);
     }
     internal void ClearNativeDropFeedback()
     {
-        // Keep the source visibly in a drag session, including outside this window.
-        if (_nativeSourceRunning)
-            ShowNativeDropFeedback($"{_nativeDragCount} 項目をドラッグ中");
-        else
-            NativeDragBadge.Visibility = Visibility.Collapsed;
+        NativeDragBadge.Visibility = Visibility.Collapsed;
     }
-    internal string? NativeDropDestination(Point rootPoint)
+    internal string? NativeDropDestination(Point rootPoint, out string diagnosis)
     {
-        if (IsPortableLocation || _copyInProgress || _navigationCancellation is not null || XamlRoot is null || !IsEnabled) return null;
-        if (string.IsNullOrEmpty(_currentPath) || NetworkShares.IsServer(_currentPath)) return null;
-        var origin = FileList.TransformToVisual(XamlRoot.Content).TransformPoint(new Point());
-        if (rootPoint.X < origin.X || rootPoint.Y < origin.Y || rootPoint.X >= origin.X + FileList.ActualWidth ||
-            rootPoint.Y >= origin.Y + FileList.ActualHeight) return null;
+        diagnosis = IsPortableLocation ? "portable" : _copyInProgress ? "operation-busy" :
+            _navigationCancellation is not null ? "navigation-busy" : XamlRoot is null ? "no-xaml-root" :
+            !IsEnabled ? "disabled" : string.IsNullOrEmpty(_currentPath) ? "empty-path" :
+            NetworkShares.IsServer(_currentPath) ? "server-root" : "eligible";
+        if (diagnosis != "eligible") return null;
+        var origin = FileList.TransformToVisual(XamlRoot!.Content).TransformPoint(new Point());
+        bool outside = rootPoint.X < origin.X || rootPoint.Y < origin.Y || rootPoint.X >= origin.X + FileList.ActualWidth ||
+            rootPoint.Y >= origin.Y + FileList.ActualHeight;
+        diagnosis = $"{(outside ? "outside-list" : "inside-list")} bounds=({origin.X:F1},{origin.Y:F1},{FileList.ActualWidth:F1},{FileList.ActualHeight:F1})";
+        if (outside) return null;
         foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(rootPoint, FileList))
         {
             DependencyObject? element = hit;

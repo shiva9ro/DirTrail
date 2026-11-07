@@ -27,15 +27,15 @@ Visual Studio内ではMSIXが既定です。署名証明書は開発者ごとに
 [配布ビルド](distribution.md)にはPowerShellからZIP・MSIXBundleを作成する手順があります。外部検索ツールは未同梱です。CPU別バイナリやライセンスを確認せず配布物へ追加しないでください。
 
 ## テスト
-testsには用途別のPowerShellテストがあります。一括実行せず、対象テストの先頭・引数・副作用を確認して選択します。Shell操作、レジストリ、ファイル作成、外部ツール、配布物を必要とするテストもあります。
-
-端末へ接続せずにスマートフォン処理の基本ロジックを検証する例:
+[公開前テスト](release-testing.md)にxUnit・GitHub Actionsの手順と実機チェックリストをまとめています。
 
 ```powershell
-pwsh -NoProfile -File ./tests/Test-PortableDevices.ps1
+dotnet test ./tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release
 ```
 
-テストによっては開発環境のWindows SDK参照パスが固定されており、別環境向けの調整が必要です。自動テスト通過とGUI・実機での動作確認は別です。[速度比較](speed-comparison.md)も参照してください。
+確認済みのロジック試験と専用ファイルを作る試験の計29件を実行します。Shell操作・レジストリ変更・外部ツール等の実環境に依存する試験は個別実行です。
+
+速度比較はDirTrail・Filesに加えてEdenExplorer・Waydirも測定済みです。[速度比較](speed-comparison.md)の2026-10-22の表は当時の2アプリだけの記録で、後日の4アプリ測定とは区別します。一覧データ反映と全アイコン描画完了は異なる指標です。
 
 ## ディレクトリ
 
@@ -47,4 +47,3 @@ pwsh -NoProfile -File ./tests/Test-PortableDevices.ps1
 - tests: テスト・計測
 - docs/user: 利用者向け手順
 - docs/development: 開発・実装資料
-- docs/investigations: 過去の調査記録

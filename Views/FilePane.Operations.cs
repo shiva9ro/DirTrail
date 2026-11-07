@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -24,18 +24,27 @@ public sealed partial class FilePane
         return LegacyContextMenu.GetEntriesAsync(selection.Length > 0
             ? selection.Select(item => item.FullPath).ToArray() : new[] { _currentPath });
     }
-    private async Task PopulatePinnedLegacyAsync(string[] paths, MenuFlyoutSubItem menu, MenuFlyoutItem placeholder, Func<bool> isCurrent)
+    private async Task PopulatePinnedLegacyAsync(string[] paths, MenuFlyoutSubItem menu, MenuFlyoutItem placeholder, Func<bool> isCurrent, MenuFlyout rootMenu)
     {
+        LegacyContextMenu.Session? session = null;
         var pinned = (string[])PinnedLegacyVerbs.Clone();
         AppLog.Write("legacy-pinned", "query requested=" + string.Join(",", pinned)
             + " count=" + paths.Length + " types=" + string.Join(",", paths.Select(Path.GetExtension).Distinct()));
         try
         {
-            var entries = await LegacyContextMenu.GetEntriesAsync(paths, backgroundSubmenu: true);
+            session = new LegacyContextMenu.Session(paths);
+            var activeSession = session;
+            rootMenu.Closed += (_, _) =>
+            {
+                // MenuFlyout closes around Click; let Click enqueue before releasing the session.
+                if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, activeSession.Dispose))
+                    activeSession.Dispose();
+            };
+            var entries = await session.EntriesAsync();
             AppLog.Write("legacy-pinned", "available=" + string.Join(",", entries.Select(item => item.Verb)));
-            if (!isCurrent()) return;
+            if (!isCurrent()) { session.Dispose(); return; }
             int position = menu.Items.IndexOf(placeholder);
-            if (position < 0) { AppLog.Write("legacy-pinned", "discard: menu request expired"); return; }
+            if (position < 0) { session.Dispose(); AppLog.Write("legacy-pinned", "discard: menu request expired"); return; }
             menu.Items.RemoveAt(position);
             var inserted = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string verb in pinned.Concat(ShowLegacyShellMenu ? entries.Select(entry => entry.Verb) : Array.Empty<string>()))
@@ -50,7 +59,12 @@ public sealed partial class FilePane
                     if (_modernCommandRunning) return;
                     _modernCommandRunning = true;
                     item.IsEnabled = false;
-                    try { await LegacyContextMenu.InvokePinnedAsync(paths, OwnerWindowHandle, entry.Verb); }
+                    try
+                    {
+                        if (entry.Verb.Equals("properties", StringComparison.OrdinalIgnoreCase))
+                            await LegacyContextMenu.InvokePinnedAsync(paths, OwnerWindowHandle, entry.Verb);
+                        else await activeSession.InvokeAsync(entry);
+                    }
                     catch (Exception ex) { SetCopyStatus("実行できませんでした", ex.Message, InfoBarSeverity.Error); }
                     finally { _modernCommandRunning = false; RefreshLocation(); }
                 };
@@ -68,6 +82,7 @@ public sealed partial class FilePane
         }
         catch (Exception ex)
         {
+            session?.Dispose();
             if (!isCurrent()) return;
             placeholder.Text = "旧メニューの項目を取得できませんでした";
             AppLog.Write("context-menu", "extension query incomplete", ex);
@@ -480,8 +495,10 @@ public sealed partial class FilePane
 
     private async Task UndoCopyAsync(bool redo)
     {
-        if (_copyInProgress || OtherPane?.IsOperationBusy == true) return;
-        string? action = ShellCopyService.HistoryAction(redo);
+        if (_copyInProgress || OtherPane?.IsOperationBusy == true)
+        { PaneStatus.Text = "ファイル操作の完了後にもう一度お試しください"; return; }
+        string? action = ShellCopyService.HistoryAction(redo, out bool busy);
+        if (busy) { PaneStatus.Text = "ファイル操作の完了後にもう一度お試しください"; return; }
         if (action is null) { PaneStatus.Text = redo ? "やり直せる操作はありません" : "元に戻せる操作はありません"; return; }
         var other = OtherPane;
         _copyInProgress = true;
@@ -560,7 +577,7 @@ public sealed partial class FilePane
             menu.Items.Add(command);
         }
         if (count > 0) Add("開く (Enter)", CaptureOperation("Open"), count > 0);
-        if (count == 1) Add("プレビュー (Space)", ShowQuickLookAsync, true);
+        if (count == 1) Add("プレビュー", ShowQuickLookAsync, true);
         if (SelectedEntries() is { Length: 1 } selected && selected[0].IsDirectory)
         {
             string tabPath = selected[0].FullPath;
@@ -604,7 +621,7 @@ public sealed partial class FilePane
             native.Click += async (_, _) => await ShowLegacyMenuAsync(paths);
             sub.Items.Add(native);
             menu.Items.Add(sub);
-            pending.Add(() => PopulatePinnedLegacyAsync(paths, sub, loading, IsCurrent));
+            pending.Add(() => PopulatePinnedLegacyAsync(paths, sub, loading, IsCurrent, menu));
         }
         if (!IsPortableLocation && ShowModernShellMenu && shellSelection.Length > 0)
         {
@@ -657,7 +674,7 @@ public sealed partial class FilePane
             Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         host.GotFocus += (_, args) =>
         {
-            if (args.OriginalSource == host)
+            if (ReferenceEquals(args.OriginalSource, host))
                 row.Children.OfType<Button>().FirstOrDefault(button => button.IsEnabled)
                     ?.Focus(host.FocusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Programmatic);
         };

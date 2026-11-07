@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -28,8 +28,15 @@ public sealed partial class MainWindow
         _commandUpdateQueued = DispatcherQueue.TryEnqueue(() => { _commandUpdateQueued = false; UpdateCommands(); });
     }
 
+    private void RefreshCutAppearance()
+    {
+        LeftPane.RefreshCutAppearance();
+        RightPane.RefreshCutAppearance();
+    }
+
     private void RefreshClipboardState()
     {
+        Services.CutSelection.Invalidate(Services.FileClipboard.GetClipboardSequenceNumber());
         _clipboardHasFiles = Services.FileClipboard.HasFiles();
     }
 
@@ -53,6 +60,11 @@ public sealed partial class MainWindow
             RenameCommand.IsEnabled = DeleteCommand.IsEnabled && count == 1;
             CopyCommand.IsEnabled = ready && pane.CanCopySelection;
         }
+        FolderAppCommand.IsEnabled = location && !pane.IsPortableLocation && !Services.NetworkShares.IsServer(pane.CurrentPath);
+        string appName = string.IsNullOrWhiteSpace(_preferences.FolderAppName) ? "外部アプリ" : _preferences.FolderAppName;
+        FolderAppCommand.Label = appName + "で開く";
+        ToolTipService.SetToolTip(FolderAppCommand, "現在のフォルダーを" + appName + "で開く");
+        UpdatePreview();
         ViewCommand.Label = "表示：" + ViewNames[pane.ViewMode];
     }
 

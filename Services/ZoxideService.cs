@@ -16,19 +16,7 @@ internal sealed class ZoxideService
     public ZoxideService(string executable, string? dataDirectory = null)
     { _executable = executable; _dataDirectory = dataDirectory; }
 
-    public static string? FindExecutable()
-    {
-        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        {
-            try
-            {
-                string file = Path.Combine(directory.Trim('"'), "zoxide.exe");
-                if (Path.IsPathFullyQualified(file) && File.Exists(file)) return file;
-            }
-            catch (ArgumentException) { }
-        }
-        return null;
-    }
+    public static string? FindExecutable() => SearchTools.Resolve("zoxide", "");
 
     public async Task<string[]> QueryAsync(CancellationToken token = default)
     {

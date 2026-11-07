@@ -16,9 +16,8 @@ public sealed partial class FolderTree
         try
         {
             var paths = await ExplorerFavorites.ReadAsync();
-            var merged = _favorites.ToList();
-            foreach (var path in paths)
-                if (!merged.Any(existing => SamePath(existing, path))) merged.Add(path);
+            var home = _homeFolders.Where(entry => (_homeMask & entry.Flag) != 0).Select(entry => entry.Path);
+            var merged = HomeFolders.Merge(_favorites, paths, home).ToList();
             int added = merged.Count - _favorites.Count;
             if (added > 0)
             {

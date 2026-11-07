@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -19,6 +19,8 @@ internal static class DownloadDateGroups
         finally { if (pointer != IntPtr.Zero) Marshal.FreeCoTaskMem(pointer); }
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
     });
+
+    internal static string DownloadsPath => Downloads.Value;
 
     public static bool IsDownloads(string path) =>
         string.Equals(Path.TrimEndingDirectorySeparator(path), Path.TrimEndingDirectorySeparator(Downloads.Value), StringComparison.OrdinalIgnoreCase);

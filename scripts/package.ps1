@@ -56,6 +56,7 @@ foreach($arch in @('arm64','x64')){
   "-p:Platform=$platform",'--self-contained','true','-p:WindowsAppSDKSelfContained=true',
   '-p:WindowsPackageType=None','-p:PublishSingleFile=false','-p:PublishTrimmed=false',"-p:Version=$Version",
   "-p:AssemblyVersion=$Version","-p:FileVersion=$Version","-p:OutDir=$build\",'-o',$publish,'-v:minimal')
+ if($Format -ne 'Zip'){$argsList+='-p:BuildPackagedShellCommand=true'}
  if($NoRestore){$argsList+='--no-restore'}
  Run 'dotnet' $argsList
  foreach($required in @('DirTrail.exe','DirTrail.dll','DirTrail.runtimeconfig.json','DirTrail.pri','coreclr.dll','Microsoft.UI.Xaml.dll','Assets\DirTrail.ico')){
@@ -68,6 +69,7 @@ foreach($arch in @('arm64','x64')){
   [IO.Compression.ZipFile]::CreateFromDirectory((Split-Path $zipRoot -Parent),(Join-Path $release "DirTrail-$Version-$arch.zip"),[IO.Compression.CompressionLevel]::Optimal,$false)
  }
  if($Format -ne 'Zip'){
+  if(!(Test-Path (Join-Path $publish 'DirTrail.ShellCommand.dll'))){throw 'Missing packaged Explorer command'}
   [xml]$manifest=Get-Content (Join-Path $PSScriptRoot 'AppxManifest.template.xml') -Raw
   $manifest.Package.Identity.SetAttribute('Name',[string]$original.Package.Identity.Name)
   $manifest.Package.Identity.SetAttribute('Publisher',$publisher)

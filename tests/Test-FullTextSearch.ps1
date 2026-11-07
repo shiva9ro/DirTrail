@@ -82,6 +82,74 @@ if(Directory.Exists(fixture)) {
  result=await FileSearch.SearchAsync(fixture,"DirTrailNeedle",options with {Mode=SearchMode.Contents},null,CancellationToken.None);
  Check(result.Results.Count==4 && result.FailedFiles==1,"Extraction failure isolation");
 }
+string bulk = Path.Combine(root,"bulk-text");
+Directory.CreateDirectory(bulk);
+for (int i=0;i<120;i++) await File.WriteAllTextAsync(Path.Combine(bulk,"item-"+i+".txt"),"BatchNeedle");
+await File.WriteAllTextAsync(Path.Combine(bulk,"bad.pdf"),"not PDF");
+SearchProgress? lastProgress=null;
+result=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,EnumerationParallelism=4},null,CancellationToken.None,p=>lastProgress=p);
+Check(result.Results.Count==120 && result.FailedFiles==1,"Separated text and PDF queues retain all text hits");
+Check(lastProgress!=null && lastProgress.EnumerationComplete && lastProgress.ContentTotal==1 && lastProgress.ContentCompleted==1 && lastProgress.TextStatus=="完了","Progress separates document counts from rg completion");
+foreach(int workers in new[]{1,4}) {
+ result=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,Extensions="txt",Parallelism=workers},null,CancellationToken.None);
+ Check(result.Results.Count==120 && result.FailedFiles==0,"rg directory search preserves all hits with parallelism="+workers);
+}
+string enc = Path.Combine(root,"encoding-exclusion");
+Directory.CreateDirectory(enc);
+foreach(var name in new[]{"fixed-le", "fixed-be", "record.dat", "drawing.svg", "excluded.JPG", "excluded.zip"}) {
+ var encoding = name=="fixed-be" ? System.Text.Encoding.BigEndianUnicode : name=="fixed-le" ? System.Text.Encoding.Unicode : new System.Text.UTF8Encoding(false);
+ await File.WriteAllTextAsync(Path.Combine(enc,name),"固定長検索語ABC000123",encoding);
+}
+await File.WriteAllBytesAsync(Path.Combine(enc,"unknown.bin"),new byte[]{0,1,2,3,0});
+result=await FileSearch.SearchAsync(enc,"固定長検索語",options with {Mode=SearchMode.Contents},null,CancellationToken.None);
+Check(result.Results.Count==4 && result.FailedFiles==0,"BOM UTF16 LE/BE extensionless, unknown text and SVG retained; known binaries excluded");
+result=await FileSearch.SearchAsync(enc,"固定長検索語",options with {Mode=SearchMode.Contents,UseRegex=true},null,CancellationToken.None);
+Check(result.Results.Count==4,"Regex preserves BOM UTF16 and extensionless text");
+result=await FileSearch.SearchAsync(enc,"excluded",options with {Mode=SearchMode.Names},null,CancellationToken.None);
+Check(result.Results.Count==2,"Content exclusions never hide name hits");
+result=await FileSearch.SearchAsync(enc,"固定長検索語",options with {Mode=SearchMode.Contents,ContentExcludedExtensions=""},null,CancellationToken.None);
+Check(result.Results.Count==6,"Clearing content exclusions searches text with excluded extensions");
+string typeFolder=Path.Combine(root,"archive.pdf");
+Directory.CreateDirectory(typeFolder);
+await File.WriteAllTextAsync(Path.Combine(typeFolder,"inside.TXT"),"FolderTypeNeedle");
+result=await FileSearch.SearchAsync(typeFolder,"FolderTypeNeedle",options with {Mode=SearchMode.Contents, Extensions="txt"},null,CancellationToken.None);
+Check(result.Results.Count==1,"File types match uppercase extensions");
+result=await FileSearch.SearchAsync(root,"FolderTypeNeedle",options with {Mode=SearchMode.Contents, Extensions="txt"},null,CancellationToken.None);
+Check(result.Results.Count==1,"Office/PDF exclusions must not prune similarly named directories");
+// A direct-file rg invocation incorrectly finds this needle past the first NUL.
+string binary=Path.Combine(root,"binary-regression");
+Directory.CreateDirectory(binary);
+await File.WriteAllBytesAsync(Path.Combine(binary,"unknown.dat"),new byte[]{0}.Concat(System.Text.Encoding.UTF8.GetBytes(new string('x',1024*1024)+"\nBinaryNeedle")).ToArray());
+await File.WriteAllTextAsync(Path.Combine(binary,"plain.txt"),"BinaryNeedle");
+await File.WriteAllTextAsync(Path.Combine(binary,"raw.docm"),"BinaryNeedle");
+foreach(bool regexMode in new[]{false,true}) {
+ result=await FileSearch.SearchAsync(binary,"BinaryNeedle",options with {Mode=SearchMode.Contents, UseRegex=regexMode},null,CancellationToken.None);
+ Check(result.Results.Count==1 && result.Results[0].Path.EndsWith("plain.txt") && result.FailedFiles==0,"Directory rg must reject NUL binary and deferred Office formats");
+}
+result=await FileSearch.SearchAsync(root,"needle",options with {Mode=SearchMode.Contents, Extensions="CSV"},null,CancellationToken.None);
+Check(result.Results.Count==1 && result.Results[0].Path.EndsWith(".csv"),"rg case insensitive extension filter traverses subfolders");
+result=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,MaxResults=1},null,CancellationToken.None);
+Check(result.Limited && result.Results.Count==1,"rg directory process stops at result limit");
+result=await FileSearch.SearchAsync(binary,"BinaryNeedle",options with {Mode=SearchMode.Contents,Parallelism=1},null,CancellationToken.None);
+Check(result.Results.Count==1,"Single worker search after limit does not hang");
+using(var cancel=new CancellationTokenSource(200)) {
+ try { await SearchProcess.MatchAsync(pwsh,sleep,"x",true,false,0,cancel.Token); throw new Exception("Unlimited directory search ignored cancellation"); }
+ catch(OperationCanceledException) { }
+}
+string[] errorArgs={"-NoProfile","-Command","[Console]::Error.Write('DiagnosticMarker' + ('x' * 20000)); exit 2"};
+try { await SearchProcess.MatchAsync(pwsh,errorArgs,"x",true,true,10,CancellationToken.None); throw new Exception("Exit 2 ignored"); }
+catch(IOException ex) { Check(ex.Message.Contains("DiagnosticMarker") && ex.Message.Contains("truncated=True") && ex.Message.Length<8400,"rg stderr is retained, capped and drained without deadlock"); }
+try { await SearchProcess.MatchAsync(rg,new[]{"--no-config","--","needle",Path.Combine(root,"missing-file")},"needle",true,true,10,CancellationToken.None); throw new Exception("Missing path ignored"); }
+catch(IOException ex) { Check(ex.Message.Contains("終了コード: 2") && ex.Message.Contains("missing-file"),"Real rg exit 2 identifies failed path"); }
+string lockedRoot=Path.Combine(root,"locked-errors");
+Directory.CreateDirectory(lockedRoot);
+await File.WriteAllTextAsync(Path.Combine(lockedRoot,"readable.txt"),"LockedTestNeedle");
+var locks=new List<FileStream>();
+try {
+ for(int i=0;i<5;i++) locks.Add(new FileStream(Path.Combine(lockedRoot,"locked-"+i+".txt"),FileMode.Create,FileAccess.ReadWrite,FileShare.None));
+ result=await FileSearch.SearchAsync(lockedRoot,"LockedTestNeedle",options with {Mode=SearchMode.Contents},null,CancellationToken.None);
+ Check(result.FailedFiles==5 && result.Results.Count==1,"Five locked files count as five failures while readable matches are preserved; actual="+result.FailedFiles);
+} finally { foreach(var stream in locks) stream.Dispose(); }
 Console.WriteLine("PASS: full-text coordination, literal/regex/Unicode, extension filters, limits, CSV, real extractors, streaming, errors, timeout, cancellation");
 }
 }

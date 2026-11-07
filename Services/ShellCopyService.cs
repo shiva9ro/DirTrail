@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -108,7 +108,9 @@ public static partial class ShellCopyService
             bool duplicateInPlace = kind == Operation.Copy && paths.All(path => string.Equals(
                 Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)), target, StringComparison.OrdinalIgnoreCase));
             // Recycle when possible; Shell must warn before irreversible deletion (e.g. UNC).
-            uint flags = kind == Operation.Delete ? DeleteOperationFlags : 0;
+            // Rename progress is already shown by OperationCenter. FOF_SILENT suppresses only
+            // the Shell progress window; errors and collision/permission prompts remain enabled.
+            uint flags = kind == Operation.Delete ? DeleteOperationFlags : kind == Operation.Rename ? 0x0004u : 0;
             operation.SetOperationFlags(flags | (duplicateInPlace ? 0x0008u : 0));
             if (!_replaying)
             {

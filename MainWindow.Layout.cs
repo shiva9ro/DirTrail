@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -12,11 +12,11 @@ public sealed partial class MainWindow
         => Views.ResizeCursor.Set((UIElement)sender, Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast);
     private void ApplySidebarWidth()
     {
-        if (PaneLayout is null || ToolbarLayout is null) return;
+        if (PaneLayout is null) return;
         double limit = PaneLayout.ActualWidth > 0 ? Math.Max(140, Math.Min(600, PaneLayout.ActualWidth - (_dualPane ? 480 : 280))) : 600;
         var width = new GridLength(Math.Clamp(_sidebarWidth, 140, limit));
         PaneLayout.ColumnDefinitions[0].Width = width;
-        ToolbarLayout.ColumnDefinitions[0].Width = width;
+        ApplyPreviewLayout();
     }
     private void PaneLayout_SizeChanged(object sender, SizeChangedEventArgs e) => ApplySidebarWidth();
     private void SidebarWidth_Delta(object sender, DragDeltaEventArgs e)

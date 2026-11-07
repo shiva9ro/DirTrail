@@ -17,6 +17,7 @@ public sealed class FilePreview : Grid
     private CancellationTokenSource? _request;
     private FileItem? _item;
     internal FileItem? Item => _item;
+    internal byte[]? DragImageBytes { get; private set; }
     private bool _enabled;
     private double _logicalSize = 24;
     private XamlRoot? _root;
@@ -71,6 +72,7 @@ public sealed class FilePreview : Grid
                 if (_root is not null) _root.Changed -= RootChanged;
                 _root = null;
                 Cancel();
+                DragImageBytes = null;
                 _image.Source = null;
                 _image.Visibility = Visibility.Collapsed;
                 _icon.Visibility = Visibility.Visible;
@@ -123,6 +125,7 @@ public sealed class FilePreview : Grid
         bool hasImage = keepImage && _image.Source is not null;
         if (!hasImage)
         {
+            DragImageBytes = null;
             _image.Source = null; _image.Visibility = Visibility.Collapsed;
             _icon.Visibility = Visibility.Visible;
         }
@@ -202,6 +205,7 @@ public sealed class FilePreview : Grid
         if (bytes is null) return;
         var bitmap = await PreviewImages.GetAsync(bytes);
         token.ThrowIfCancellationRequested();
+        DragImageBytes = bytes;
         _image.Source = bitmap;
         _image.Visibility = Visibility.Visible;
         _icon.Visibility = Visibility.Collapsed;

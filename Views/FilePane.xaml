@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="DirTrail.Views.FilePane"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -6,7 +6,7 @@
 
     <UserControl.Resources>
 <DataTemplate x:Key="DetailsTemplate">
-                    <Grid x:Name="DetailsRow" Loaded="DetailsRow_Loaded" ColumnDefinitions="4*,2.6*,1.2*,1.2*,0,0,0" MinHeight="36">
+                    <Grid Opacity="{Binding CutOpacity}" x:Name="DetailsRow" Loaded="DetailsRow_Loaded" ColumnDefinitions="4*,2.6*,1.2*,1.2*,0,0,0" MinHeight="36">
                         <Grid ColumnDefinitions="Auto,*" Margin="8,0">
                             <views:FilePreview x:Name="Preview"/>
                             <views:FileNameEditor Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -40,13 +40,13 @@
         <ItemsPanelTemplate x:Key="LargeTilesPanel"><ItemsWrapGrid Orientation="Horizontal" ItemWidth="144" ItemHeight="168"/></ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="ExtraLargeTilesPanel"><ItemsWrapGrid Orientation="Horizontal" ItemWidth="208" ItemHeight="232"/></ItemsPanelTemplate>
         <DataTemplate x:Key="ListTemplate">
-            <Grid ColumnDefinitions="Auto,*" Padding="8,0" MinHeight="36">
+            <Grid Opacity="{Binding CutOpacity}" ColumnDefinitions="Auto,*" Padding="8,0" MinHeight="36">
                 <views:FilePreview x:Name="Preview"/>
                 <views:FileNameEditor Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="TilesTemplate">
-            <Grid RowDefinitions="Auto,*" Padding="8,6">
+            <Grid Opacity="{Binding CutOpacity}" RowDefinitions="Auto,*" Padding="8,6">
                 <views:FilePreview x:Name="Preview" HorizontalAlignment="Center"/>
                 <views:FileNameEditor Grid.Row="1" Margin="0,6,0,0" IsTile="True"/>
             </Grid>
@@ -59,7 +59,7 @@
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
     </UserControl.Resources>
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Background="{StaticResource DirTrailCanvasBackground}">
         <StackPanel Grid.Row="0">
         <TabView x:Name="PaneTabs" Height="44" TabWidthMode="SizeToContent" CanDragTabs="False" CanReorderTabs="True"
             AddTabButtonClick="Tabs_Add" TabCloseRequested="Tabs_Close" SelectionChanged="Tabs_SelectionChanged"/>
@@ -137,7 +137,7 @@
             HorizontalContentAlignment="Stretch"
             DoubleTapped="FileList_DoubleTapped"
             KeyDown="FileList_KeyDown"
-            PreviewKeyDown="FileList_PreviewKeyDown"
+
             RightTapped="FileList_RightTapped"
             AllowDrop="False"
             CanDragItems="False"
@@ -149,6 +149,17 @@
             DragOver="FileList_DragOver"
             DragLeave="FileList_DragLeave"
             Drop="FileList_Drop">
+            <ListView.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Dark">
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#FF163D60"/>
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#FF204F78"/>
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#FF12334F"/>
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+            </ListView.Resources>
             <ListView.ItemContainerTransitions><TransitionCollection/></ListView.ItemContainerTransitions>
             <ListView.GroupStyle>
                 <GroupStyle>

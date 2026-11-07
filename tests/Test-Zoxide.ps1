@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$sources = 'ZoxideService.cs','WindowPlacementSettings.cs','AppPreferences.cs','ContextMenuLayout.cs','AddressCommand.cs','ShellLauncher.cs' | ForEach-Object { Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw }
+$sources = 'ZoxideService.cs','SearchTools.cs','WindowPlacementSettings.cs','AppPreferences.cs','ContextMenuLayout.cs','AddressCommand.cs','ShellLauncher.cs' | ForEach-Object { Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw }
 $usings = [regex]::Matches(($sources -join "`n"), '(?m)^using .*;') | ForEach-Object Value | Sort-Object -Unique
 $body = ($sources | ForEach-Object { $_ -replace '(?m)^using .*;\r?\n','' -replace 'namespace DirTrail.Services;','' }) -join "`n"
 $checks = @'

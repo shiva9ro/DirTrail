@@ -24,6 +24,8 @@ internal static class PropertySheetDiagnostics
     private static long _discoverUntil;
     private static int _sampling;
     private static bool _stopped;
+    private static int _requestId, _candidateRequest;
+    private static readonly HashSet<string> CandidateRecords = new();
 
     internal static void Track(IntPtr owner)
     {
@@ -32,6 +34,8 @@ internal static class PropertySheetDiagnostics
             if (_stopped) return;
             _owner = owner;
             _discoverUntil = Environment.TickCount64 + 15000;
+            ++_requestId;
+            AppLog.Write("property-discovery", $"start request={_requestId} appPid={Environment.ProcessId} owner=0x{owner.ToInt64():X} durationMs=15000");
             _timer ??= new Timer(Sample, null, 0, 500);
         }
     }
@@ -57,8 +61,9 @@ internal static class PropertySheetDiagnostics
         if (Interlocked.Exchange(ref _sampling, 1) != 0) return;
         try
         {
-            IntPtr owner;
-            lock (Gate) { if (_stopped) return; owner = _owner; }
+            IntPtr owner; int request; bool discover;
+            lock (Gate) { if (_stopped) return; owner = _owner; request = _requestId; discover = Environment.TickCount64 <= _discoverUntil; }
+            if (discover) LogCandidates(owner, request);
             var found = new Dictionary<IntPtr, IntPtr>();
             EnumWindows((window, _) => {
                 GetWindowThreadProcessId(window, out uint pid);
@@ -121,12 +126,63 @@ internal static class PropertySheetDiagnostics
         finally { Volatile.Write(ref _sampling, 0); }
     }
 
+    // Read-only cross-process discovery: never read tab captions or send pointer-bearing messages.
+    // Runs only for 15 seconds after a request, with bounded, deduplicated output.
+    private static void LogCandidates(IntPtr expectedOwner, int request)
+    {
+        if (_candidateRequest != request) { _candidateRequest = request; CandidateRecords.Clear(); }
+        if (CandidateRecords.Count >= 64) return;
+        int candidates = 0;
+        IntPtr foreground = GetForegroundWindow();
+        EnumWindows((window, _) =>
+        {
+            if (candidates >= 24 || CandidateRecords.Count >= 64) return false;
+            if (!IsWindowVisible(window)) return true;
+            uint thread = GetWindowThreadProcessId(window, out uint pid);
+            string kind = Class(window);
+            IntPtr tab = IntPtr.Zero;
+            int children = 0;
+            EnumChildWindows(window, (child, parameter) =>
+            {
+                if (++children > 128) return false;
+                if (Class(child) == "SysTabControl32") { tab = child; return false; }
+                return true;
+            }, IntPtr.Zero);
+            if (kind != "#32770" && tab == IntPtr.Zero) return true;
+            ++candidates;
+            bool related = false;
+            var chain = new List<string>();
+            for (IntPtr current = GetWindow(window, 4); current != IntPtr.Zero && chain.Count < 8; current = GetWindow(current, 4))
+            {
+                GetWindowThreadProcessId(current, out uint ownerPid);
+                chain.Add($"0x{current.ToInt64():X}/pid={ownerPid}/class={Class(current)}");
+                if (current == expectedOwner) { related = true; break; }
+            }
+            bool ownProcess = pid == (uint)Environment.ProcessId;
+            bool directTab = FindWindowEx(window, IntPtr.Zero, "SysTabControl32", null) != IntPtr.Zero;
+            string reason = !ownProcess ? "different-process" : kind != "#32770" ? "different-class"
+                : !related ? "owner-not-matched" : tab == IntPtr.Zero ? "no-tab" : !directTab ? "tab-not-direct-child" : "eligible";
+            string record = $"hwnd=0x{window.ToInt64():X} pid={pid} nativeThread={thread} class={kind} foreground={window == foreground} ownProcess={ownProcess} related={related} tab=0x{tab.ToInt64():X} directTab={directTab} reason={reason} owners=[{string.Join(" -> ", chain)}]";
+            if (CandidateRecords.Add(record))
+            {
+                string processName;
+                try { using var process = System.Diagnostics.Process.GetProcessById((int)pid); processName = process.ProcessName; }
+                catch { processName = "unavailable"; }
+                AppLog.Write("property-discovery", $"request={request} process={processName} {record}");
+            }
+            return true;
+        }, IntPtr.Zero);
+    }
+
     private delegate bool EnumProc(IntPtr window, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr window, EnumProc callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string? title);
     [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]

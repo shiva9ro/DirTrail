@@ -1,4 +1,7 @@
-﻿param([Parameter(Mandatory)][string]$Root)
+﻿param(
+    [Parameter(Mandatory)][string]$Root,
+    [ValidateSet('Files','EdenExplorer','Waydir')][string[]]$CompareApps = @('Files')
+)
 $ErrorActionPreference = 'Stop'
 $culture = [Globalization.CultureInfo]::InvariantCulture
 $files = @(Get-ChildItem -LiteralPath $Root -Filter 'timings-*.csv' -File)
@@ -31,15 +34,26 @@ $summary = @($rows | Group-Object App,Version,Configuration,Architecture,Session
 $summary | Export-Csv -LiteralPath (Join-Path $Root 'summary.csv') -NoTypeInformation -Encoding utf8
 $comparison = @($summary | Where-Object Phase -eq 'repeat' | Group-Object Path,Configuration,Architecture | ForEach-Object {
     $d = @($_.Group | Where-Object App -eq 'DirTrail')
-    $f = @($_.Group | Where-Object App -eq 'Files')
-    if ($d.Count -ne 1 -or $f.Count -ne 1 -or $d[0].Samples -lt 5 -or $f[0].Samples -lt 5) {
-        Write-Warning "比較保留: $($_.Name)（各アプリの単一セッション・反復5回以上が必要）"
-        return
+    $group = $_
+    foreach ($app in ($CompareApps | Select-Object -Unique)) {
+        $other = @($group.Group | Where-Object App -eq $app)
+        if ($d.Count -ne 1 -or $other.Count -ne 1 -or $d[0].Samples -lt 5 -or $other[0].Samples -lt 5) {
+            Write-Warning "比較保留: $($group.Name), $app（各アプリの単一セッション・反復5回以上が必要）"
+            continue
+        }
+        $result = [ordered]@{ Path=$d[0].Path; Configuration=$d[0].Configuration; Architecture=$d[0].Architecture;
+            DirTrailMedianMs=$d[0].MedianMs }
+        $result[$app + 'MedianMs'] = $other[0].MedianMs
+        $result['DirTrailSamples'] = $d[0].Samples
+        $result[$app + 'Samples'] = $other[0].Samples
+        [pscustomobject]$result
     }
-    [pscustomobject]@{ Path=$d[0].Path; Configuration=$d[0].Configuration; Architecture=$d[0].Architecture;
-        DirTrailMedianMs=$d[0].MedianMs; FilesMedianMs=$f[0].MedianMs;
-        DirTrailSamples=$d[0].Samples; FilesSamples=$f[0].Samples }
 })
+if (@($CompareApps | Select-Object -Unique).Count -gt 1) {
+    $columns = @('Path','Configuration','Architecture','DirTrailMedianMs','DirTrailSamples')
+    foreach ($app in ($CompareApps | Select-Object -Unique)) { $columns += ($app + 'MedianMs'); $columns += ($app + 'Samples') }
+    $comparison = @($comparison | Select-Object -Property $columns)
+}
 $comparison | Export-Csv -LiteralPath (Join-Path $Root 'comparison.csv') -NoTypeInformation -Encoding utf8
 $summary | Format-Table App,Configuration,Architecture,Phase,Samples,MedianMs,Path -AutoSize
 $comparison | Format-Table -AutoSize

@@ -8,6 +8,7 @@ namespace DirTrail;
 public sealed partial class MainWindow
 {
     private TrayIcon? _tray;
+    private SessionEndMonitor? _sessionEndMonitor;
     private bool _background, _forceExit, _endingSession;
     private bool EnterBackground()
     {
@@ -15,12 +16,14 @@ public sealed partial class MainWindow
         {
             _tray ??= new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this),
                 () => DispatcherQueue.TryEnqueue(() => QueueExternalOpen(null)),
-                () => DispatcherQueue.TryEnqueue(async () => { _forceExit = true; await CloseOrBackgroundAsync(); }),
-                ending => { _endingSession = ending; _forceExit = ending; });
+                () => DispatcherQueue.TryEnqueue(async () => { _forceExit = true; await CloseOrBackgroundAsync(); }));
             if (!_tray.Show()) return false;
             SaveSession();
             SaveWindowPlacement();
             _background = true;
+            ++_previewVersion;
+            _previewKey = null;
+            SharedPreview.Clear();
             _cancelSearch?.Invoke();
             _statusTimer.Stop();
             _externalOpenTimer?.Stop();
@@ -43,9 +46,34 @@ public sealed partial class MainWindow
             _statusTimer.Start();
             LeftPane.ResumeFromBackground();
             RightPane.ResumeFromBackground();
+            UpdatePreview();
             AppLog.Write("lifetime", "resumed");
         }
     }
+    private void OnSessionEnd(SessionEndMonitor.Notice notice, long flags)
+    {
+        AppLog.Write("lifetime", $"system-session notice={notice} flags=0x{flags:X} background={_background} closing={_closing}");
+        if (notice == SessionEndMonitor.Notice.Cancelled)
+        {
+            _endingSession = false;
+            return;
+        }
+        _endingSession = true;
+        if (notice == SessionEndMonitor.Notice.Query)
+        {
+            // Session state is normally saved on navigation. Start the latest snapshot now,
+            // without blocking the native message thread on disk or an external tool.
+            SaveSession();
+            if (!_background) SaveWindowPlacement();
+            return;
+        }
+        // Windows has committed to shutdown/update. Do not route through hide-to-tray,
+        // confirmation dialogs, drag guards, or asynchronous zoxide waits.
+        _forceExit = _allowClose = _closing = true;
+        AppLog.Write("lifetime", $"system-exit settingsPending={!_lastSave.IsCompleted}");
+        Microsoft.UI.Xaml.Application.Current.Exit();
+    }
+
     private async System.Threading.Tasks.Task<bool> ConfirmExitAsync()
     {
         if (_endingSession || (!LeftPane.IsOperationBusy && !RightPane.IsOperationBusy &&

@@ -10,15 +10,14 @@ internal sealed class TrayIcon : IDisposable
     private readonly IntPtr window;
     private readonly SubclassProc callback;
     private readonly Action open, quit;
-    private readonly Action<bool> shutdown;
     private readonly uint taskbarCreated;
     private IntPtr icon;
     private bool installed, disposed;
     private const uint Message = 0x8000 + 74;
     private static readonly UIntPtr SubclassId = new(0x44545259);
-    internal TrayIcon(IntPtr window, Action open, Action quit, Action<bool> shutdown)
+    internal TrayIcon(IntPtr window, Action open, Action quit)
     {
-        this.window = window; this.open = open; this.quit = quit; this.shutdown = shutdown;
+        this.window = window; this.open = open; this.quit = quit;
         callback = Handle;
         taskbarCreated = RegisterWindowMessage("TaskbarCreated");
         icon = LoadImage(IntPtr.Zero, Path.Combine(AppContext.BaseDirectory, "Assets", "DirTrail.ico"), 1, 0, 0, 0x10 | 0x40);
@@ -42,8 +41,6 @@ internal sealed class TrayIcon : IDisposable
         {
             if (message == taskbarCreated && taskbarCreated != 0 && installed)
             { installed = false; if (!Show()) open(); }
-            if (message == 0x11) shutdown(true); // WM_QUERYENDSESSION: never hide instead of ending the session.
-            if (message == 0x16 && wparam == IntPtr.Zero) shutdown(false);
             if (message == Message)
             {
                 if (lparam.ToInt64() == 0x202) open();

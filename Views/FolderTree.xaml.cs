@@ -33,7 +33,7 @@ public sealed partial class FolderTree : UserControl
             "section" => Name switch { "ホーム" => 0x80B7FFu, "ネットワーク" => 0x65D5D0u, "PC" => 0x93B8E8u, _ => 0xF4C45Eu },
             _ => 0xF4C45Eu
         });
-        public string IconGlyph => Kind switch
+        public string IconGlyph => ((Kind is "home" or "favorite") ? HomeFolders.IconFor(Path) : null) ?? Kind switch
         {
             "favorite" => "\uE734", "network" => "\uE968", "home" => "\uE80F",
             "portable" => "\uE8EA", "recycle" => "\uE74D", "drive" => "\uEDA2", "section" => "\uE8B7", _ => "\uE8B7"
@@ -160,6 +160,7 @@ public sealed partial class FolderTree : UserControl
     private void ForgetLoaded(TreeViewNode node)
     {
         _loaded.Remove(node);
+        foreach (var snapshot in _placeExpansion.Values) snapshot.Remove(node);
         foreach (var child in node.Children) ForgetLoaded(child);
     }
 
@@ -225,24 +226,40 @@ public sealed partial class FolderTree : UserControl
         tree.RootNodes.Add(state.Pc);
         tree.RootNodes.Add(state.Network);
         tree.RootNodes.Add(new TreeViewNode { Content = new FolderEntry("ごみ箱", kind: "recycle") });
-        AddKnownFolder(state.Home, Environment.SpecialFolder.UserProfile, "ユーザーフォルダー");
-        AddKnownFolder(state.Home, Environment.SpecialFolder.Desktop, "デスクトップ");
-        AddKnownFolder(state.Home, Environment.SpecialFolder.MyDocuments, "ドキュメント");
-        var downloads = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        state.Home.Children.Add(Folder(downloads, "ダウンロード", "home"));
-        AddKnownFolder(state.Home, Environment.SpecialFolder.MyPictures, "ピクチャ");
-        AddKnownFolder(state.Home, Environment.SpecialFolder.MyMusic, "ミュージック");
-        AddKnownFolder(state.Home, Environment.SpecialFolder.MyVideos, "ビデオ");
+        PopulateHome(state);
         foreach (var path in _favorites) state.Favorites.Children.Add(Folder(path, FriendlyName(path), "favorite"));
         foreach (var path in _networkShares) state.Network.Children.Add(Folder(path, path, "network"));
         return state;
     }
 
-    private static void AddKnownFolder(TreeViewNode parent, Environment.SpecialFolder kind, string title)
+    private readonly HomeFolders.Entry[] _homeFolders = HomeFolders.Get();
+    private int _homeMask = 127;
+    private void PopulateHome(TreeState state)
     {
-        var path = Environment.GetFolderPath(kind);
-        if (!string.IsNullOrWhiteSpace(path))
-            parent.Children.Add(Folder(path, title, "home"));
+        foreach (var entry in _homeFolders)
+            if ((_homeMask & entry.Flag) != 0 && !string.IsNullOrWhiteSpace(entry.Path))
+                state.Home.Children.Add(Folder(entry.Path, entry.Name, "home"));
+    }
+    internal void ConfigureHome(int mask)
+    {
+        if (_homeMask == mask) return;
+        _homeMask = mask;
+        _suppressSelection = true;
+        try
+        {
+            foreach (var state in new[] { _left, _right })
+            {
+                bool expanded = state.Home.IsExpanded;
+                foreach (var node in state.Home.Children.ToArray()) ForgetLoaded(node);
+                state.Home.Children.Clear();
+                PopulateHome(state);
+                if (state.Home.Children.Count == 0) state.View.RootNodes.Remove(state.Home);
+                else if (!state.View.RootNodes.Contains(state.Home)) state.View.RootNodes.Insert(0, state.Home);
+                state.Home.IsExpanded = expanded;
+            }
+        }
+        finally { _suppressSelection = false; }
+        UpdateVisibleSelection();
     }
 
     private static string DriveLabel(DriveInfo drive)
@@ -257,12 +274,7 @@ public sealed partial class FolderTree : UserControl
         return letter;
     }
 
-    private static string FriendlyName(string path)
-    {
-        var trimmed = System.IO.Path.TrimEndingDirectorySeparator(path);
-        var name = System.IO.Path.GetFileName(trimmed);
-        return string.IsNullOrEmpty(name) ? trimmed : name;
-    }
+    private static string FriendlyName(string path) => HomeFolders.FolderName(path);
 
     private static bool SamePath(string? a, string? b) =>
         !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) &&
@@ -272,7 +284,10 @@ public sealed partial class FolderTree : UserControl
     public void SetActivePane(bool left, string currentPath)
     {
         Trace("SetActivePane", $"next={(left ? "L" : "R")} path={currentPath}");
+        if (_leftActive != left)
+            (left ? _left : _right).Home.IsExpanded = (_leftActive ? _left : _right).Home.IsExpanded;
         _leftActive = left;
+        UpdateExpansionButtons();
         LeftTree.Visibility = left ? Visibility.Visible : Visibility.Collapsed;
         RightTree.Visibility = left ? Visibility.Collapsed : Visibility.Visible;
         FollowPath(currentPath);
@@ -389,7 +404,7 @@ public sealed partial class FolderTree : UserControl
     private async void Tree_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
     {
         Trace("Tree.Expanding", NodeLabel(args.Node));
-        await LoadChildrenAsync(args.Node);
+        if (!_restoringPlaceExpansion) await LoadChildrenAsync(args.Node);
         if (sender == (_leftActive ? LeftTree : RightTree)) UpdateVisibleSelection();
     }
 
@@ -550,18 +565,24 @@ public sealed partial class FolderTree : UserControl
 
     private void CollapseAll_Click(object sender, RoutedEventArgs e)
     {
+        var tree = (_leftActive ? _left : _right).View;
+        var nodes = ExpansionNodes(tree.RootNodes).ToArray();
+        bool restore = _placeExpansion.Remove(tree, out var saved);
+        if (!restore)
+        {
+            saved = nodes.Where(n => n.IsExpanded).ToHashSet();
+            if (saved.Count > 0) _placeExpansion[tree] = saved;
+        }
         ++_followVersion;
         _suppressSelection = true;
+        _restoringPlaceExpansion = restore;
         try
         {
-            void Collapse(TreeViewNode node)
-            {
-                foreach (var child in node.Children) Collapse(child);
-                node.IsExpanded = false;
-            }
-            foreach (var node in (_leftActive ? _left : _right).View.RootNodes) Collapse(node);
+            // Only existing nodes are restored; never enumerate unvisited folders.
+            foreach (var node in nodes.Reverse()) node.IsExpanded = restore && saved!.Contains(node);
         }
-        finally { _suppressSelection = false; }
+        finally { _suppressSelection = false; _restoringPlaceExpansion = false; }
+        UpdateExpansionButtons();
         UpdateVisibleSelection();
     }
 

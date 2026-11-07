@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,7 +13,7 @@ internal static partial class ShellRegistration
         @"Software\Classes\Directory\shell\open\command",
         @"Software\Classes\Directory\shell\explore\command"
     };
-    private static string OpenBackup => Path.Combine(AppLog.DirectoryPath, "..", "shell-open-backup.json");
+    private static string OpenBackup => BackupPath("shell-open-backup.json");
     private sealed record SavedValue(bool Present, string? Text, RegistryValueKind Kind);
     private sealed record SavedOpen(string Key, bool KeyExisted, SavedValue Command, SavedValue Delegate);
     private sealed record OpenState(SavedOpen[] Entries, string[] AppliedCommands);
@@ -60,6 +60,7 @@ internal static partial class ShellRegistration
         string temporary = OpenBackup + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(state));
         File.Move(temporary, OpenBackup, true);
+        WriteRecoveryState(state, command);
         foreach (string path in OpenKeys)
         {
             using var key = Registry.CurrentUser.CreateSubKey(path);

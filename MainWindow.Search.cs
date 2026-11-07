@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -43,6 +43,7 @@ public sealed partial class MainWindow
         _dialogOpen = true;
         using var locationCancellation = CancellationTokenSource.CreateLinkedTokenSource(_zoxideShutdown.Token);
         Task loading = Task.CompletedTask;
+        bool openToolSettings = false;
         try
         {
             string[] paths = zoxideOnly ? Array.Empty<string>() : await SharedTree.GetLocationCandidatesAsync();
@@ -53,6 +54,9 @@ public sealed partial class MainWindow
             panel.Children.Add(query); panel.Children.Add(status); panel.Children.Add(list);
             var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = zoxideOnly ? "zi — フォルダーを選択" : "履歴からフォルダーを開く", Content = panel,
                 PrimaryButtonText = "開く", CloseButtonText = "閉じる", IsPrimaryButtonEnabled = false };
+            var configure = new Button { Content = "外部ツールを設定", Visibility = Visibility.Collapsed };
+            configure.Click += (_, _) => { openToolSettings = true; dialog.Hide(); };
+            panel.Children.Add(configure);
             void Filter()
             {
                 var selected = list.SelectedItem as string;
@@ -63,6 +67,12 @@ public sealed partial class MainWindow
             async Task LoadZoxideAsync()
             {
                 if (!zoxideOnly && !_preferences.ZoxideEnabled) return;
+                if (SearchTools.Resolve("zoxide", _preferences.ZoxidePath) is null)
+                {
+                    status.Text = "zoxideが見つかりません。外部ツールで設定してください。通常の履歴・お気に入りは利用できます。";
+                    configure.Visibility = Visibility.Visible;
+                    return;
+                }
                 try
                 {
                     var extra = await new ZoxideService(ZoxideExecutable()).QueryAsync(locationCancellation.Token);
@@ -88,6 +98,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { ReportError("場所の候補を読み込めませんでした", ex); }
         finally { locationCancellation.Cancel(); await loading; _dialogOpen = false; }
+        if (openToolSettings) await ShowSettingsAsync("外部ツール");
     }
 
     private async void Search_Click(object sender, RoutedEventArgs e)
@@ -116,26 +127,25 @@ public sealed partial class MainWindow
         {
             var query = new TextBox { PlaceholderText = "検索文字列（部分一致）", Text = retained?.Query ?? "", MaxLength = 4096 };
             bool network = FileSearch.IsNetworkLocation(root);
-            bool SavedContents()
-            {
-                int saved = network ? _preferences.NetworkSearchMode : _preferences.LocalSearchMode;
-                return saved >= 0 && saved <= 2 ? saved != 0
-                    : network ? _preferences.NetworkSearchContents : _preferences.LocalSearchContents;
-            }
-            var contents = new CheckBox { Content = "ファイルの内容も検索", IsChecked = SavedContents() };
+            SearchConditions SavedConditions() => (network ? _preferences.NetworkSearchConditions : _preferences.LocalSearchConditions)
+                ?? new SearchConditions { Contents = network ? (_preferences.NetworkSearchMode >= 0 ? _preferences.NetworkSearchMode != 0 : _preferences.NetworkSearchContents)
+                    : (_preferences.LocalSearchMode >= 0 ? _preferences.LocalSearchMode != 0 : _preferences.LocalSearchContents),
+                    Recursive = network ? _preferences.NetworkSearchRecursive : _preferences.LocalSearchRecursive };
+            var saved = SavedConditions();
+            var contents = new CheckBox { Content = "ファイルの内容も検索", IsChecked = saved.Contents };
             ToolTipService.SetToolTip(contents, "名前の検索に加え、Office・PDF・テキストの内容を検索します。");
             int SelectedMode() => contents.IsChecked == true ? (int)SearchMode.Both : (int)SearchMode.Names;
-            var recursive = new CheckBox { Content = "サブフォルダーを含む", IsChecked = network ? _preferences.NetworkSearchRecursive : _preferences.LocalSearchRecursive };
-            var ignoreCase = new CheckBox { Content = "大文字・小文字を区別しない", IsChecked = true };
-            if (retained is not null)
+            var recursive = new CheckBox { Content = "サブフォルダーを含む", IsChecked = saved.Recursive };
+            var ignoreCase = new CheckBox { Content = "大文字・小文字を区別しない", IsChecked = saved.IgnoreCase };
+            if (restoreResults && retained is not null)
             {
                 contents.IsChecked = retained.Mode != (int)SearchMode.Names;
                 recursive.IsChecked = retained.Recursive;
                 ignoreCase.IsChecked = retained.IgnoreCase;
             }
-            var regex = new CheckBox { Content = "正規表現（本文は1行単位）", IsChecked = retained?.Regex ?? false };
-            ToolTipService.SetToolTip(regex, ".NET正規表現。例：請求.*2026、\\.pdf$。本文は行をまたいで照合しません。");
-            var extensions = new TextBox { Header = "拡張子（空欄ですべて）", PlaceholderText = "pdf;docx;xlsx", Text = retained?.Extensions ?? "" };
+            var regex = new CheckBox { Content = "正規表現（本文は1行単位）", IsChecked = restoreResults ? retained!.Regex : saved.Regex };
+            ToolTipService.SetToolTip(regex, "名前・Office・PDFは.NET、テキストはripgrepの正規表現。例：請求.*2026。本文は行単位です。");
+            var extensions = new TextBox { Header = "拡張子（空欄ですべて）", PlaceholderText = "pdf;docx;xlsx", Text = restoreResults ? retained!.Extensions : saved.Extensions };
             var types = new ComboBox { Header = "ファイル種類", HorizontalAlignment = HorizontalAlignment.Stretch };
             foreach (string label in new[] { "すべて", "PDF", "Office", "テキスト・CSV", "指定" }) types.Items.Add(label);
             types.SelectedIndex = extensions.Text.Length == 0 ? 0 : 4;
@@ -148,7 +158,7 @@ public sealed partial class MainWindow
                 preset = false;
             };
             extensions.TextChanged += (_, _) => { if (!preset) types.SelectedIndex = extensions.Text.Length == 0 ? 0 : 4; };
-            var limit = new NumberBox { Header = "検索上限（件）", Minimum = 1, Maximum = 100000, Value = retained?.MaxResults ?? 1000,
+            var limit = new NumberBox { Header = "検索上限（件）", Minimum = 1, Maximum = 100000, Value = restoreResults ? retained!.MaxResults : saved.MaxResults,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
             var advanced = new StackPanel { Spacing = 8 };
             foreach (var control in new UIElement[] { regex, types, extensions, limit }) advanced.Children.Add(control);
@@ -157,7 +167,7 @@ public sealed partial class MainWindow
             string resultConditions = restoreResults ? retained!.ResultConditions : "";
             string resultOutcome = restoreResults ? retained!.ResultOutcome : "未検索";
             var export = new Button { Content = "CSVに書き出す" };
-            var fresh = new Button { Content = "現在のフォルダーで新しく検索" };
+            var fresh = new Button { Content = "検索対象を現在のフォルダーに変更" };
             var start = new Button { Content = "検索" };
             var stop = new Button { Content = "中止", IsEnabled = false };
             var status = new TextBlock { Text = "Office・PDF・テキストを検索できます。種類・正規表現・上限は「検索オプション」で指定。", TextWrapping = TextWrapping.Wrap };
@@ -186,8 +196,34 @@ public sealed partial class MainWindow
                 """);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             buttons.Children.Add(start); buttons.Children.Add(stop); buttons.Children.Add(fresh);
+            var toolNotice = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            var toolSettings = new Button { Content = "外部ツールを設定", Visibility = Visibility.Collapsed };
+            toolSettings.Click += async (_, _) => { Activate(); await ShowSettingsAsync("外部ツール"); if (!closed) { window.Activate(); UpdateToolNotice(); } };
+            void UpdateToolNotice()
+            {
+                var missing = new System.Collections.Generic.List<string>();
+                try
+                {
+                    var required = FileSearch.RequiredTools(new SearchOptions { Mode = (SearchMode)SelectedMode(), Extensions = extensions.Text,
+                        ContentExcludedExtensions = _preferences.ContentSearchExcludedExtensions });
+                    foreach (string tool in required)
+                    {
+                        string path = tool == "rg" ? _preferences.RipgrepPath : tool == "office-oxide" ? _preferences.OfficeOxidePath : _preferences.PdfToTextPath;
+                        if (SearchTools.Resolve(tool, path) is null)
+                            missing.Add(tool == "rg" ? "テキスト（rg）" : tool == "office-oxide" ? "Office（office-oxide）" : "PDF（pdftotext）");
+                    }
+                }
+                catch (ArgumentException) { } // Invalid extensions are explained when Search is pressed.
+                toolNotice.Text = missing.Count == 0 ? "" : "内容検索にはツールの設定が必要です：" + string.Join("、", missing) + "。未設定の形式は内容検索できません。名前検索は利用できます。";
+                toolNotice.Visibility = toolSettings.Visibility = missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            types.SelectionChanged += (_, _) => UpdateToolNotice();
+            extensions.LostFocus += (_, _) => UpdateToolNotice();
+            contents.Checked += (_, _) => UpdateToolNotice();
+            contents.Unchecked += (_, _) => UpdateToolNotice();
+            UpdateToolNotice();
             var controls = new StackPanel { Spacing = 8 };
-            foreach (var child in new UIElement[] { scope, query, contents, recursive, ignoreCase, advancedOptions }) controls.Children.Add(child);
+            foreach (var child in new UIElement[] { scope, query, contents, recursive, ignoreCase, advancedOptions, toolNotice, toolSettings }) controls.Children.Add(child);
             var panel = new Grid { RowSpacing = 12 };
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -195,7 +231,8 @@ public sealed partial class MainWindow
             panel.Children.Add(optionsScroll);
             panel.RowDefinitions.Insert(1, new RowDefinition { Height = GridLength.Auto });
             var actions = new StackPanel { Spacing = 8 };
-            actions.Children.Add(buttons); actions.Children.Add(status);
+            var searchProgressBar = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
+            actions.Children.Add(buttons); actions.Children.Add(searchProgressBar); actions.Children.Add(status);
             Grid.SetRow(actions, 1); panel.Children.Add(actions);
             Grid.SetRow(list, 2); panel.Children.Add(list);
             var locate = new Button { Content = "保存場所を開く", IsEnabled = false };
@@ -268,14 +305,29 @@ public sealed partial class MainWindow
             int y = Math.Clamp(AppWindow.Position.Y + (AppWindow.Size.Height - height) / 2, work.Y, work.Y + work.Height - height);
             window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
 
+            void RememberConditions()
+            {
+                var conditions = new SearchConditions { Contents = contents.IsChecked == true, Recursive = recursive.IsChecked == true,
+                    IgnoreCase = ignoreCase.IsChecked == true, Regex = regex.IsChecked == true, Extensions = extensions.Text,
+                    MaxResults = double.IsFinite(limit.Value) && limit.Value >= 1 && limit.Value <= 100000 && limit.Value == Math.Truncate(limit.Value) ? (int)limit.Value : 1000 };
+                _preferences = network ? _preferences with { NetworkSearchConditions = conditions } : _preferences with { LocalSearchConditions = conditions };
+                if (_settingsWritable) _lastSave = PersistPreferencesAsync(_preferences);
+            }
             void ChangeLocation()
             {
                 if (running is not null) return;
+                RememberConditions();
                 root = ActivePane.CurrentPath;
                 network = FileSearch.IsNetworkLocation(root);
                 scope.Text = (network ? "ネットワーク：" : "ローカル：") + root;
-                contents.IsChecked = SavedContents();
-                recursive.IsChecked = network ? _preferences.NetworkSearchRecursive : _preferences.LocalSearchRecursive;
+                saved = SavedConditions();
+                contents.IsChecked = saved.Contents;
+                recursive.IsChecked = saved.Recursive;
+                ignoreCase.IsChecked = saved.IgnoreCase;
+                regex.IsChecked = saved.Regex;
+                extensions.Text = saved.Extensions;
+                limit.Value = saved.MaxResults;
+                UpdateToolNotice();
                 rows.Clear(); rowIndices.Clear();
                 resultQuery = resultConditions = ""; resultOutcome = "未検索";
                 status.Text = "Office・PDF・テキストを検索できます。種類・正規表現・上限は「検索オプション」で指定。";
@@ -333,8 +385,6 @@ public sealed partial class MainWindow
             async Task RunAsync()
             {
                 if (running is not null || string.IsNullOrWhiteSpace(query.Text)) return;
-                if (SelectedMode() != 0 && !_preferences.ContentSearchEnabled)
-                { status.Text = "設定の「検索」でファイル内容の検索を有効にしてください。"; return; }
                 if (!double.IsFinite(limit.Value) || limit.Value < 1 || limit.Value > 100000 || limit.Value != Math.Truncate(limit.Value))
                 { status.Text = "検索上限は1～100,000の整数で指定してください。"; return; }
                 try
@@ -343,20 +393,35 @@ public sealed partial class MainWindow
                     if (regex.IsChecked == true) FileSearch.CreatePattern(query.Text, ignoreCase.IsChecked == true);
                 }
                 catch (ArgumentException ex) { status.Text = "検索条件を確認してください：" + ex.Message; return; }
+                UpdateToolNotice();
                 using var cancellation = new CancellationTokenSource();
                 running = cancellation;
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
-                advancedOptions.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = contents.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = false;
+                toolSettings.IsEnabled = advancedOptions.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = contents.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = false;
                 stop.IsEnabled = true;
                 rows.Clear(); rowIndices.Clear();
                 resultQuery = query.Text;
                 resultConditions = $"{(regex.IsChecked == true ? "正規表現（行単位）" : "部分一致")}; 内容={contents.IsChecked == true}; 配下={recursive.IsChecked == true}; 大小文字無視={ignoreCase.IsChecked == true}; 拡張子={extensions.Text}; 上限={limit.Value}";
                 status.Text = "検索中…"; resultOutcome = "検索中";
-                _preferences = network
-                    ? _preferences with { NetworkSearchMode = SelectedMode(), NetworkSearchContents = SelectedMode() != 0, NetworkSearchRecursive = recursive.IsChecked == true }
-                    : _preferences with { LocalSearchMode = SelectedMode(), LocalSearchContents = SelectedMode() != 0, LocalSearchRecursive = recursive.IsChecked == true };
-                if (_settingsWritable) _lastSave = PersistPreferencesAsync(_preferences);
+                RememberConditions();
                 bool accepting = true;
+                SearchProgress? latestProgress = null;
+                var progressTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                progressTimer.Tick += (_, _) =>
+                {
+                    if (closed || !accepting) { progressTimer.Stop(); return; }
+                    var progress = System.Threading.Volatile.Read(ref latestProgress);
+                    string detail = progress is null ? "準備中" : $"{progress.Directories:N0}フォルダー調査済み・{progress.Files:N0}ファイル発見";
+                    if (progress is not null && SelectedMode() != 0)
+                        detail += progress.EnumerationComplete
+                            ? $"\nOffice・PDF {progress.ContentCompleted:N0} / {progress.ContentTotal:N0}件（未検索・失敗を含む）"
+                            : $"\nOffice・PDF {progress.ContentCompleted:N0}件・対象を調査中";
+                    if (progress is not null && SelectedMode() != 0) detail += $"\nテキスト：{progress.TextStatus}";
+                    status.Text = $"検索中… {rows.Count:N0}件ヒット・経過 {(int)elapsed.Elapsed.TotalSeconds:N0}秒\n" + detail;
+                    if (progress?.FailedFiles > 0) status.Text += $"・確認できない項目 {progress.FailedFiles:N0}件";
+                };
+                searchProgressBar.Visibility = Visibility.Visible;
+                progressTimer.Start();
                 void Apply(System.Collections.Generic.IReadOnlyList<SearchResult> batch)
                 {
                     foreach (var result in batch)
@@ -369,13 +434,15 @@ public sealed partial class MainWindow
                 {
                     var options = new SearchOptions { UseRegex = regex.IsChecked == true, Extensions = extensions.Text, MaxResults = (int)limit.Value, Mode = (SearchMode)SelectedMode(), Recursive = recursive.IsChecked == true,
                         IgnoreCase = ignoreCase.IsChecked == true, Ripgrep = _preferences.RipgrepPath, Office = _preferences.OfficeOxidePath, Pdf = _preferences.PdfToTextPath,
+                        ContentExcludedExtensions = _preferences.ContentSearchExcludedExtensions,
+                        EnumerationParallelism = network ? _preferences.NetworkEnumerationParallelism : _preferences.LocalEnumerationParallelism,
                         Parallelism = network ? _preferences.NetworkSearchParallelism : _preferences.LocalSearchParallelism,
                         TimeoutSeconds = _preferences.SearchTimeoutSeconds };
                     var report = await FileSearch.SearchAsync(root, query.Text, options, batch => DispatcherQueue.TryEnqueue(() =>
                     {
                         if (!closed && accepting && !cancellation.IsCancellationRequested)
-                        { Apply(batch); status.Text = $"検索中… {rows.Count:N0}件・{elapsed.Elapsed.TotalSeconds:F1}秒"; }
-                    }), cancellation.Token);
+                        { Apply(batch); }
+                    }), cancellation.Token, progress => System.Threading.Volatile.Write(ref latestProgress, progress));
                     accepting = false;
                     if (closed) return;
                     Apply(report.Results);
@@ -391,7 +458,8 @@ public sealed partial class MainWindow
                 finally
                 {
                     accepting = false; running = null;
-                    if (!closed) { advancedOptions.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = contents.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = true; stop.IsEnabled = false; }
+                    progressTimer.Stop(); searchProgressBar.Visibility = Visibility.Collapsed;
+                    if (!closed) { toolSettings.IsEnabled = advancedOptions.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = contents.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = true; stop.IsEnabled = false; }
                 }
             }
             start.Click += async (_, _) => await RunAsync();
@@ -400,6 +468,7 @@ public sealed partial class MainWindow
             void SaveAndCancel()
             {
                 if (closed) return;
+                RememberConditions();
                 closed = true;
                 string summary = running is null ? status.Text : $"中止：{rows.Count:N0}件（画面を閉じるまでの結果）";
                 if (running is not null) resultOutcome = summary;
