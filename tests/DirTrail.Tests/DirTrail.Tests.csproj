@@ -13,6 +13,7 @@
     <Compile Include="../../Models/BulkObservableCollection.cs" Link="Production/BulkObservableCollection.cs" />
     <Compile Include="../../Services/CollectionReconciler.cs" Link="Production/CollectionReconciler.cs" />
     <Compile Include="../../Services/DragVisual.cs" Link="Production/DragVisual.cs" />
+    <Compile Include="../../Services/VirtualFileDropService.cs" Link="Production/VirtualFileDropService.cs" />
     <Compile Include="../../Services/DropOperationPolicy.cs" Link="Production/DropOperationPolicy.cs" />
     <Compile Include="../../Services/TabDirectoryRead.cs" Link="Production/TabDirectoryRead.cs" />
     <Compile Include="../../Services/HomeFolders.cs" Link="Production/HomeFolders.cs" />

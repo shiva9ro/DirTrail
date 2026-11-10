@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -88,6 +89,84 @@ public sealed partial class FilePane
             if (move)
                 foreach (var parent in paths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
                     FilesCopied?.Invoke(this, parent);
+        }
+    }
+
+    internal bool ReceiveVirtualDrop(VirtualFileDropService.VirtualFileDescriptor[] descriptors, IDataObject dataObject, string destination, bool delayed)
+    {
+        if (_copyInProgress) return false;
+        _copyInProgress = true;
+        OleDropTransfer? transfer = null;
+        bool queued = false;
+        try
+        {
+            Activated?.Invoke(this, EventArgs.Empty);
+            SetCopyStatus("コピー中", "ドラッグ元からデータを取得しています", InfoBarSeverity.Informational);
+            transfer = new OleDropTransfer(dataObject, requireAsync: delayed);
+            IntPtr owner = OwnerWindowHandle;
+            if (transfer.IsAsync)
+            {
+                var accepted = transfer;
+                // No GetData here: dispatch only after the OLE Drop callback returns to the UI loop.
+                if (!DispatcherQueue.TryEnqueue(() => StartAsyncVirtualDrop(accepted, descriptors, destination, owner)))
+                    throw new InvalidOperationException("ドロップ処理を開始できませんでした。");
+                queued = true;
+                OleFileReceiver.Log($"Virtual drop accepted pane={Name} async=True destination={destination}");
+                return true; // Accepted, not completed; EndOperation reports the actual outcome.
+            }
+
+            transfer.Start(descriptors, destination, owner);
+            // A synchronous source cannot discard its data until extraction finishes.
+            // Pump the receiving STA so marshaled calls and UI messages can still be dispatched.
+            using var wait = ((IAsyncResult)transfer.Completion).AsyncWaitHandle;
+            var handles = new[] { wait.SafeWaitHandle.DangerousGetHandle() };
+            while (!transfer.Completion.IsCompleted)
+                CoWaitForMultipleHandles(0x18, 100, 1, handles, out _);
+            bool completed = transfer.Completion.GetAwaiter().GetResult();
+            SetCopyStatus(completed ? "コピー完了" : "操作を中断しました", "",
+                completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+            return completed;
+        }
+        catch (Exception ex)
+        {
+            OleFileReceiver.Log("VirtualOperation " + ex);
+            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+            return false;
+        }
+        finally
+        {
+            // Async ownership moves to StartAsyncVirtualDrop only after successful queuing.
+            if (!queued)
+                FinishVirtualDrop(transfer, destination);
+        }
+    }
+
+    private async void StartAsyncVirtualDrop(OleDropTransfer transfer,
+        VirtualFileDropService.VirtualFileDescriptor[] descriptors, string destination, IntPtr owner)
+    {
+        try
+        {
+            transfer.Start(descriptors, destination, owner);
+            bool completed = await transfer.Completion;
+            SetCopyStatus(completed ? "コピー完了" : "操作を中断しました", "",
+                completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        }
+        catch (Exception ex)
+        {
+            OleFileReceiver.Log("AsyncVirtualOperation " + ex);
+            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+        }
+        finally { FinishVirtualDrop(transfer, destination); }
+    }
+
+    private void FinishVirtualDrop(OleDropTransfer? transfer, string destination)
+    {
+        try { transfer?.Dispose(); }
+        catch (Exception ex) { OleFileReceiver.Log("VirtualOperation cleanup " + ex); }
+        finally
+        {
+            _copyInProgress = false;
+            FilesCopied?.Invoke(this, destination);
         }
     }
 

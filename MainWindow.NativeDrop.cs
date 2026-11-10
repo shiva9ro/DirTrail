@@ -101,8 +101,9 @@ public sealed partial class MainWindow
             uint keys = WinUiKeys(args);
             uint allowed = (uint)args.AllowedOperations;
             var paths = (await (_winUiDragRead ?? FileDropData.ReadAsync(args.DataView))).ToArray();
-            uint effect = _closing ? 0 : NativeDropEffect(point, paths, keys, allowed);
-            if (effect != 0 && NativeDrop(point, paths, keys, effect))
+            var dropData = new NativeDropTargetData(paths);
+            uint effect = _closing ? 0 : NativeDropEffect(point, dropData, keys, allowed);
+            if (effect != 0 && NativeDrop(point, dropData, keys, effect))
                 args.AcceptedOperation = (DataPackageOperation)effect;
             OleFileReceiver.Log($"WinUI Drop count={paths.Length} completed={args.AcceptedOperation}");
         }
@@ -116,7 +117,7 @@ public sealed partial class MainWindow
     }
 
     private DataPackageOperation WinUiEffect(DragEventArgs args) =>
-        (DataPackageOperation)NativeDropEffect(WinUiScreenPoint(args), _winUiDragPaths, WinUiKeys(args), (uint)args.AllowedOperations);
+        (DataPackageOperation)NativeDropEffect(WinUiScreenPoint(args), new NativeDropTargetData(_winUiDragPaths), WinUiKeys(args), (uint)args.AllowedOperations);
 
     private DropPoint WinUiScreenPoint(DragEventArgs args)
     {
@@ -180,38 +181,80 @@ public sealed partial class MainWindow
 
     private bool _localSameParent;
 
-    private uint NativeDropEffect(DropPoint point, string[] paths, uint keys, uint allowed)
+    private uint NativeDropEffect(DropPoint point, string[] paths, uint keys, uint allowed) =>
+        NativeDropEffect(point, new NativeDropTargetData(paths), keys, allowed);
+
+    private uint NativeDropEffect(DropPoint point, NativeDropTargetData data, uint keys, uint allowed)
     {
         var target = LocateNativeDrop(point);
-        uint effect = target.Destination is null ? 0 : DropOperationPolicy.Choose(paths, target.Destination, allowed,
-            (keys & 8) != 0, (keys & 4) != 0, (GetKeyState(0x12) & 0x8000) != 0);
-        bool sameParent = effect == 2 && paths.Length > 0 && paths.All(path => string.Equals(
-            Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)),
-            Path.TrimEndingDirectorySeparator(target.Destination!), StringComparison.OrdinalIgnoreCase));
-        if (sameParent) effect = 0;
+        if (target.Destination is null || data.Count == 0) return 0;
+
+        uint effect;
+        bool sameParent = false;
+
+        if (data.IsDelayedDrop)
+        {
+            // Delayed rendering (Chromium / New Outlook): allow copy if destination is eligible
+            if ((GetKeyState(0x12) & 0x8000) != 0 || (keys & 4) != 0) // Alt(link) or Shift(move)
+                effect = 0;
+            else
+                effect = (allowed & 1u) != 0 ? 1u : 0u; // DROPEFFECT_COPY only
+        }
+        else if (data.IsVirtual)
+        {
+            if ((GetKeyState(0x12) & 0x8000) != 0 || (keys & 4) != 0) // Alt(link) or Shift(move)
+                effect = 0;
+            else
+                effect = (allowed & 1u) != 0 ? 1u : 0u; // DROPEFFECT_COPY only
+        }
+        else
+        {
+            effect = DropOperationPolicy.Choose(data.Paths, target.Destination, allowed,
+                (keys & 8) != 0, (keys & 4) != 0, (GetKeyState(0x12) & 0x8000) != 0);
+            sameParent = effect == 2 && data.Paths.Length > 0 && data.Paths.All(path => string.Equals(
+                Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)),
+                Path.TrimEndingDirectorySeparator(target.Destination!), StringComparison.OrdinalIgnoreCase));
+            if (sameParent) effect = 0;
+        }
+
         if (_localDragSource is not null) _localSameParent = sameParent;
-        string feedback = $"pane={target.Pane?.Name ?? "none"} destination={target.Destination ?? "none"} effect={effect} sameParent={sameParent}";
+        string feedback = $"pane={target.Pane?.Name ?? "none"} destination={target.Destination ?? "none"} effect={effect} virtual={data.IsVirtual} delayed={data.IsDelayedDrop} sameParent={sameParent}";
         if (feedback != _lastDropFeedback)
         {
             _lastDropFeedback = feedback;
             OleFileReceiver.Log($"Hover screen=({point.X},{point.Y}) scale={WindowRoot.XamlRoot.RasterizationScale} keys={keys} allowed={allowed} {feedback}");
             LeftPane.ClearNativeDropFeedback();
             RightPane.ClearNativeDropFeedback();
-
         }
         return effect;
     }
 
-    private bool NativeDrop(DropPoint point, string[] paths, uint keys, uint effect)
+    private bool NativeDrop(DropPoint point, string[] paths, uint keys, uint effect) =>
+        NativeDrop(point, new NativeDropTargetData(paths), keys, effect);
+
+    private bool NativeDrop(DropPoint point, NativeDropTargetData data, uint keys, uint effect)
     {
         var target = LocateNativeDrop(point);
-        if (target.Pane is null || target.Destination is null) return false;
+        if (target.Pane is null || target.Destination is null || data.Count == 0) return false;
         _nativeDropRunning = true;
         try
         {
             ClearNativeDropFeedback();
-            OleFileReceiver.Log($"Operation pane={target.Pane.Name} destination={target.Destination} effect={effect} sources={string.Join(" | ", paths)}");
-            return target.Pane.ReceiveNativeDrop(paths, target.Destination, effect);
+            if ((data.IsVirtual || data.IsDelayedDrop) && data.VirtualDataObject is not null)
+            {
+                OleFileReceiver.Log($"Operation virtual pane={target.Pane.Name} destination={target.Destination} count={data.VirtualDescriptors.Length}");
+                return target.Pane.ReceiveVirtualDrop(data.VirtualDescriptors, data.VirtualDataObject, target.Destination, data.IsDelayedDrop);
+            }
+            else if (data.Paths.Length > 0)
+            {
+                OleFileReceiver.Log($"Operation pane={target.Pane.Name} destination={target.Destination} effect={effect} sources={string.Join(" | ", data.Paths)}");
+                return target.Pane.ReceiveNativeDrop(data.Paths, target.Destination, effect);
+            }
+            else
+            {
+                OleFileReceiver.Log($"Operation failed: no paths available on drop delayed={data.IsDelayedDrop}");
+                return false;
+            }
         }
         finally { _nativeDropRunning = false; }
     }
