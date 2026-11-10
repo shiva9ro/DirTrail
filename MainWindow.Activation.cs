@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
@@ -64,7 +64,7 @@ public sealed partial class MainWindow
             if (GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(this))
                 pane.FocusFileList();
         }
-        catch (Exception ex) { AppLog.Write("activation", "open-tab failed", ex); ReportError("フォルダーを開けませんでした", ex); }
+        catch (Exception ex) { AppLog.Write("activation", "open-tab failed", ex); ReportError(UiText.Get("FolderOpenFailed"), ex); }
         finally { _externalOpenRunning = false; }
     }
 }

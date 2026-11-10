@@ -223,7 +223,7 @@ public sealed partial class FilePane : UserControl
         // DragOver fires repeatedly; log only DragEnter / Drop / DragLeave.
         e.AcceptedOperation = CanReceiveCopy(e) ? DropEffect(e, _dragPaths, GetDropDestination(e)) : DataPackageOperation.None;
         if (e.AcceptedOperation != DataPackageOperation.None)
-            e.DragUIOverride.Caption = (e.AcceptedOperation == DataPackageOperation.Move ? "移動先: " : "コピー先: ") + GetDropDestination(e);
+            e.DragUIOverride.Caption = (e.AcceptedOperation == DataPackageOperation.Move ? UiText.Get("MoveDestinationPrefix") : UiText.Get("CopyDestinationPrefix")) + GetDropDestination(e);
     }
 
     private void FileList_DragLeave(object sender, DragEventArgs e)
@@ -257,20 +257,20 @@ public sealed partial class FilePane : UserControl
             if (effect == DataPackageOperation.None) return;
             bool move = effect == DataPackageOperation.Move;
             if (move) movedParents = paths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            SetCopyStatus(move ? "移動中" : "コピー中", "", InfoBarSeverity.Informational);
+            SetCopyStatus(move ? UiText.Get("Moving") : UiText.Get("Copying"), "", InfoBarSeverity.Informational);
             attempted = true;
             LogDragDrop($"CopyStart count={paths.Count} destination={destination}");
             bool completed = move ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
                 : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
             e.AcceptedOperation = completed ? effect : DataPackageOperation.None;
             LogDragDrop($"CopyEnd completed={completed} destination={destination}");
-            SetCopyStatus(completed ? (move ? "移動完了" : "コピー完了") : "操作を中断しました",
+            SetCopyStatus(completed ? (move ? UiText.Get("MoveCompleted") : UiText.Get("CopyCompleted")) : UiText.Get("OperationCanceled"),
                 "", completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         }
         catch (Exception ex)
         {
             LogDragDrop($"ReceiveError {ex}");
-            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
         }
         finally
         {
@@ -301,8 +301,8 @@ public sealed partial class FilePane : UserControl
 
     internal void ShowToolSetupNotice(string message, Action configure)
     {
-        SetCopyStatus("外部ツールの設定", message, InfoBarSeverity.Warning);
-        var button = new Button { Content = "外部ツールを設定" };
+        SetCopyStatus(UiText.Get("ExternalToolsNotice"), message, InfoBarSeverity.Warning);
+        var button = new Button { Content = UiText.Get("ConfigureTools") };
         button.Click += (_, _) => { CopyStatus.IsOpen = false; configure(); };
         CopyStatus.IsClosable = true;
         CopyStatus.ActionButton = button;
@@ -407,7 +407,7 @@ public sealed partial class FilePane : UserControl
             UpdateAddressCrumbs();
             UpdateTabLocation(path);
             PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
-            PaneStatus.Text = "接続待ち…";
+            PaneStatus.Text = UiText.Get("ConnectionWaiting");
             RestoreNetworkButton.Visibility = Visibility.Collapsed;
             return;
         }
@@ -461,12 +461,12 @@ public sealed partial class FilePane : UserControl
         TraceTab("read-start", detail: $"request={version} caller={caller} requested={path}");
         LoadingIndicator.IsActive = !background;
         LoadingIndicator.Visibility = background ? Visibility.Collapsed : Visibility.Visible;
-        if (!background) PaneStatus.Text = "読み込み中…";
+        if (!background) PaneStatus.Text = UiText.Get("Loading");
         bool portableCommitted = false, portableFinished = false;
         try
         {
             path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
-            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("フォルダーのパスを入力してください。");
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(UiText.Get("FolderPathRequired"));
             bool portable = PortableLocation.IsPortable(path);
             if (!portable) path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path,
                 string.IsNullOrEmpty(_currentPath) || IsPortableLocation ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : _currentPath));
@@ -510,7 +510,7 @@ public sealed partial class FilePane : UserControl
                         _directoryItems.Clear();
                         _directoryItems.AddRange(update.Items);
                         ApplySort(incremental: !first);
-                        PaneStatus.Text = $"{update.Items.Length:N0} 項目を読み込み済み…";
+                        PaneStatus.Text = UiText.Format("ItemsLoaded", update.Items.Length);
                         CommandStateChanged?.Invoke(this, EventArgs.Empty);
                     });
                     (entries, skippedPortableItems) = await PortableDeviceService.RunAsync(
@@ -642,7 +642,7 @@ public sealed partial class FilePane : UserControl
             if (visited && !portable) LocationVisited?.Invoke(this, path);
             CommandStateChanged?.Invoke(this, EventArgs.Empty);
             if (skippedPortableItems > 0)
-                SetCopyStatus("一部の項目を読み取れませんでした", $"{skippedPortableItems}件を省略しています。表示できた項目のみの一覧です。", InfoBarSeverity.Warning);
+                SetCopyStatus(UiText.Get("SomeItemsUnreadable"), UiText.Format("ItemsSkipped", skippedPortableItems), InfoBarSeverity.Warning);
             readOutcome = "success";
             measurement?.Complete(_items.Count, cancellation.IsCancellationRequested);
             return true;
@@ -651,7 +651,7 @@ public sealed partial class FilePane : UserControl
         {
             readOutcome = "cancelled";
             if (version == _navigationVersion)
-                PaneStatus.Text = portableCommitted ? $"読み込みを中止しました（{_directoryItems.Count:N0}項目までの不完全な一覧）" : "読み込みを中止しました。";
+                PaneStatus.Text = portableCommitted ? UiText.Format("LoadingCanceledPartial", _directoryItems.Count) : UiText.Get("LoadingCanceled");
         }
         catch (Exception ex)
         {
@@ -666,12 +666,12 @@ public sealed partial class FilePane : UserControl
                     PathBox.Text = SessionPath;
                     if (_pendingStartupPath is { } pendingPath)
                     {
-                        RestoreNetworkText.Text = "接続できませんでした。クリックして再試行：\n" + pendingPath;
-                        ToolTipService.SetToolTip(RestoreNetworkButton, "保存したネットワークフォルダーへの接続を再試行します。");
+                        RestoreNetworkText.Text = UiText.Get("ReconnectPrefix") + pendingPath;
+                        ToolTipService.SetToolTip(RestoreNetworkButton, UiText.Get("ReconnectTip"));
                         RestoreNetworkButton.Visibility = Visibility.Visible;
                     }
-                    PaneStatus.Text = portableCommitted ? $"読み込みに失敗しました（{_directoryItems.Count:N0}項目までの不完全な一覧）" : "読み込みに失敗しました";
-                    SetCopyStatus("フォルダーを開けませんでした", ex.Message, InfoBarSeverity.Warning);
+                    PaneStatus.Text = portableCommitted ? UiText.Format("LoadingFailedPartial", _directoryItems.Count) : UiText.Get("LoadingFailed");
+                    SetCopyStatus(UiText.Get("FolderOpenFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
                 }
             }
         }
@@ -794,7 +794,7 @@ public sealed partial class FilePane : UserControl
         UpdateDateGroups();
         foreach (var item in _items.Where(item => selection.Contains(item.FullPath)))
             if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
-        PaneStatus.Text = _items.Count == eligible.Length ? $"{_items.Count:N0} 項目" : $"{_items.Count:N0} / {eligible.Length:N0} 項目";
+        PaneStatus.Text = _items.Count == eligible.Length ? UiText.Format("ItemCount", _items.Count) : UiText.Format("FilteredCount", _items.Count, eligible.Length);
     }
 
     private IEnumerable<FileItem> SortItems(IEnumerable<FileItem> items)
@@ -854,7 +854,7 @@ public sealed partial class FilePane : UserControl
         try { await FolderViewSettingsStore.Shared.SaveAsync(path, settings); }
         catch (Exception ex)
         {
-            SetCopyStatus("表示設定を保存できませんでした", ex.Message, InfoBarSeverity.Warning);
+            SetCopyStatus(UiText.Get("ViewSaveFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
         }
     }
 
@@ -911,7 +911,7 @@ public sealed partial class FilePane : UserControl
                 if (AddressCommandHandler is not null && await AddressCommandHandler(input)) return;
                 LoadDirectory(input);
             }
-            catch (Exception ex) { SetCopyStatus("移動できませんでした", ex.Message, InfoBarSeverity.Warning); }
+            catch (Exception ex) { SetCopyStatus(UiText.Get("NavigateFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
         }
         else if (e.Key == Windows.System.VirtualKey.Escape) { AddressInputVersion++; PathBox.Text = SessionPath; UpdateAddressCrumbs(); FileList.Focus(FocusState.Programmatic); e.Handled = true; }
     }

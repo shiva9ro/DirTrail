@@ -1,3 +1,4 @@
+using DirTrail.Services;
 using System.Collections.Generic;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -21,14 +22,14 @@ public sealed partial class FolderTree
 
     private void UpdateExpansionButtons()
     {
-        SetExpansionButton(PlacesExpansionButton, _placeExpansion.ContainsKey((_leftActive ? _left : _right).View), "場所");
-        SetExpansionButton(HistoryExpansionButton, _historyExpansion is not null, "履歴");
+        SetExpansionButton(PlacesExpansionButton, _placeExpansion.ContainsKey((_leftActive ? _left : _right).View), UiText.Get("PlacesExpanded"));
+        SetExpansionButton(HistoryExpansionButton, _historyExpansion is not null, UiText.Get("History"));
     }
 
     private static void SetExpansionButton(Button button, bool restore, string section)
     {
         if (button is null) return;
-        string label = restore ? section + "を直前の展開状態に戻す" : section + "の枝をすべて折りたたむ";
+        string label = restore ? UiText.Format("RestoreBranches", section) : UiText.Format("CollapseBranches", section);
         ToolTipService.SetToolTip(button, label);
         AutomationProperties.SetName(button, label);
         if (button.Content is FontIcon icon) icon.Glyph = restore ? "\uE8E2" : "\uF165";

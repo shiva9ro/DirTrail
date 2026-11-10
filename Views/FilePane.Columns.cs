@@ -1,3 +1,4 @@
+using DirTrail.Services;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -10,10 +11,11 @@ namespace DirTrail.Views;
 
 public sealed partial class FilePane
 {
-    internal static readonly (string Key, string Title)[] DetailColumns =
+    private static (string Key, string Title)[]? _detailColumns;
+    internal static (string Key, string Title)[] DetailColumns => _detailColumns ??= new (string Key, string Title)[]
     {
-        ("Name", "名前"), ("Modified", "更新日時"), ("Type", "種類"), ("Size", "サイズ"),
-        ("Created", "作成日時"), ("Extension", "拡張子"), ("Attributes", "属性")
+        ("Name", DirTrail.Services.UiText.Get("Name")), ("Modified", DirTrail.Services.UiText.Get("Modified")), ("Type", DirTrail.Services.UiText.Get("Type")), ("Size", DirTrail.Services.UiText.Get("Size")),
+        ("Created", DirTrail.Services.UiText.Get("Created")), ("Extension", DirTrail.Services.UiText.Get("Extension")), ("Attributes", DirTrail.Services.UiText.Get("Attributes"))
     };
     private static readonly double[] DefaultColumnWidths = { 4, 2.6, 1.2, 1.2, 2.6, 1.2, 1.2 };
     private double[] _columnWidths = (double[])DefaultColumnWidths.Clone();
@@ -94,7 +96,7 @@ public sealed partial class FilePane
 
     internal MenuFlyoutSubItem CreateColumnMenu()
     {
-        var menu = new MenuFlyoutSubItem { Text = "詳細表示の列" };
+        var menu = new MenuFlyoutSubItem { Text = UiText.Get("DetailColumns") };
         AddColumnOptions(menu.Items);
         return menu;
     }

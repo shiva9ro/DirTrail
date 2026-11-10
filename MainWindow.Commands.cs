@@ -1,3 +1,4 @@
+using DirTrail.Services;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -11,7 +12,8 @@ public sealed partial class MainWindow
 {
     private Views.FilePane? _menuPane;
     private readonly Dictionary<string, Func<Task>> _menuActions = new();
-    private static readonly string[] ViewNames = { "詳細", "一覧", "中アイコン", "大アイコン", "特大アイコン" };
+    private static string[]? _viewNames;
+    private static string[] ViewNames => _viewNames ??= new[] { Services.UiText.Get("Details"), Services.UiText.Get("List"), Services.UiText.Get("MediumIcons"), Services.UiText.Get("LargeIcons"), Services.UiText.Get("ExtraLargeIcons") };
     private bool _commandUpdateQueued;
     private bool _clipboardHasFiles;
     private async void NewTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
@@ -61,11 +63,11 @@ public sealed partial class MainWindow
             CopyCommand.IsEnabled = ready && pane.CanCopySelection;
         }
         FolderAppCommand.IsEnabled = location && !pane.IsPortableLocation && !Services.NetworkShares.IsServer(pane.CurrentPath);
-        string appName = string.IsNullOrWhiteSpace(_preferences.FolderAppName) ? "外部アプリ" : _preferences.FolderAppName;
-        FolderAppCommand.Label = appName + "で開く";
-        ToolTipService.SetToolTip(FolderAppCommand, "現在のフォルダーを" + appName + "で開く");
+        string appName = string.IsNullOrWhiteSpace(_preferences.FolderAppName) ? UiText.Get("ExternalAppFallback") : _preferences.FolderAppName;
+        FolderAppCommand.Label = Services.UiText.Format("OpenWithApp", appName);
+        ToolTipService.SetToolTip(FolderAppCommand, Services.UiText.Format("OpenFolderWithApp", appName));
         UpdatePreview();
-        ViewCommand.Label = "表示：" + ViewNames[pane.ViewMode];
+        ViewCommand.Label = Services.UiText.Format("ViewLabel", ViewNames[pane.ViewMode]);
     }
 
     private void Commands_OverflowChanged(CommandBar sender, DynamicOverflowItemsChangingEventArgs args)
@@ -118,13 +120,13 @@ public sealed partial class MainWindow
         }
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(pane.CreateColumnMenu());
-        var filesOnly = new ToggleMenuFlyoutItem { Text = "ファイルのみ表示", IsChecked = pane.FilesOnly };
+        var filesOnly = new ToggleMenuFlyoutItem { Text = UiText.Get("FilesOnly"), IsChecked = pane.FilesOnly };
         filesOnly.Click += (_, _) => pane.SetFilesOnly(filesOnly.IsChecked);
         menu.Items.Add(filesOnly);
-        var hidden = new ToggleMenuFlyoutItem { Text = "隠し項目を表示", IsChecked = pane.ShowHidden };
+        var hidden = new ToggleMenuFlyoutItem { Text = UiText.Get("ShowHidden"), IsChecked = pane.ShowHidden };
         hidden.Click += (_, _) => pane.SetHiddenVisibility(hidden.IsChecked, pane.ShowSystem);
         menu.Items.Add(hidden);
-        var system = new ToggleMenuFlyoutItem { Text = "システム項目を表示", IsChecked = pane.ShowSystem };
+        var system = new ToggleMenuFlyoutItem { Text = UiText.Get("ShowSystem"), IsChecked = pane.ShowSystem };
         system.Click += (_, _) => pane.SetHiddenVisibility(pane.ShowHidden, system.IsChecked);
         menu.Items.Add(system);
         menu.ShowAt((FrameworkElement)sender);
@@ -145,12 +147,12 @@ public sealed partial class MainWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         foreach (bool reverse in new[] { false, true })
         {
-            var option = new ToggleMenuFlyoutItem { Text = reverse ? "降順" : "昇順", IsChecked = descending == reverse };
+            var option = new ToggleMenuFlyoutItem { Text = reverse ? UiText.Get("Descending") : UiText.Get("Ascending"), IsChecked = descending == reverse };
             option.Click += (_, _) => pane.SetSort(column, reverse);
             menu.Items.Add(option);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
-        var groupDates = new ToggleMenuFlyoutItem { Text = column == "Modified" ? "更新日時でグループ化" : "作成日時でグループ化", IsChecked = pane.GroupByCreated };
+        var groupDates = new ToggleMenuFlyoutItem { Text = column == "Modified" ? UiText.Get("GroupModified") : UiText.Get("GroupCreated"), IsChecked = pane.GroupByCreated };
         groupDates.Click += (_, _) => pane.SetDateGrouping(groupDates.IsChecked);
         menu.Items.Add(groupDates);
         menu.ShowAt((FrameworkElement)sender);

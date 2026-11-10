@@ -3,7 +3,8 @@
     x:Class="DirTrail.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:DirTrail">
+    xmlns:local="using:DirTrail"
+    xmlns:loc="using:DirTrail.Localization">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -42,6 +43,8 @@
                     <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF142A3B" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
+            <loc:ItemDescriptionConverter x:Key="ItemDescriptionConverter" />
+            <loc:SearchMatchConverter x:Key="SearchMatchConverter" />
             <SolidColorBrush x:Key="DirTrailCanvasBackground" Color="#FF000000" />
             <ControlTemplate x:Key="ContextCommandRowTemplate" TargetType="MenuFlyoutItem">
                 <ContentPresenter Content="{TemplateBinding Tag}" Margin="4,2" />

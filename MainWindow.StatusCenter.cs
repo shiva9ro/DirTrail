@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using DirTrail.Services;
@@ -30,14 +30,14 @@ public sealed partial class MainWindow
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(new TextBlock { Text = "処理状況", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = UiText.Get("Operations"), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(header);
         // A new flyout must not attach a panel still parented to a previous ScrollViewer.
         if (_statusScroll is not null) _statusScroll.Content = null;
         _statusScroll = new ScrollViewer { Content = _statusRows, MaxHeight = Math.Max(100, Math.Min(420, WindowRoot.XamlRoot.Size.Height - 180)),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         content.Children.Add(_statusScroll);
-        var clear = new Button { Content = "完了分を消去", FontSize = 12, Padding = new Thickness(8, 4, 8, 4) };
+        var clear = new Button { Content = UiText.Get("ClearCompleted"), FontSize = 12, Padding = new Thickness(8, 4, 8, 4) };
         _statusClear = clear;
         clear.Click += (_, _) => { OperationCenter.ClearCompleted(); RefreshStatusCenter(force: true); };
         Grid.SetColumn(clear, 1); header.Children.Add(clear);
@@ -74,8 +74,8 @@ public sealed partial class MainWindow
         StatusCenterBadge.Visibility = running > 0 ? Visibility.Visible : Visibility.Collapsed;
         StatusCenterCount.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[errors > 0 ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"];
         StatusCenterCount.Text = running.ToString();
-        string label = running > 0 ? $"処理中 {running}件" + (errors > 0 ? $"・失敗 {errors}件" : "")
-            : errors > 0 ? $"失敗 {errors}件" : canceled > 0 ? $"中断 {canceled}件" : hasResult ? $"完了 {unread.Length}件（未確認）" : "処理状況";
+        string label = running > 0 ? UiText.Format("RunningCount", running) + (errors > 0 ? UiText.Format("ErrorsSuffix", errors) : "")
+            : errors > 0 ? UiText.Format("ErrorsCount", errors) : canceled > 0 ? UiText.Format("CanceledCount", canceled) : hasResult ? UiText.Format("UnreadCompleted", unread.Length) : UiText.Get("Operations");
         ToolTipService.SetToolTip(StatusCenterButton, label);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StatusCenterButton, label);
         if (!_statusOpen) return;
@@ -109,26 +109,26 @@ public sealed partial class MainWindow
                 heading.Children.Add(card.Title); heading.Children.Add(card.State);
                 Grid.SetColumn(heading, 1); row.Children.Add(heading);
                 Grid.SetColumn(card.Dismiss, 2); row.Children.Add(card.Dismiss);
-                ToolTipService.SetToolTip(card.Dismiss, "この結果を消去");
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card.Dismiss, "この結果を消去");
+                ToolTipService.SetToolTip(card.Dismiss, UiText.Get("DismissResult"));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card.Dismiss, UiText.Get("DismissResult"));
                 var id = item.Id;
                 card.Dismiss.Click += (_, _) => { OperationCenter.Dismiss(id); RefreshStatusCenter(force: true); };
                 body.Children.Add(row); body.Children.Add(card.Summary); body.Children.Add(card.Progress);
                 card.Detail.Visibility = Visibility.Collapsed;
                 var details = card.Detail;
-                var toggle = new Button { Content = "詳細を表示", FontSize = 12, Padding = new Thickness(6, 2, 6, 2), HorizontalAlignment = HorizontalAlignment.Left };
+                var toggle = new Button { Content = UiText.Get("ShowDetails"), FontSize = 12, Padding = new Thickness(6, 2, 6, 2), HorizontalAlignment = HorizontalAlignment.Left };
                 toggle.Click += (_, _) => {
                     bool expand = details.Visibility == Visibility.Collapsed;
                     details.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
-                    toggle.Content = expand ? "詳細を閉じる" : "詳細を表示";
+                    toggle.Content = expand ? UiText.Get("HideDetails") : UiText.Get("ShowDetails");
                 };
                 body.Children.Add(toggle); body.Children.Add(details);
                 _statusCards.Add(item.Id, card);
                 _statusRows.Children.Insert(0, card.Root);
             }
-            card.Summary.Text = item.Destination.Length > 0 ? "保存先: " + System.IO.Path.GetFileName(item.Destination.TrimEnd('\\')) : item.Source.Split('\n')[0];
-            card.Title.Text = item.Title;
-            card.State.Text = item.State + (item.Active && item.Percent is { } percent ? $" · {percent:0}%" : "");
+            card.Summary.Text = item.Destination.Length > 0 ? UiText.Get("DestinationPrefix") + System.IO.Path.GetFileName(item.Destination.TrimEnd('\\')) : item.Source.Split('\n')[0];
+            card.Title.Text = UiText.OperationLabel(item.Title);
+            card.State.Text = UiText.StateLabel(item.State) + (item.Active && item.Percent is { } percent ? $" · {percent:0}%" : "");
             string color = item.Active ? "AccentFillColorDefaultBrush" : item.State == "完了" ? "SystemFillColorSuccessBrush" : item.State == "中断" ? "TextFillColorSecondaryBrush" : "SystemFillColorCriticalBrush";
             var brush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[color];
             card.Icon.Foreground = brush;
@@ -137,12 +137,12 @@ public sealed partial class MainWindow
             card.IconBackground.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[backgroundColor];
             card.Icon.Glyph = item.Active ? "\uE895" : item.State == "完了" ? "\uE73E" : item.State == "中断" ? "\uE711" : "\uE7BA";
             card.Dismiss.Visibility = item.Active ? Visibility.Collapsed : Visibility.Visible;
-            card.Detail.Text = "対象: " + item.Source + (item.Destination.Length > 0 ? "\n保存先: " + item.Destination : "")
-                + (item.Error is null ? "" : "\n" + item.Error);
+            card.Detail.Text = UiText.Get("SourcePrefix") + item.Source + (item.Destination.Length > 0 ? UiText.Get("DestinationLine") + item.Destination : "")
+                + (item.Error is null ? "" : "\n" + UiText.ErrorMessage(item.Error));
             card.Progress.IsIndeterminate = item.Active && item.Percent is null;
             card.Progress.Value = item.Percent ?? 0;
             card.Progress.Visibility = item.Active ? Visibility.Visible : Visibility.Collapsed;
         }
-        if (items.Length == 0) _statusRows.Children.Add(new TextBlock { Text = "現在、処理はありません。" });
+        if (items.Length == 0) _statusRows.Children.Add(new TextBlock { Text = UiText.Get("NoOperations") });
     }
 }

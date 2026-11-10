@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -83,7 +83,7 @@ internal static class ExplorerCommands
     public static async Task<Entry[]> GetAsync(string[] paths, bool[] directories, string[]? hiddenCommands = null, bool backgroundSubmenu = false)
     {
         if (paths.Length == 0 || paths.Length != directories.Length)
-            throw new ArgumentException("選択項目と種類の数が一致していません。");
+            throw new ArgumentException(UiText.Get("SelectionCountMismatch"));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Log($"Catalog begin backgroundSubmenu={backgroundSubmenu}");
         var catalog = await CatalogAsync().WaitAsync(backgroundSubmenu ? TimeSpan.FromSeconds(15) : TimeSpan.FromMilliseconds(1200));
@@ -202,7 +202,7 @@ internal static class ExplorerCommands
                     for (int i = 0; i <= index; i++)
                     {
                         Release(next); next = null;
-                        if (enumerator.Next(1, out next, out uint fetched) != 0 || fetched == 0) throw new InvalidOperationException("メニューが変更されました。開き直してください。");
+                        if (enumerator.Next(1, out next, out uint fetched) != 0 || fetched == 0) throw new InvalidOperationException(UiText.Get("MenuChanged"));
                     }
                     Release(command); command = next; next = null;
                 }

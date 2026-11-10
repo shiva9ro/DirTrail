@@ -67,7 +67,7 @@ public sealed partial class MainWindow
     private void ReportError(string title, Exception error)
     {
         AppStatus.Title = title;
-        AppStatus.Message = error.Message;
+        AppStatus.Message = UiText.ErrorMessage(error.Message);
         AppStatus.IsOpen = true;
     }
 
@@ -131,7 +131,7 @@ public sealed partial class MainWindow
     private async Task PersistPreferencesAsync(AppPreferences snapshot)
     {
         try { await _preferencesStore.SaveAsync(snapshot); }
-        catch (Exception ex) { ReportError("設定を保存できませんでした", ex); }
+        catch (Exception ex) { ReportError(UiText.Get("SettingsSaveFailed"), ex); }
     }
 
     private async void Window_Closing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
@@ -172,80 +172,82 @@ public sealed partial class MainWindow
         try
         {
             Action refreshSettingsHooks = () => { };
-            var restore = new CheckBox { Content = "前回の左右の場所・操作対象を復元", IsChecked = _preferences.RestoreSession };
-            var leaveRunning = new CheckBox { Content = "×で閉じても通知領域に常駐する（完全終了は通知領域の右クリック → 終了）", IsChecked = _preferences.LeaveAppRunning };
-            var restoreWindow = new CheckBox { Content = "前回のウィンドウ位置・サイズ・最大化状態を復元", IsChecked = _preferences.RestoreWindow };
-            var left = new TextBox { Header = "固定の開始フォルダー：左（空欄はホーム）", Text = _preferences.LeftStart };
-            var right = new TextBox { Header = "固定の開始フォルダー：右（空欄はホーム）", Text = _preferences.RightStart };
+            var language = new ComboBox { Header = UiText.Get("Language"), ItemsSource = new[] { UiText.Get("LanguageSystem"), "日本語", "English" },
+                SelectedIndex = _preferences.UiLanguage == "ja" ? 1 : _preferences.UiLanguage == "en" ? 2 : 0 };
+            var restore = new CheckBox { Content = UiText.Get("RestoreSession"), IsChecked = _preferences.RestoreSession };
+            var leaveRunning = new CheckBox { Content = UiText.Get("LeaveRunning"), IsChecked = _preferences.LeaveAppRunning };
+            var restoreWindow = new CheckBox { Content = UiText.Get("RestoreWindow"), IsChecked = _preferences.RestoreWindow };
+            var left = new TextBox { Header = UiText.Get("StartLeft"), Text = _preferences.LeftStart };
+            var right = new TextBox { Header = UiText.Get("StartRight"), Text = _preferences.RightStart };
             void UpdateStarts() { left.IsEnabled = right.IsEnabled = restore.IsChecked != true; }
             restore.Checked += (_, _) => UpdateStarts();
             restore.Unchecked += (_, _) => UpdateStarts();
             UpdateStarts();
-            var executable = new TextBox { Header = "ripgrep（rg.exe）— テキストの内容検索", Text = _preferences.RipgrepPath };
-            var officePath = new TextBox { Header = "Office Oxide（office-oxide.exe）— Officeの内容検索・文字プレビュー", Text = _preferences.OfficeOxidePath };
-            var pdfPath = new TextBox { Header = "pdftotext（Poppler等）— PDFの内容検索", Text = _preferences.PdfToTextPath };
-            var contentExclusions = new TextBox { Header = "内容検索から除外する拡張子（セミコロン区切り）", Text = _preferences.ContentSearchExcludedExtensions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
-            var resetContentExclusions = new Button { Content = "除外する拡張子を初期値に戻す" };
+            var executable = new TextBox { Header = UiText.Get("ToolRg"), Text = _preferences.RipgrepPath };
+            var officePath = new TextBox { Header = UiText.Get("ToolOffice"), Text = _preferences.OfficeOxidePath };
+            var pdfPath = new TextBox { Header = UiText.Get("ToolPdf"), Text = _preferences.PdfToTextPath };
+            var contentExclusions = new TextBox { Header = UiText.Get("SearchExcluded"), Text = _preferences.ContentSearchExcludedExtensions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+            var resetContentExclusions = new Button { Content = UiText.Get("SearchExcludedReset") };
             resetContentExclusions.Click += (_, _) => contentExclusions.Text = SearchOptions.DefaultContentExcludedExtensions;
-            var localEnumeration = new NumberBox { Header = "ローカルのフォルダー調査並列数", Minimum = 1, Maximum = 8, Value = _preferences.LocalEnumerationParallelism };
-            var networkEnumeration = new NumberBox { Header = "ネットワークのフォルダー調査並列数", Minimum = 1, Maximum = 8, Value = _preferences.NetworkEnumerationParallelism };
-            var localWorkers = new NumberBox { Header = "ローカルの本文検索並列数", Minimum = 1, Maximum = 8, Value = _preferences.LocalSearchParallelism };
-            var networkWorkers = new NumberBox { Header = "ネットワークの本文検索並列数", Minimum = 1, Maximum = 8, Value = _preferences.NetworkSearchParallelism };
-            var searchTimeout = new NumberBox { Header = "1ファイルの検索制限時間（秒）", Minimum = 1, Maximum = 3600, Value = _preferences.SearchTimeoutSeconds };
+            var localEnumeration = new NumberBox { Header = UiText.Get("LocalEnumParallel"), Minimum = 1, Maximum = 8, Value = _preferences.LocalEnumerationParallelism };
+            var networkEnumeration = new NumberBox { Header = UiText.Get("NetworkEnumParallel"), Minimum = 1, Maximum = 8, Value = _preferences.NetworkEnumerationParallelism };
+            var localWorkers = new NumberBox { Header = UiText.Get("LocalContentParallel"), Minimum = 1, Maximum = 8, Value = _preferences.LocalSearchParallelism };
+            var networkWorkers = new NumberBox { Header = UiText.Get("NetworkContentParallel"), Minimum = 1, Maximum = 8, Value = _preferences.NetworkSearchParallelism };
+            var searchTimeout = new NumberBox { Header = UiText.Get("SearchTimeout"), Minimum = 1, Maximum = 3600, Value = _preferences.SearchTimeoutSeconds };
             var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var zoxide = new CheckBox { Content = "zoxideの候補も左側の履歴に表示する（重複はまとめる）", IsChecked = _preferences.ZoxideEnabled };
-            var record = new CheckBox { Content = "訪問したフォルダーをzoxideにも記録する", IsChecked = _preferences.ZoxideRecordVisits };
-            var zoxidePath = new TextBox { Header = "zoxide（zoxide.exe）— 訪問先の連携", Text = _preferences.ZoxidePath };
-            var recordHistory = new CheckBox { Content = "訪問したフォルダーを記録する", IsChecked = _preferences.RecordHistory };
-            var historyLimit = new NumberBox { Header = "履歴の保持件数（100～10000）", Minimum = 100, Maximum = 10000, Value = _preferences.HistoryLimit, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-            var excludedHistory = new TextBox { Header = "記録しないフォルダー（配下も対象・1行に1つ）", AcceptsReturn = true, Text = _preferences.HistoryExcludedPaths, MinHeight = 80 };
-            var rememberViews = new CheckBox { Content = "フォルダーごとの表示・並び順を記憶する", IsChecked = _preferences.RememberFolderViews };
-            var extensions = new CheckBox { Content = "ファイル名に拡張子を表示する", IsChecked = _preferences.ShowFileExtensions };
-            var hidden = new CheckBox { Content = "操作中ペインで隠しファイルを表示する", IsChecked = ActivePane.ShowHidden };
-            var system = new CheckBox { Content = "操作中ペインでシステムファイルを表示する", IsChecked = ActivePane.ShowSystem };
-            var completedLimit = new NumberBox { Header = "処理状況に残す完了結果（5～100件）", Minimum = 5, Maximum = 100, Value = _preferences.CompletedOperationLimit, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-            var powershellPath = new TextBox { Header = "PowerShell — ターミナル起動", Text = _preferences.PowerShellPath };
+            var zoxide = new CheckBox { Content = UiText.Get("ZoxideCandidates"), IsChecked = _preferences.ZoxideEnabled };
+            var record = new CheckBox { Content = UiText.Get("ZoxideRecord"), IsChecked = _preferences.ZoxideRecordVisits };
+            var zoxidePath = new TextBox { Header = UiText.Get("ToolZoxide"), Text = _preferences.ZoxidePath };
+            var recordHistory = new CheckBox { Content = UiText.Get("RecordVisits"), IsChecked = _preferences.RecordHistory };
+            var historyLimit = new NumberBox { Header = UiText.Get("HistoryLimit"), Minimum = 100, Maximum = 10000, Value = _preferences.HistoryLimit, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+            var excludedHistory = new TextBox { Header = UiText.Get("HistoryExclude"), AcceptsReturn = true, Text = _preferences.HistoryExcludedPaths, MinHeight = 80 };
+            var rememberViews = new CheckBox { Content = UiText.Get("RememberView"), IsChecked = _preferences.RememberFolderViews };
+            var extensions = new CheckBox { Content = UiText.Get("ShowExtensions"), IsChecked = _preferences.ShowFileExtensions };
+            var hidden = new CheckBox { Content = UiText.Get("ShowHiddenActive"), IsChecked = ActivePane.ShowHidden };
+            var system = new CheckBox { Content = UiText.Get("ShowSystemActive"), IsChecked = ActivePane.ShowSystem };
+            var completedLimit = new NumberBox { Header = UiText.Get("CompletedLimit"), Minimum = 5, Maximum = 100, Value = _preferences.CompletedOperationLimit, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+            var powershellPath = new TextBox { Header = UiText.Get("ToolPowerShell"), Text = _preferences.PowerShellPath };
             var displayPanel = new StackPanel { Spacing = 12 };
             displayPanel.Children.Add(extensions); displayPanel.Children.Add(rememberViews);
             displayPanel.Children.Add(hidden); displayPanel.Children.Add(system);
-            displayPanel.Children.Add(new TextBlock { Text = "隠しファイルの設定は操作中ペインのフォルダーに適用します。列幅は保存しません。表示形式・列・並び順はペインの表示メニューから変更できます。", TextWrapping = TextWrapping.Wrap });
+            displayPanel.Children.Add(new TextBlock { Text = UiText.Get("ViewSettingsHelp"), TextWrapping = TextWrapping.Wrap });
             var operationPanel = new StackPanel { Spacing = 12 };
-            operationPanel.Children.Add(new TextBlock { Text = "削除：ごみ箱に移せる場合は確認なし。完全削除になる場合はWindowsが確認します。\n同名ファイル：Windowsの確認画面で選択します。自動上書きはしません。", TextWrapping = TextWrapping.Wrap });
+            operationPanel.Children.Add(new TextBlock { Text = UiText.Get("DeleteBehaviorHelp"), TextWrapping = TextWrapping.Wrap });
             operationPanel.Children.Add(completedLimit);
-            operationPanel.Children.Add(new TextBlock { Text = "完了通知は処理状況を開くまで残ります。結果一覧は個別または一括で消去できます。", TextWrapping = TextWrapping.Wrap });
+            operationPanel.Children.Add(new TextBlock { Text = UiText.Get("CompletionHelp"), TextWrapping = TextWrapping.Wrap });
             var terminalPanel = new StackPanel { Spacing = 12 };
-            terminalPanel.Children.Add(new TextBlock { Text = "PowerShellを別ウィンドウで開くときの設定です。", TextWrapping = TextWrapping.Wrap });
+            terminalPanel.Children.Add(new TextBlock { Text = UiText.Get("TerminalHelp"), TextWrapping = TextWrapping.Wrap });
             terminalPanel.Children.Add(powershellPath);
-            void AddToolStatus(StackPanel parent, TextBox input, Func<string?> find, string automatic = "空欄の場合は自動検出します。見つからない場合は実行ファイルのフルパスを指定してください。", bool userTools = false)
+            void AddToolStatus(StackPanel parent, TextBox input, Func<string?> find, string? automatic = null, bool userTools = false)
             {
-                input.PlaceholderText = "実行ファイルのフルパス（省略可）";
-                parent.Children.Add(new TextBlock { Text = automatic, TextWrapping = TextWrapping.Wrap });
+                input.PlaceholderText = UiText.Get("ToolFullPath");
+                parent.Children.Add(new TextBlock { Text = automatic ?? UiText.Get("AutomaticToolHelp"), TextWrapping = TextWrapping.Wrap });
                 var state = new TextBlock { TextWrapping = TextWrapping.Wrap };
-                var check = new Button { Content = userTools ? "再検出・確認" : "実行ファイルを確認" };
+                var check = new Button { Content = userTools ? UiText.Get("Redetect") : UiText.Get("CheckExecutable") };
                 int version = 0;
                 async Task Update()
                 {
                     int current = ++version;
                     string configured = input.Text.Trim().Trim('"');
-                    state.Text = "確認中…";
+                    state.Text = UiText.Get("Checking");
                     try
                     {
                         string? resolved = await Task.Run(() => configured.Length == 0 ? find() : configured);
                         bool exists = resolved is not null && await Task.Run(() => File.Exists(resolved));
                         if (current != version) return;
-                        string source = configured.Length == 0 ? "自動検出" : "指定したパス";
-                        state.Text = exists ? source + "：" + resolved : source + "：見つかりません。";
+                        string source = configured.Length == 0 ? UiText.Get("AutoDetect") : UiText.Get("SpecifiedPath");
+                        state.Text = exists ? source + ": " + resolved : source + UiText.Get("ToolNotFoundSuffix");
                     }
-                    catch (Exception ex) { if (current == version) state.Text = "確認できません：" + ex.Message; }
+                    catch (Exception ex) { if (current == version) state.Text = UiText.Get("CheckFailedPrefix") + UiText.ErrorMessage(ex.Message); }
                 }
                 check.Click += async (_, _) => await Update();
-                input.TextChanged += (_, _) => { ++version; state.Text = "パスが変更されました。下のボタンで再確認できます。"; };
+                input.TextChanged += (_, _) => { ++version; state.Text = UiText.Get("PathChanged"); };
                 parent.Children.Add(state); parent.Children.Add(check);
                 if (userTools)
                 {
-                    parent.Children.Add(new TextBlock { Text = "配置先：" + SearchTools.UserToolsDirectory +
-                        "\n展開したツールをフォルダーごと置いて再検出してください。PopplerのDLL・データも残してください。手動指定がある場合はそのパスを優先します。", TextWrapping = TextWrapping.Wrap });
-                    var openTools = new Button { Content = "ツールフォルダーを開く" };
+                    parent.Children.Add(new TextBlock { Text = UiText.Get("ToolDirectoryPrefix") + SearchTools.UserToolsDirectory +
+                        UiText.Get("ToolDirectoryHelp"), TextWrapping = TextWrapping.Wrap });
+                    var openTools = new Button { Content = UiText.Get("OpenToolsFolder") };
                     openTools.Click += (_, _) =>
                     {
                         try
@@ -254,7 +256,7 @@ public sealed partial class MainWindow
                             Directory.CreateDirectory(path);
                             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
                         }
-                        catch (Exception ex) { state.Text = "開けません：" + ex.Message; }
+                        catch (Exception ex) { state.Text = UiText.Get("OpenFailedPrefix") + UiText.ErrorMessage(ex.Message); }
                     };
                     parent.Children.Add(openTools);
                 }
@@ -262,66 +264,68 @@ public sealed partial class MainWindow
             }
             AddToolStatus(terminalPanel, powershellPath, () => ShellLauncher.FindPowerShell());
             var folderAppPanel = new StackPanel { Spacing = 12 };
-            var folderAppName = new TextBox { Header = "表示名", Text = _preferences.FolderAppName };
-            var folderAppPath = new TextBox { Header = "実行ファイル（.exeのフルパス）", Text = _preferences.FolderAppPath };
-            var folderAppArguments = new TextBox { Header = "起動引数（通常は空欄）", Text = _preferences.FolderAppArguments, PlaceholderText = "例：--new-window {folder}" };
-            folderAppPanel.Children.Add(new TextBlock { Text = "上部のボタンから、操作中ペインの現在のフォルダーを開きます。使用アプリは1つ設定できます。", TextWrapping = TextWrapping.Wrap });
+            var folderAppName = new TextBox { Header = UiText.Get("DisplayName"), Text = _preferences.FolderAppName };
+            var folderAppPath = new TextBox { Header = UiText.Get("ExecutablePath"), Text = _preferences.FolderAppPath };
+            var folderAppArguments = new TextBox { Header = UiText.Get("LaunchArguments"), Text = _preferences.FolderAppArguments, PlaceholderText = UiText.Get("ArgsExample") };
+            folderAppPanel.Children.Add(new TextBlock { Text = UiText.Get("FolderAppHelp"), TextWrapping = TextWrapping.Wrap });
             folderAppPanel.Children.Add(folderAppName);
             folderAppPanel.Children.Add(folderAppPath);
-            AddToolStatus(folderAppPanel, folderAppPath, FolderAppLauncher.FindVSCode, "空欄の場合はVS Codeを自動検出します。別のアプリを使う場合は実行ファイルのフルパスを指定してください。");
+            AddToolStatus(folderAppPanel, folderAppPath, FolderAppLauncher.FindVSCode, UiText.Get("FolderAppDetection"));
             folderAppPanel.Children.Add(folderAppArguments);
-            folderAppPanel.Children.Add(new TextBlock { Text = "空欄ならフォルダーパスを1つの引数として渡します。指定する場合は {folder} を含めてください。VS CodeのCode.exe、Visual Studioのdevenv.exeは通常、空欄で使えます。ソリューションの自動検索は行いません。", TextWrapping = TextWrapping.Wrap });
+            folderAppPanel.Children.Add(new TextBlock { Text = UiText.Get("FolderAppArgs"), TextWrapping = TextWrapping.Wrap });
             var panel = new StackPanel { Spacing = 12 };
             var generalPanel = panel;
             var homeOptions = HomeFolders.Get().Select(entry => new CheckBox {
                 Content = entry.Name, Tag = entry.Flag, IsChecked = (_preferences.HomeFolders & entry.Flag) != 0 }).ToArray();
-            panel.Children.Add(new TextBlock { Text = "ホームに表示するフォルダー", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("HomeFolders"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             foreach (var option in homeOptions) panel.Children.Add(option);
-            panel.Children.Add(new TextBlock { Text = "お気に入りの取り込みでは、ここで表示しているフォルダーとの重複を除きます。", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("HomeImportHelp"), TextWrapping = TextWrapping.Wrap });
             var searchPanel = new StackPanel { Spacing = 12 };
             var toolsPanel = new StackPanel { Spacing = 12 };
             var historyPanel = new StackPanel { Spacing = 12 };
             var menuPanel = new StackPanel { Spacing = 12 };
             var extensionPanel = new StackPanel { Spacing = 12 };
-            var legacy = new CheckBox { Content = "Windowsの旧右クリックメニュー", IsChecked = _preferences.ShowLegacyShellMenu };
-            var modern = new CheckBox { Content = "アプリの拡張を右クリックに表示（Windows 11・試験対応）", IsChecked = _preferences.ShowModernShellMenu };
+            var legacy = new CheckBox { Content = UiText.Get("LegacyMenuSetting"), IsChecked = _preferences.ShowLegacyShellMenu };
+            var modern = new CheckBox { Content = UiText.Get("ModernMenuSetting"), IsChecked = _preferences.ShowModernShellMenu };
+            panel.Children.Add(language);
+            panel.Children.Add(new TextBlock { Text = UiText.Get("LanguageRestart"), TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(leaveRunning);
             panel.Children.Add(restoreWindow);
-            panel.Children.Add(new TextBlock { Text = "オフの場合は、画面内に収まる標準サイズで中央に起動します。", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("DefaultWindowHelp"), TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(restore); panel.Children.Add(left); panel.Children.Add(right);
-            toolsPanel.Children.Add(new TextBlock { Text = "必要な機能のツールだけ設定してください。名前検索と通常の履歴には不要です。", TextWrapping = TextWrapping.Wrap });
+            toolsPanel.Children.Add(new TextBlock { Text = UiText.Get("ToolsHelp"), TextWrapping = TextWrapping.Wrap });
             toolsPanel.Children.Add(executable);
             AddToolStatus(toolsPanel, executable, () => FileSearch.FindRipgrep(), userTools: true);
             toolsPanel.Children.Add(officePath);
             AddToolStatus(toolsPanel, officePath, () => SearchTools.Resolve("office-oxide", ""), userTools: true);
             toolsPanel.Children.Add(pdfPath);
             AddToolStatus(toolsPanel, pdfPath, () => SearchTools.Resolve("pdftotext", ""), userTools: true);
-            searchPanel.Children.Add(new TextBlock { Text = "検索条件は検索ウィンドウで指定します。ローカルとネットワークで別々に記憶します。ここでは負荷と除外対象を調整できます。", TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchSettingsHelp"), TextWrapping = TextWrapping.Wrap });
             searchPanel.Children.Add(contentExclusions);
             searchPanel.Children.Add(resetContentExclusions);
-            searchPanel.Children.Add(new TextBlock { Text = "名前検索には影響しません。拡張子なし・未登録の拡張子は内容検索の対象です。空欄で除外なし。", TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchExcludeHelp"), TextWrapping = TextWrapping.Wrap });
             searchPanel.Children.Add(localEnumeration); searchPanel.Children.Add(networkEnumeration);
-            searchPanel.Children.Add(new TextBlock { Text = "フォルダー調査と本文検索は別の処理です。本文並列数Nでは、rgがNスレッド、同時にOffice・PDFが最大N−1件を処理します（N=1では順番に処理）。初期値はローカル4・ネットワーク2です。ネットワークの応答が悪化する場合は減らしてください。", TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchParallelHelp"), TextWrapping = TextWrapping.Wrap });
             searchPanel.Children.Add(localWorkers); searchPanel.Children.Add(networkWorkers); searchPanel.Children.Add(searchTimeout);
             historyPanel.Children.Add(recordHistory); historyPanel.Children.Add(historyLimit); historyPanel.Children.Add(excludedHistory);
-            historyPanel.Children.Add(new TextBlock { Text = "保持件数を減らすと古い履歴から削除します。左側は最大100件を表示し、検索は保持している履歴が対象です。記録対象外は今後の訪問記録とzoxideへの送信に適用します。", TextWrapping = TextWrapping.Wrap });
-            var clearHistory = new Button { Content = "DirTrailの履歴を消去…" };
+            historyPanel.Children.Add(new TextBlock { Text = UiText.Get("HistoryRetentionHelp"), TextWrapping = TextWrapping.Wrap });
+            var clearHistory = new Button { Content = UiText.Get("ClearHistory") };
             var confirmClear = new Flyout();
             var confirmBody = new StackPanel { Spacing = 8 };
-            confirmBody.Children.Add(new TextBlock { Text = "DirTrailの履歴をすべて消去します。zoxideの履歴は消しません。", TextWrapping = TextWrapping.Wrap, MaxWidth = 320 });
-            var executeClear = new Button { Content = "履歴を消去する" };
+            confirmBody.Children.Add(new TextBlock { Text = UiText.Get("ClearHistoryHelp"), TextWrapping = TextWrapping.Wrap, MaxWidth = 320 });
+            var executeClear = new Button { Content = UiText.Get("ClearHistoryConfirm") };
             confirmBody.Children.Add(executeClear); confirmClear.Content = confirmBody; clearHistory.Flyout = confirmClear;
-            executeClear.Click += async (_, _) => { executeClear.IsEnabled = false; try { await SharedTree.ClearVisitHistoryAsync(); confirmClear.Hide(); } catch (Exception ex) { error.Text = ex.Message; } finally { executeClear.IsEnabled = true; } };
+            executeClear.Click += async (_, _) => { executeClear.IsEnabled = false; try { await SharedTree.ClearVisitHistoryAsync(); confirmClear.Hide(); } catch (Exception ex) { error.Text = UiText.ErrorMessage(ex.Message); } finally { executeClear.IsEnabled = true; } };
             historyPanel.Children.Add(clearHistory);
-            historyPanel.Children.Add(new TextBlock { Text = "zoxideとの連携", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            historyPanel.Children.Add(new TextBlock { Text = UiText.Get("ZoxideIntegration"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             historyPanel.Children.Add(record); historyPanel.Children.Add(zoxide);
             toolsPanel.Children.Add(zoxidePath);
             AddToolStatus(toolsPanel, zoxidePath, () => ZoxideService.FindExecutable(), userTools: true);
-            historyPanel.Children.Add(new TextBlock { Text = "自前の履歴とzoxideは別々に保持します。同じパスは重複表示しません。過去の履歴や訪問回数の同期は行いません。記録と候補表示は、それぞれ独立して切り替えられます。", TextWrapping = TextWrapping.Wrap });
+            historyPanel.Children.Add(new TextBlock { Text = UiText.Get("ZoxideHelp"), TextWrapping = TextWrapping.Wrap });
             panel = menuPanel;
             panel.Children.Add(legacy); panel.Children.Add(modern);
-            panel.Children.Add(new TextBlock { Text = "7-ZipはWindowsの旧メニュー、Office PDF BinderなどはWindows 11のメニューに表示されます。", TextWrapping = TextWrapping.Wrap });
-            panel.Children.Add(new TextBlock { Text = "右クリックの表示項目と順序", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("ShellMenuHelp"), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("MenuOrder"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             var menuRows = new StackPanel { Spacing = 4 };
             var selectedCommands = ContextMenuLayout.Parse(_preferences.ContextMenuCommands);
             void FillMenuRows(string[] selected)
@@ -333,7 +337,7 @@ public sealed partial class MainWindow
                     if (System.Linq.Enumerable.Any(menuRows.Children.OfType<StackPanel>(), row => (string)row.Tag == id)) continue;
                     var entry = System.Linq.Enumerable.First(ContextMenuLayout.Commands, x => x.Id == id);
                     var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Tag = id };
-                    var check = new CheckBox { Content = entry.Label, IsChecked = System.Linq.Enumerable.Contains(selected, id), Width = 310 };
+                    var check = new CheckBox { Content = UiText.MenuLabel(entry.Label), IsChecked = System.Linq.Enumerable.Contains(selected, id), Width = 310 };
                     var up = new Button { Content = "↑" };
                     var down = new Button { Content = "↓" };
                     void Move(int delta)
@@ -348,7 +352,7 @@ public sealed partial class MainWindow
             }
             FillMenuRows(selectedCommands);
             panel.Children.Add(menuRows);
-            var resetMenu = new Button { Content = "右クリックを既定に戻す" };
+            var resetMenu = new Button { Content = UiText.Get("MenuReset") };
             resetMenu.Click += (_, _) => FillMenuRows(ContextMenuLayout.Parse(ContextMenuLayout.DefaultOrder));
             panel.Children.Add(resetMenu);
             panel = extensionPanel;
@@ -361,12 +365,12 @@ public sealed partial class MainWindow
             var legacyChosen = _preferences.PinnedLegacyVerbs.ToList();
             foreach (string verb in legacyChosen.Concat(knownMenus.Legacy.Select(item => item.Id)).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                string title = knownMenus.Legacy.FirstOrDefault(item => item.Id.Equals(verb, StringComparison.OrdinalIgnoreCase))?.Title ?? "旧メニューの項目（名前未取得）";
+                string title = knownMenus.Legacy.FirstOrDefault(item => item.Id.Equals(verb, StringComparison.OrdinalIgnoreCase))?.Title ?? UiText.Get("LegacyUnknown");
                 legacyRows.Children.Add(new CheckBox { Content = title, Tag = verb,
                     IsChecked = legacyChosen.Contains(verb, StringComparer.OrdinalIgnoreCase) });
             }
-            var loadLegacy = new Button { Content = "選択中のファイルから動的項目を追加" };
-            var scanLegacy = new Button { Content = "登録済みの旧メニューを一括取得" };
+            var loadLegacy = new Button { Content = UiText.Get("AddDynamicCommands") };
+            var scanLegacy = new Button { Content = UiText.Get("LoadLegacyCommands") };
             var dynamicLegacy = new TextBlock { TextWrapping = TextWrapping.Wrap };
             scanLegacy.Click += async (_, _) =>
             {
@@ -387,19 +391,19 @@ public sealed partial class MainWindow
                             IsChecked = legacyChosen.Contains(entry.Id, StringComparer.OrdinalIgnoreCase) });
                         else row.Content = entry.Title;
                     }
-                    dynamicLegacy.Text = $"固定コマンド {result.Commands.Length} 件、動的拡張 {result.DynamicExtensions.Length} 件"
-                        + (result.Skipped > 0 ? $"（読み取り不可 {result.Skipped} 件）" : "")
-                        + "\n動的拡張: " + string.Join("、", result.DynamicExtensions)
-                        + "\n動的拡張の個別コマンドは実際の右クリック時に蓄積されます。必要なら選択中のファイルから追加できます。";
+                    dynamicLegacy.Text = UiText.Format("LegacyCounts", result.Commands.Length, result.DynamicExtensions.Length)
+                        + (result.Skipped > 0 ? UiText.Format("UnreadableCount", result.Skipped) : "")
+                        + UiText.Get("DynamicPrefix") + string.Join("、", result.DynamicExtensions)
+                        + UiText.Get("DynamicHelp");
                     AppLog.Write("legacy-discovery", $"commands={result.Commands.Length} handlers={result.DynamicExtensions.Length} skipped={result.Skipped}");
                 }
-                catch (Exception ex) { dynamicLegacy.Text = "取得できませんでした: " + ex.Message; AppLog.Write("legacy-discovery", "failed", ex); }
+                catch (Exception ex) { dynamicLegacy.Text = UiText.Get("LoadCommandsFailed") + UiText.ErrorMessage(ex.Message); AppLog.Write("legacy-discovery", "failed", ex); }
                 finally { scanLegacy.IsEnabled = true; loadLegacy.IsEnabled = true; refreshSettingsHooks(); }
             };
             var legacyNote = new TextBlock {
-                Text = "候補は蓄積され、すべての拡張子に共通で設定できます。チェックした項目は対応するファイルの右クリック1層目に表示します。",
+                Text = UiText.Get("LegacyPinsHelp"),
                 TextWrapping = TextWrapping.Wrap };
-            extensionPanel.Children.Add(new TextBlock { Text = "旧Windowsメニューの固定項目", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            extensionPanel.Children.Add(new TextBlock { Text = UiText.Get("PinnedLegacy"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             extensionPanel.Children.Add(legacyNote);
             extensionPanel.Children.Add(scanLegacy);
             extensionPanel.Children.Add(dynamicLegacy);
@@ -418,19 +422,19 @@ public sealed partial class MainWindow
                         if (existing is not null) existing.Content = entry.Title;
                         else legacyRows.Children.Add(new CheckBox { Content = entry.Title, Tag = entry.Verb, IsChecked = false });
                     }
-                    legacyNote.Text = entries.Length == 0 ? "今回追加できる項目はありません。保存済みの候補は引き続き設定できます。"
-                        : "チェックした項目を1層目に表示します。現在の選択に対応する項目だけ表示されます。";
+                    legacyNote.Text = entries.Length == 0 ? UiText.Get("NoNewCommands")
+                        : UiText.Get("PinnedLegacyHelp");
                 }
-                catch (Exception ex) { legacyNote.Text = "取得できませんでした: " + ex.Message; }
+                catch (Exception ex) { legacyNote.Text = UiText.Get("LoadCommandsFailed") + UiText.ErrorMessage(ex.Message); }
                 finally { loadLegacy.IsEnabled = true; refreshSettingsHooks(); }
             };
-            panel.Children.Add(new TextBlock { Text = "Windows 11のアプリ拡張", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            panel.Children.Add(new TextBlock { Text = "候補は右クリックや取得操作で蓄積されます。チェックを外すと、その拡張を全ファイル共通で非表示にします。現在の選択で使えない候補も設定できます。", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("ModernExtensions"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = UiText.Get("ModernExtensionsHelp"), TextWrapping = TextWrapping.Wrap });
             var modernRows = new StackPanel { Spacing = 4 };
             var hiddenModern = _preferences.HiddenModernCommands.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var modernOrder = _preferences.ModernCommandOrder.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
             var modernKnown = MenuDiscoveryStore.Merge(
-                hiddenModern.Concat(modernOrder).Select((id, index) => new MenuCandidate(id, $"拡張項目 {index + 1}（名前未取得）")), knownMenus.Modern);
+                hiddenModern.Concat(modernOrder).Select((id, index) => new MenuCandidate(id, UiText.Format("UnknownExtension", index + 1))), knownMenus.Modern);
             void AddModernRows(System.Collections.Generic.IEnumerable<MenuCandidate> candidates)
             {
                 foreach (var entry in candidates.OrderBy(entry => {
@@ -456,7 +460,7 @@ public sealed partial class MainWindow
                 }
             }
             AddModernRows(modernKnown);
-            var loadModern = new Button { Content = "現在の選択から新メニュー候補を追加" };
+            var loadModern = new Button { Content = UiText.Get("LoadModernCommands") };
             loadModern.Click += async (_, _) =>
             {
                 loadModern.IsEnabled = false;
@@ -466,31 +470,31 @@ public sealed partial class MainWindow
                     var candidates = entries.Select(entry => new MenuCandidate(entry.ClassId.ToString("D"), entry.Title)).ToArray();
                     modernKnown = MenuDiscoveryStore.Merge(modernKnown, candidates);
                     AddModernRows(candidates);
-                    if (entries.Length == 0) error.Text = "今回追加できる項目はありません。保存済みの候補は引き続き設定できます。";
+                    if (entries.Length == 0) error.Text = UiText.Get("NoNewCommands");
                 }
-                catch (Exception ex) { error.Text = ex.Message; }
+                catch (Exception ex) { error.Text = UiText.ErrorMessage(ex.Message); }
                 finally { loadModern.IsEnabled = true; refreshSettingsHooks(); }
             };
             panel.Children.Add(loadModern); panel.Children.Add(modernRows);
-            var resetModern = new Button { Content = "アプリ拡張の表示と順序を既定に戻す" };
+            var resetModern = new Button { Content = UiText.Get("ResetModernCommands") };
             resetModern.Click += (_, _) => {
                 hiddenModern.Clear(); modernOrder.Clear(); modernRows.Children.Clear(); AddModernRows(modernKnown);
             };
             panel.Children.Add(resetModern);
-            menuPanel.Children.Add(new Expander { Header = "他のアプリの項目・旧Windowsメニュー", Content = extensionPanel, HorizontalAlignment = HorizontalAlignment.Stretch });
-            var logDays = new NumberBox { Header = "ログの保持日数（1～90日）", Minimum = 1, Maximum = 90, Value = _preferences.LogRetentionDays, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-            var detailedLogs = new CheckBox { Content = "詳細ログを記録する（ツリー・D&D・アイコン・フォーカス診断）", IsChecked = _preferences.DetailedLogging };
+            menuPanel.Children.Add(new Expander { Header = UiText.Get("OtherAppCommands"), Content = extensionPanel, HorizontalAlignment = HorizontalAlignment.Stretch });
+            var logDays = new NumberBox { Header = UiText.Get("LogRetention"), Minimum = 1, Maximum = 90, Value = _preferences.LogRetentionDays, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+            var detailedLogs = new CheckBox { Content = UiText.Get("DetailedLogs"), IsChecked = _preferences.DetailedLogging };
             var diagnosticsPanel = new StackPanel { Spacing = 12 };
             diagnosticsPanel.Children.Add(logDays); diagnosticsPanel.Children.Add(detailedLogs);
-            diagnosticsPanel.Children.Add(new TextBlock { Text = "ログは端末内に保存されます。ファイルの内容は記録しませんが、操作したパスとエラー情報を含みます。", TextWrapping = TextWrapping.Wrap });
+            diagnosticsPanel.Children.Add(new TextBlock { Text = UiText.Get("LogPrivacy"), TextWrapping = TextWrapping.Wrap });
             diagnosticsPanel.Children.Add(new TextBlock { Text = AppLog.DirectoryPath, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-            var openLogs = new Button { Content = "設定を閉じてログフォルダーを開く" };
-            ToolTipService.SetToolTip(openLogs, "設定を保存してからログフォルダーを開きます。");
+            var openLogs = new Button { Content = UiText.Get("OpenLogs") };
+            ToolTipService.SetToolTip(openLogs, UiText.Get("OpenLogsHelp"));
             diagnosticsPanel.Children.Add(openLogs);
             var integrationPanel = new StackPanel { Spacing = 12 };
-            integrationPanel.Children.Add(new TextBlock { Text = "変更はすぐにWindowsへ反映されます。このユーザーだけに適用します。", TextWrapping = TextWrapping.Wrap });
-            var registerMenu = new ToggleSwitch { Header = "右クリックに「DirTrailで開く」を表示" };
-            var setDefault = new ToggleSwitch { Header = "フォルダーをDirTrailで開く" };
+            integrationPanel.Children.Add(new TextBlock { Text = UiText.Get("WindowsImmediate"), TextWrapping = TextWrapping.Wrap });
+            var registerMenu = new ToggleSwitch { Header = UiText.Get("RegisterContext") };
+            var setDefault = new ToggleSwitch { Header = UiText.Get("OpenFoldersDirTrail") };
             var menuResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var defaultResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
             bool refreshingIntegration = false, changingIntegration = false;
@@ -504,12 +508,12 @@ public sealed partial class MainWindow
                     setDefault.IsOn = state.Default == "DirTrail";
                     registerMenu.IsEnabled = !changingIntegration && ShellRegistration.SupportsMenu;
                     setDefault.IsEnabled = !changingIntegration;
-                    if (state.Menu != "登録済み" && state.Menu != "未登録") menuResult.Text = state.Menu;
+                    menuResult.Text = state.Menu is "登録済み" or "未登録" ? "" : UiText.Get("InstalledVersionOnly");
                 }
                 catch (Exception ex)
                 {
                     registerMenu.IsEnabled = setDefault.IsEnabled = false;
-                    menuResult.Text = "登録状態を確認できません：" + ex.Message;
+                    menuResult.Text = UiText.Get("RegistrationCheckFailed") + UiText.ErrorMessage(ex.Message);
                 }
                 finally { refreshingIntegration = false; }
             }
@@ -519,63 +523,63 @@ public sealed partial class MainWindow
                 changingIntegration = true;
                 registerMenu.IsEnabled = setDefault.IsEnabled = false;
                 var result = menu ? menuResult : defaultResult;
-                result.Text = "変更中…";
+                result.Text = UiText.Get("Changing");
                 try
                 {
                     await Task.Run(() => { if (menu) ShellRegistration.SetMenuEnabled(enabled); else ShellRegistration.SetDefaultEnabled(enabled); });
                     var state = ShellRegistration.ReadStatus();
                     bool actual = menu ? state.Menu == "登録済み" : state.Default == "DirTrail";
-                    result.Text = actual == enabled ? "" : "変更を確認できませんでした。Windowsの現在の状態を表示しています。";
+                    result.Text = actual == enabled ? "" : UiText.Get("RegistrationUnconfirmed");
                 }
-                catch (Exception ex) { result.Text = ex.Message; AppLog.Write("shell-registration", "failed", ex); }
+                catch (Exception ex) { result.Text = UiText.ErrorMessage(ex.Message); AppLog.Write("shell-registration", "failed", ex); }
                 finally { changingIntegration = false; RefreshIntegration(); }
             }
             registerMenu.Toggled += async (_, _) => await ChangeIntegrationAsync(true, registerMenu.IsOn);
             setDefault.Toggled += async (_, _) => await ChangeIntegrationAsync(false, setDefault.IsOn);
             integrationPanel.Children.Add(registerMenu); integrationPanel.Children.Add(menuResult);
             integrationPanel.Children.Add(setDefault);
-            integrationPanel.Children.Add(new TextBlock { Text = "オフにすると、DirTrailが変更する前の設定に戻します。右クリックへの表示は別に切り替えられます。", TextWrapping = TextWrapping.Wrap });
+            integrationPanel.Children.Add(new TextBlock { Text = UiText.Get("RegistrationRestoreHelp"), TextWrapping = TextWrapping.Wrap });
             integrationPanel.Children.Add(defaultResult);
             RefreshIntegration();
             var favoritesPanel = new StackPanel { Spacing = 12 };
-            favoritesPanel.Children.Add(new TextBlock { Text = "ExplorerとDirTrailの間でフォルダーを追加できます。既存項目は残し、重複は追加しません。削除や並び順は連動しません。", TextWrapping = TextWrapping.Wrap });
-            var importFavorites = new Button { Content = "Explorerからお気に入りを取り込む" };
+            favoritesPanel.Children.Add(new TextBlock { Text = UiText.Get("FavoritesTransferHelp"), TextWrapping = TextWrapping.Wrap });
+            var importFavorites = new Button { Content = UiText.Get("ImportFavorites") };
             var importResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
             importFavorites.Click += async (_, _) =>
             {
-                importFavorites.IsEnabled = false; importResult.Text = "取り込み中…";
-                try { int added = await SharedTree.ImportExplorerFavoritesAsync(); importResult.Text = added == 0 ? "新しく追加するフォルダーはありません。" : $"{added}件を追加しました。"; }
-                catch (Exception ex) { importResult.Text = "取り込めませんでした：" + ex.Message; AppLog.Write("favorites-import", "failed", ex); }
+                importFavorites.IsEnabled = false; importResult.Text = UiText.Get("Importing");
+                try { int added = await SharedTree.ImportExplorerFavoritesAsync(); importResult.Text = added == 0 ? UiText.Get("NoNewFolders") : UiText.Format("AddedCount", added); }
+                catch (Exception ex) { importResult.Text = UiText.Get("ImportFailed") + UiText.ErrorMessage(ex.Message); AppLog.Write("favorites-import", "failed", ex); }
                 finally { importFavorites.IsEnabled = true; }
             };
             favoritesPanel.Children.Add(importFavorites); favoritesPanel.Children.Add(importResult);
-            var exportFavorites = new Button { Content = "Explorerに追加する…" };
+            var exportFavorites = new Button { Content = UiText.Get("ExportFavorites") };
             var chooseFavorites = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
-            chooseFavorites.Children.Add(new TextBlock { Text = "Explorerのクイックアクセスに追加するフォルダーを選択", TextWrapping = TextWrapping.Wrap });
+            chooseFavorites.Children.Add(new TextBlock { Text = UiText.Get("SelectExportFavorites"), TextWrapping = TextWrapping.Wrap });
             var favoriteList = new ListView { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 220 };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(favoriteList, "Explorerに追加するお気に入り");
-            var applyFavorites = new Button { Content = "選択したフォルダーを追加", IsEnabled = false };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(favoriteList, UiText.Get("ExportFavoritesTitle"));
+            var applyFavorites = new Button { Content = UiText.Get("AddSelectedFolders"), IsEnabled = false };
             var exportResult = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             favoriteList.SelectionChanged += (_, _) => applyFavorites.IsEnabled = favoriteList.SelectedItems.Count > 0;
             exportFavorites.Click += (_, _) =>
             {
                 favoriteList.ItemsSource = SharedTree.FavoritePaths;
                 chooseFavorites.Visibility = Visibility.Visible;
-                exportResult.Text = favoriteList.Items.Count == 0 ? "DirTrailのお気に入りはありません。" : "";
+                exportResult.Text = favoriteList.Items.Count == 0 ? UiText.Get("NoFavorites") : "";
             };
             applyFavorites.Click += async (_, _) =>
             {
                 var paths = favoriteList.SelectedItems.Cast<string>().ToArray();
                 if (paths.Length == 0) return;
                 applyFavorites.IsEnabled = exportFavorites.IsEnabled = importFavorites.IsEnabled = favoriteList.IsEnabled = false;
-                exportResult.Text = "Explorerに追加中…";
+                exportResult.Text = UiText.Get("AddingToExplorer");
                 try
                 {
                     var result = await ExplorerFavorites.AddAsync(paths);
-                    exportResult.Text = $"追加 {result.Added}件・登録済み {result.Existing}件"
-                        + (result.Failed.Length == 0 ? "" : $"\n追加を確認できないフォルダー {result.Failed.Length}件：\n" + string.Join("\n", result.Failed));
+                    exportResult.Text = UiText.Format("FavoritesAddedCounts", result.Added, result.Existing)
+                        + (result.Failed.Length == 0 ? "" : UiText.Format("FavoritesUnconfirmed", result.Failed.Length) + string.Join("\n", result.Failed));
                 }
-                catch (Exception ex) { exportResult.Text = "追加できませんでした：" + ex.Message; AppLog.Write("favorites-export", "failed", ex); }
+                catch (Exception ex) { exportResult.Text = UiText.Get("AddFailed") + UiText.ErrorMessage(ex.Message); AppLog.Write("favorites-export", "failed", ex); }
                 finally
                 {
                     exportFavorites.IsEnabled = importFavorites.IsEnabled = favoriteList.IsEnabled = true;
@@ -584,15 +588,16 @@ public sealed partial class MainWindow
             };
             chooseFavorites.Children.Add(favoriteList); chooseFavorites.Children.Add(applyFavorites);
             favoritesPanel.Children.Add(exportFavorites); favoritesPanel.Children.Add(chooseFavorites); favoritesPanel.Children.Add(exportResult);
-            integrationPanel.Children.Add(new TextBlock { Text = "外部からのフォルダー指定は、既存ウィンドウの操作中ペインに新しいタブで開きます。Explorerを直接指定する他のアプリには、この登録が適用されない場合があります。", TextWrapping = TextWrapping.Wrap });
+            integrationPanel.Children.Add(new TextBlock { Text = UiText.Get("ExternalFolderHelp"), TextWrapping = TextWrapping.Wrap });
             var pages = new[] { generalPanel, displayPanel, operationPanel, searchPanel, historyPanel, menuPanel, terminalPanel, folderAppPanel, integrationPanel, favoritesPanel, diagnosticsPanel, toolsPanel };
             var labels = new[] { "起動", "表示", "ファイル操作", "検索", "履歴", "右クリックメニュー", "ターミナル", "外部アプリ", "Windows連携", "お気に入り", "診断", "外部ツール" };
             var category = new ListView { SelectionMode = ListViewSelectionMode.Single };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(category, "設定カテゴリ");
-            foreach (string label in labels)
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(category, UiText.Get("SettingsCategories"));
+            var displayLabels = labels.Select(label => UiText.Get(label switch { "起動" => "Startup", "表示" => "View", "ファイル操作" => "FileOperations", "検索" => "Search", "履歴" => "History", "右クリックメニュー" => "ContextMenu", "ターミナル" => "Terminal", "外部アプリ" => "ExternalApps", "Windows連携" => "WindowsIntegration", "お気に入り" => "Favorites", "診断" => "Diagnostics", "外部ツール" => "ExternalTools", _ => throw new InvalidOperationException("Unknown settings category") })).ToArray();
+            foreach (string label in displayLabels)
                 category.Items.Add(new ListViewItem { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
                     HorizontalContentAlignment = HorizontalAlignment.Stretch });
-            var heading = new TextBlock { Text = labels[0], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            var heading = new TextBlock { Text = displayLabels[0], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 16), TextWrapping = TextWrapping.Wrap };
             var pageHost = new ScrollViewer { Content = generalPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Enabled };
@@ -605,7 +610,7 @@ public sealed partial class MainWindow
             {
                 if (category.SelectedIndex < 0) return;
                 if (pages[category.SelectedIndex] == integrationPanel) RefreshIntegration();
-                heading.Text = labels[category.SelectedIndex];
+                heading.Text = displayLabels[category.SelectedIndex];
                 pageHost.Content = pages[category.SelectedIndex];
                 pageHost.ChangeView(0, 0, null);
             };
@@ -621,12 +626,12 @@ public sealed partial class MainWindow
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.Children.Add(body);
-            var hint = new TextBlock { Text = "変更は自動保存されます。実行ファイルなどの入力は入力欄を離れると確定します。", TextWrapping = TextWrapping.Wrap };
+            var hint = new TextBlock { Text = UiText.Get("SettingsAutoSave"), TextWrapping = TextWrapping.Wrap };
             Grid.SetRow(hint, 1); layout.Children.Add(hint);
             Grid.SetRow(error, 2); layout.Children.Add(error);
-            var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = "設定",
+            var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = UiText.Get("Settings"),
                 Content = layout,
-                CloseButtonText = "閉じる" };
+                CloseButtonText = UiText.Get("Close") };
 
             // XamlRoot sizes are logical pixels, so this also fits 150% displays.
             void FitSettings()
@@ -639,12 +644,12 @@ public sealed partial class MainWindow
             }
             FitSettings();
             void SettingsRootChanged(XamlRoot root, XamlRootChangedEventArgs args) => FitSettings();
-            var discardInvalid = new Button { Content = "未保存の変更を破棄して閉じる", Visibility = Visibility.Collapsed };
+            var discardInvalid = new Button { Content = UiText.Get("DiscardSettings"), Visibility = Visibility.Collapsed };
             Grid.SetRow(discardInvalid, 3); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.Children.Add(discardInvalid);
             bool saving = false;
             async Task<bool> SaveSettingsAsync()
             {
-                if (!_settingsWritable) { error.Text = "設定を読み込めなかったため、上書きできません。"; discardInvalid.Visibility = Visibility.Visible; return false; }
+                if (!_settingsWritable) { error.Text = UiText.Get("SettingsReadFailed"); discardInvalid.Visibility = Visibility.Visible; return false; }
                 if (saving) return false;
                 saving = true;
                 try
@@ -653,30 +658,31 @@ public sealed partial class MainWindow
                     {
                         value = Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'));
                         if (value.Length == 0) return "";
-                        if (!Path.IsPathFullyQualified(value)) throw new ArgumentException("開始フォルダーは絶対パスで指定してください。");
+                        if (!Path.IsPathFullyQualified(value)) throw new ArgumentException(UiText.Get("StartPathInvalid"));
                         return Path.GetFullPath(value);
                     }
                     string rg = executable.Text.Trim().Trim('"');
                     string office = officePath.Text.Trim().Trim('"'), pdf = pdfPath.Text.Trim().Trim('"');
                     if (office.Length > 0 && !Path.IsPathFullyQualified(office) || pdf.Length > 0 && !Path.IsPathFullyQualified(pdf))
-                        throw new ArgumentException("検索ツールは絶対パスで指定してください。");
+                        throw new ArgumentException(UiText.Get("SearchPathInvalid"));
                     if (!double.IsFinite(localWorkers.Value) || !double.IsFinite(networkWorkers.Value) || !double.IsFinite(searchTimeout.Value))
-                        throw new ArgumentException("検索の並列数と制限時間を入力してください。");
+                        throw new ArgumentException(UiText.Get("SearchNumbersInvalid"));
                     string zo = zoxidePath.Text.Trim().Trim('"');
                     if (zo.Length > 0 && !Path.IsPathFullyQualified(zo))
-                        throw new ArgumentException("zoxide.exeの絶対パスを指定してください。");
+                        throw new ArgumentException(UiText.Get("ZoxidePathInvalid"));
                     if (rg.Length > 0 && !Path.IsPathFullyQualified(rg))
-                        throw new ArgumentException("rg.exeの絶対パスを指定してください。");
+                        throw new ArgumentException(UiText.Get("RgPathInvalid"));
                     string ps = powershellPath.Text.Trim().Trim('"');
-                    if (ps.Length > 0 && !Path.IsPathFullyQualified(ps)) throw new ArgumentException("PowerShellは絶対パスで指定してください。");
+                    if (ps.Length > 0 && !Path.IsPathFullyQualified(ps)) throw new ArgumentException(UiText.Get("PowerShellPathInvalid"));
                     foreach (var excluded in excludedHistory.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                        if (!Path.IsPathFullyQualified(excluded)) throw new ArgumentException("記録しないフォルダーは絶対パスで指定してください。");
-                    if (!double.IsFinite(historyLimit.Value) || !double.IsFinite(completedLimit.Value) || !double.IsFinite(logDays.Value)) throw new ArgumentException("保持件数を入力してください。");
+                        if (!Path.IsPathFullyQualified(excluded)) throw new ArgumentException(UiText.Get("HistoryPathInvalid"));
+                    if (!double.IsFinite(historyLimit.Value) || !double.IsFinite(completedLimit.Value) || !double.IsFinite(logDays.Value)) throw new ArgumentException(UiText.Get("RetentionInvalid"));
                     FolderAppLauncher.ExpandArguments(folderAppArguments.Text, @"C:\");
                     if (!string.IsNullOrWhiteSpace(folderAppPath.Text))
                         FolderAppLauncher.CreateStartInfo(folderAppPath.Text, folderAppArguments.Text, @"C:\");
                     FileSearch.ParseExtensions(contentExclusions.Text);
                     var next = _preferences with {
+                        UiLanguage = language.SelectedIndex == 1 ? "ja" : language.SelectedIndex == 2 ? "en" : "",
                         HomeFolders = homeOptions.Where(option => option.IsChecked == true).Sum(option => (int)option.Tag),
                         LogRetentionDays = (int)Math.Clamp(logDays.Value, 1, 90), DetailedLogging = detailedLogs.IsChecked == true,
                         RecordHistory = recordHistory.IsChecked == true, HistoryLimit = (int)Math.Clamp(historyLimit.Value, 100, 10000), HistoryExcludedPaths = excludedHistory.Text.Trim(),
@@ -722,7 +728,7 @@ public sealed partial class MainWindow
                     error.Text = ""; discardInvalid.Visibility = Visibility.Collapsed;
                     return true;
                 }
-                catch (Exception ex) { error.Text = ex.Message; discardInvalid.Visibility = Visibility.Visible; return false; }
+                catch (Exception ex) { error.Text = UiText.ErrorMessage(ex.Message); discardInvalid.Visibility = Visibility.Visible; return false; }
                 finally { saving = false; }
             }
             var saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
@@ -745,6 +751,7 @@ public sealed partial class MainWindow
                 if (!settingsVisible) return;
                 saveTimer.Stop(); saveTimer.Start();
             }
+            language.SelectionChanged += (_, _) => QueueSave();
             refreshSettingsHooks = QueueSave;
             foreach (var page in pages) WatchSettings(page);
             saveTimer.Tick += async (_, _) => {
@@ -768,7 +775,7 @@ public sealed partial class MainWindow
             openLogs.Click += async (_, _) => { while (saving) await Task.Delay(20); if (await SaveSettingsAsync()) { openLogsAfterClose = true; allowSettingsClose = true; dialog.Hide(); } };
             var settingsRoot = WindowRoot.XamlRoot;
             settingsRoot.Changed += SettingsRootChanged;
-            dialog.Opened += (_, _) => { settingsVisible = true; if (!_settingsWritable) { error.Text = "設定を読み込めなかったため、上書きできません。"; discardInvalid.Visibility = Visibility.Visible; } };
+            dialog.Opened += (_, _) => { settingsVisible = true; if (!_settingsWritable) { error.Text = UiText.Get("SettingsReadFailed"); discardInvalid.Visibility = Visibility.Visible; } };
             try { await dialog.ShowAsync(); }
             finally { settingsVisible = false; saveTimer.Stop(); settingsRoot.Changed -= SettingsRootChanged; }
         }
@@ -780,9 +787,9 @@ public sealed partial class MainWindow
                 await Task.Run(() => Directory.CreateDirectory(AppLog.DirectoryPath));
                 var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(AppLog.DirectoryPath);
                 if (!await Windows.System.Launcher.LaunchFolderAsync(folder))
-                    throw new InvalidOperationException("ログフォルダーを開けませんでした。");
+                    throw new InvalidOperationException(UiText.Get("LogsOpenFailed"));
             }
-            catch (Exception ex) { ReportError("ログフォルダーを開けませんでした", ex); }
+            catch (Exception ex) { ReportError(UiText.Get("LogsOpenError"), ex); }
         }
     }
 }

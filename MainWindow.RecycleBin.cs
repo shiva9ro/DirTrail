@@ -27,16 +27,16 @@ public sealed partial class MainWindow
                 </StackPanel>
             </DataTemplate>
             """) };
-        var restore = new Button { Content = "元に戻す" };
-        var delete = new Button { Content = "完全削除" };
-        var empty = new Button { Content = "空にする" };
-        var refresh = new Button { Content = "更新" };
+        var restore = new Button { Content = UiText.Get("Undo") };
+        var delete = new Button { Content = UiText.Get("PermanentDelete") };
+        var empty = new Button { Content = UiText.Get("EmptyRecycleBin") };
+        var refresh = new Button { Content = UiText.Get("Refresh") };
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         toolbar.Children.Add(restore); toolbar.Children.Add(delete); toolbar.Children.Add(empty); toolbar.Children.Add(refresh);
         var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(toolbar); content.Children.Add(new TextBlock { Text = "名前 / 元の場所 / 削除日時", FontSize = 12 });
+        content.Children.Add(toolbar); content.Children.Add(new TextBlock { Text = UiText.Get("RecycleColumns"), FontSize = 12 });
         content.Children.Add(list); content.Children.Add(status);
-        var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = "ごみ箱", CloseButtonText = "閉じる", Content = content };
+        var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = UiText.Get("RecycleBin"), CloseButtonText = UiText.Get("Close"), Content = content };
         void Update()
         {
             restore.IsEnabled = delete.IsEnabled = !busy && list.SelectedItems.Count > 0;
@@ -48,17 +48,17 @@ public sealed partial class MainWindow
             var entries = await RecycleBinService.ReadAsync();
             if (closed) return;
             list.ItemsSource = entries;
-            status.Text = $"{entries.Length}項目";
+            status.Text = UiText.Format("ItemCount", entries.Length);
         }
         async Task Run(Func<Task> action)
         {
             if (closed || busy) return;
-            busy = true; Update(); status.Text = "処理中…";
+            busy = true; Update(); status.Text = UiText.Get("Working");
             try { await action(); }
             catch (Exception ex)
             {
                 AppLog.Write("recycle-bin", "operation failed", ex);
-                if (!closed) status.Text = "処理できませんでした。更新して状態を確認してください。\n" + ex.Message;
+                if (!closed) status.Text = UiText.Get("OperationRefreshError") + UiText.ErrorMessage(ex.Message);
             }
             finally { busy = false; if (!closed) Update(); }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using DirTrail.Services;
 using Microsoft.UI.Xaml;
 
@@ -12,7 +12,7 @@ public sealed partial class FilePane
     private void PauseDirectoryWatching(Exception ex)
     {
         StopDirectoryWatching();
-        ConnectionStatus.Text = "自動更新を一時停止中です。再接続を待っています（F5で再試行）";
+        ConnectionStatus.Text = UiText.Get("WatchPaused");
         ConnectionStatus.Visibility = Visibility.Visible;
         AppLog.Write("directory-watch", $"paused path={_currentPath}", ex);
         if (IsLoaded) _watchRetryTimer.Start();

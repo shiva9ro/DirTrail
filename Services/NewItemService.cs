@@ -8,9 +8,9 @@ namespace DirTrail.Services;
 
 internal static class NewItemService
 {
-    public static async Task<string> CreateUniqueAsync(string parent, bool folder)
+    public static async Task<string> CreateUniqueAsync(string parent, bool folder, string? suggestedStem = null)
     {
-        string stem = folder ? "新しいフォルダー" : "新しいテキスト文書";
+        string stem = suggestedStem ?? (folder ? "新しいフォルダー" : "新しいテキスト文書");
         string extension = folder ? "" : ".txt";
         for (int number = 1; number <= 10000; number++)
         {

@@ -1,4 +1,4 @@
-﻿#include <windows.h>
+#include <windows.h>
 #include <appmodel.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -139,7 +139,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 std::ofstream log(directory / L"launcher.log", std::ios::app);
                 log << "Folder registration restored after uninstall.\n";
                 if (!StartCleanup(directory,state.family)) log << "Could not start cleanup. Files retained.\n";
-            } else MessageBoxW(nullptr, L"フォルダーの起動設定を完全に復元できませんでした。復旧情報は保持しています。", L"DirTrail", MB_OK | MB_ICONWARNING);
+            } else MessageBoxW(nullptr, (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE ? L"フォルダーの起動設定を完全に復元できませんでした。復旧情報は保持しています。" : L"Could not fully restore folder opening settings. Recovery information has been preserved."), L"DirTrail", MB_OK | MB_ICONWARNING);
         } else if (status == ERROR_INSUFFICIENT_BUFFER || (status == ERROR_SUCCESS && packages > 0)) {
             HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
             IApplicationActivationManager* manager = nullptr;
@@ -159,7 +159,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // An activation error is not proof of uninstall. Preserve the registration.
         }
     } catch (const std::exception&) {
-        MessageBoxW(nullptr, L"フォルダー起動用の復旧情報を読み取れませんでした。登録は変更せずExplorerを開きます。", L"DirTrail", MB_OK | MB_ICONWARNING);
+        MessageBoxW(nullptr, (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE ? L"フォルダー起動用の復旧情報を読み取れませんでした。登録は変更せずExplorerを開きます。" : L"Could not read folder launch recovery information. Opening Explorer without changing the registration."), L"DirTrail", MB_OK | MB_ICONWARNING);
     }
     Explorer(path);
     return 0;

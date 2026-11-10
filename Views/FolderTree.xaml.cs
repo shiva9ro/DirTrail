@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,11 +21,15 @@ public sealed partial class FolderTree : UserControl
             Path = path;
             Kind = kind;
         }
+        public string DisplayName => Kind == "recycle" ? UiText.Get("RecycleBin") : Kind == "section" ? Name switch
+        {
+            "ホーム" => UiText.Get("Home"), "お気に入り" => UiText.Get("Favorites"), "ネットワーク" => UiText.Get("Network"), _ => Name
+        } : Name;
         public string Name { get; }
         public string? Path { get; }
         public string Kind { get; }
         public Visibility AddVisibility => Kind == "section" && (Name is "お気に入り" or "ネットワーク") ? Visibility.Visible : Visibility.Collapsed;
-        public string AddLabel => Name == "お気に入り" ? "お気に入りを追加" : "ネットワークの場所を追加";
+        public string AddLabel => Name == "お気に入り" ? UiText.Get("AddFavorite") : UiText.Get("AddNetwork");
         public Microsoft.UI.Xaml.Media.SolidColorBrush IconBrush => IconPalette.Brush(Kind switch
         {
             "favorite" => Path?.StartsWith(@"\\", StringComparison.Ordinal) == true ? 0x65D5D0u : 0x80B7FFu, "network" => 0x65D5D0u,
@@ -192,7 +196,7 @@ public sealed partial class FolderTree : UserControl
         }
         catch (Exception ex)
         {
-            SidebarStatus.Message = ex.Message;
+            SidebarStatus.Message = UiText.ErrorMessage(ex.Message);
             SidebarStatus.IsOpen = true;
             return false;
         }
@@ -515,31 +519,31 @@ public sealed partial class FolderTree : UserControl
         {
             if (entry.Name == "お気に入り")
             {
-                Add("追加…", () => CreatePlaceAddMenu(false).ShowAt(element));
+                Add(UiText.Get("AddEllipsis"), () => CreatePlaceAddMenu(false).ShowAt(element));
             }
             else if (entry.Name == "ネットワーク")
-                Add("追加…", () => CreatePlaceAddMenu(true).ShowAt(element));
+                Add(UiText.Get("AddEllipsis"), () => CreatePlaceAddMenu(true).ShowAt(element));
             if (menu.Items.Count > 0) menu.ShowAt(element, e.GetPosition(element));
             e.Handled = true;
             return;
         }
-        Add("開く", () => NavigateRequested?.Invoke(this, path));
+        Add(UiText.Get("Open"), () => NavigateRequested?.Invoke(this, path));
         if (entry.Kind == "favorite")
         {
-            Add("お気に入りから解除", () => SaveFavorites(_favorites.Where(p => !SamePath(p, path)).ToList()));
+            Add(UiText.Get("RemoveFavorite"), () => SaveFavorites(_favorites.Where(p => !SamePath(p, path)).ToList()));
             int index = _favorites.FindIndex(p => SamePath(p, path));
-            Add("上へ移動", () => MoveFavorite(path, -1), index > 0);
-            Add("下へ移動", () => MoveFavorite(path, 1), index >= 0 && index < _favorites.Count - 1);
-            Add("ドライブ・フォルダー順に戻す", () =>
+            Add(UiText.Get("MoveUp"), () => MoveFavorite(path, -1), index > 0);
+            Add(UiText.Get("MoveDown"), () => MoveFavorite(path, 1), index >= 0 && index < _favorites.Count - 1);
+            Add(UiText.Get("ResetFavoriteOrder"), () =>
             {
                 if (!WritePaths(FavoriteOrderFile, new[] { "path" })) return;
                 _manualFavoriteOrder = false;
                 SaveFavorites(_favorites.ToList());
             });
         }
-        else Add("お気に入りに追加", () => AddFavorite(path), !_favorites.Any(p => SamePath(p, path)));
+        else Add(UiText.Get("AddFavorite"), () => AddFavorite(path), !_favorites.Any(p => SamePath(p, path)));
         if (entry.Kind == "network" && _networkShares.Any(p => SamePath(p, path)))
-            Add("ネットワークから解除", () => RemoveNetwork(path));
+            Add(UiText.Get("RemoveNetwork"), () => RemoveNetwork(path));
         menu.ShowAt(element, e.GetPosition(element));
         e.Handled = true;
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -25,7 +25,7 @@ public sealed partial class FolderTree
     }
     internal async Task ClearVisitHistoryAsync()
     {
-        if (!await _historyReady) throw new InvalidOperationException("履歴を読み込めませんでした。");
+        if (!await _historyReady) throw new InvalidOperationException(UiText.Get("HistoryLoadFailed"));
         await _visitHistory.ClearAsync();
         _historyDirty = true; RebuildHistory();
     }
@@ -83,8 +83,8 @@ public sealed partial class FolderTree
     private void HistoryError(Exception ex)
     {
         AppLog.Checkpoint("history error", ex);
-        SidebarStatus.Title = "履歴を読み込み・保存できませんでした";
-        SidebarStatus.Message = ex.Message;
+        SidebarStatus.Title = UiText.Get("HistorySaveFailed");
+        SidebarStatus.Message = UiText.ErrorMessage(ex.Message);
         SidebarStatus.IsOpen = true;
     }
 
@@ -193,9 +193,9 @@ public sealed partial class FolderTree
             Reconcile(HistoryTree.RootNodes, branches);
             AppLog.Checkpoint($"history reconcile-end reused={reused} added={added} removed={removed}");
 
-            HistorySummary.Text = visits.Length == 0 ? "履歴なし"
-                : branches.Count == 0 ? "一致する履歴がありません。"
-                : $"履歴 {visits.Length}件 · 最大100件表示";
+            HistorySummary.Text = visits.Length == 0 ? UiText.Get("HistoryEmpty")
+                : branches.Count == 0 ? UiText.Get("HistoryNoMatches")
+                : UiText.Format("HistoryCount", visits.Length);
             _lastHistoryQueryLength = query.Length;
             _historyDirty = false;
             Trace("HistorySync", $"reused={reused} added={added} removed={removed}");
@@ -311,13 +311,13 @@ public sealed partial class FolderTree
     {
         if (sender is not FrameworkElement { DataContext: TreeViewNode { Content: HistoryBranch branch } } element) return;
         var menu = new MenuFlyout();
-        var open = new MenuFlyoutItem { Text = "開く" };
+        var open = new MenuFlyoutItem { Text = UiText.Get("Open") };
         open.Click += (_, _) => NavigateRequested?.Invoke(this, branch.Path);
         menu.Items.Add(open);
-        var favorite = new MenuFlyoutItem { Text = "お気に入りに追加" };
+        var favorite = new MenuFlyoutItem { Text = UiText.Get("AddFavorite") };
         favorite.Click += (_, _) => AddFavorite(branch.Path);
         menu.Items.Add(favorite);
-        var parents = new MenuFlyoutSubItem { Text = "親階層へ移動" };
+        var parents = new MenuFlyoutSubItem { Text = UiText.Get("ParentLocations") };
         for (string? path = Path.GetDirectoryName(branch.Path); path is not null; path = Path.GetDirectoryName(path))
         {
             string target = path;
@@ -328,7 +328,7 @@ public sealed partial class FolderTree
         if (parents.Items.Count > 0) menu.Items.Add(parents);
         if (branch.Visit is { Count: > 0 })
         {
-            var remove = new MenuFlyoutItem { Text = "この場所を履歴から削除" };
+            var remove = new MenuFlyoutItem { Text = UiText.Get("RemoveHistory") };
             remove.Click += async (_, _) =>
             {
                 try { await _visitHistory.RemoveAsync(branch.Path); RebuildHistory(); }

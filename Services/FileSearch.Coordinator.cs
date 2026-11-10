@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -410,6 +410,6 @@ internal static partial class FileSearch
         }
         token.ThrowIfCancellationRequested();
         string warning = unavailable.Count > 0 ? "未設定の検索ツール: " + string.Join("、", unavailable) : failed > 0 ? "一部のファイルを検索できませんでした" : "";
-        return new(results.Values.ToArray(), limited, skipped, warning, scanned, failed);
+        return new(results.Values.ToArray(), limited, skipped, warning, scanned, failed) { MissingTools = unavailable.ToArray() };
     }
 }

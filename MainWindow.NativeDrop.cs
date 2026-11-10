@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         {
             _oleReceiver = new OleFileReceiver(WinRT.Interop.WindowNative.GetWindowHandle(this), NativeDropEffect, NativeDrop, ClearNativeDropFeedback);
         }
-        catch (Exception ex) { ReportError("外部ドラッグ＆ドロップを初期化できませんでした", ex); }
+        catch (Exception ex) { ReportError(UiText.Get("DropInitFailed"), ex); }
     }
 
     private bool _winUiDropInitialized;

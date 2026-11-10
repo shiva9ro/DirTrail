@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -57,9 +57,9 @@ internal sealed class TrayIcon : IDisposable
         if (menu == IntPtr.Zero) return;
         try
         {
-            AppendMenu(menu, 0, new UIntPtr(1), "開く");
+            AppendMenu(menu, 0, new UIntPtr(1), UiText.Get("Open"));
             AppendMenu(menu, 0x800, UIntPtr.Zero, "");
-            AppendMenu(menu, 0, new UIntPtr(2), "終了");
+            AppendMenu(menu, 0, new UIntPtr(2), UiText.Get("Exit"));
             GetCursorPos(out var point);
             SetForegroundWindow(window);
             uint command = TrackPopupMenuEx(menu, 0x100 | 0x2, point.X, point.Y, window, IntPtr.Zero);

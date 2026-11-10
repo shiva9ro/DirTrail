@@ -1,3 +1,4 @@
+using DirTrail.Services;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -53,19 +54,19 @@ public sealed partial class MainWindow
         if (key == _previewKey) return;
         _previewKey = key;
         int version = ++_previewVersion;
-        SharedPreview.ShowInformation("読み込み中…");
+        SharedPreview.ShowInformation(UiText.Get("Loading"));
         await Task.Delay(100);
         if (version != _previewVersion || _background || _closing) return;
         if (selected.Length != 1)
         {
-            SharedPreview.ShowInformation(selected.Length > 1 ? $"{selected.Length}項目を選択" : pane.CurrentPath);
+            SharedPreview.ShowInformation(selected.Length > 1 ? UiText.Format("SelectedCount", selected.Length) : pane.CurrentPath);
             return;
         }
         try { await SharedPreview.ShowAsync(selected[0], pane.OfficePreviewToolPath, () => pane.OpenPreviewItemAsync(selected[0])); }
         catch (Exception ex)
         {
             Services.AppLog.Write("preview-pane", "load failed", ex);
-            if (version == _previewVersion) SharedPreview.ShowInformation("プレビューできませんでした。");
+            if (version == _previewVersion) SharedPreview.ShowInformation(UiText.Get("PreviewFailed"));
         }
     }
 }

@@ -1,3 +1,4 @@
+using DirTrail.Services;
 using Microsoft.UI.Xaml;
 
 namespace DirTrail.Views;
@@ -12,7 +13,7 @@ public sealed partial class FilePane
         {
             _selectionStatusQueued = false;
             int count = SelectionCount;
-            SelectionStatus.Text = count > 0 ? $"{count:N0} 項目を選択" : "";
+            SelectionStatus.Text = count > 0 ? UiText.Format("SelectedCount", count) : "";
             SelectionStatus.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         });
     }

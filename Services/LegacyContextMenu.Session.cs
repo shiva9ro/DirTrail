@@ -19,7 +19,7 @@ internal static partial class LegacyContextMenu
         internal Session(string[] paths)
         {
             var snapshot = (string[])paths.Clone();
-            if (!Slots.Wait(0)) throw new InvalidOperationException("Windows拡張が応答待ちです。");
+            if (!Slots.Wait(0)) throw new InvalidOperationException(UiText.Get("ShellExWaiting"));
             try
             {
                 _ = OleStaWork.RunAsync(() =>
@@ -36,8 +36,8 @@ internal static partial class LegacyContextMenu
                     finally
                     {
                         Dispose();
-                        while (_commands.TryTake(out var pending)) pending.Done.TrySetException(new InvalidOperationException("メニューは閉じられました。"));
-                        _ready.TrySetException(new InvalidOperationException("メニューを取得できませんでした。"));
+                        while (_commands.TryTake(out var pending)) pending.Done.TrySetException(new InvalidOperationException(UiText.Get("MenuClosed")));
+                        _ready.TrySetException(new InvalidOperationException(UiText.Get("MenuLoadFailed")));
                         if (owner != IntPtr.Zero) DestroyWindow(owner);
                         _commands.Dispose();
                         Slots.Release();
@@ -53,7 +53,7 @@ internal static partial class LegacyContextMenu
             try
             {
                 if (Volatile.Read(ref _closed) != 0 || !_commands.TryAdd((entry, done)))
-                    throw new InvalidOperationException("メニューを開き直してください。");
+                    throw new InvalidOperationException(UiText.Get("ReopenMenu"));
             }
             catch (InvalidOperationException ex) { done.TrySetException(ex); }
             return done.Task;
@@ -69,7 +69,7 @@ internal static partial class LegacyContextMenu
                     try
                     {
                         if (!Array.Exists(entries, e => e == request.Entry && e.Enabled && e.CommandId > 0))
-                            throw new InvalidOperationException("この項目は実行できません。");
+                            throw new InvalidOperationException(UiText.Get("CommandUnavailable"));
                         var info = new InvokeInfo { Size = Marshal.SizeOf<InvokeInfo>(), Mask = 0x00004000 | 0x100,
                             Window = owner, Verb = (IntPtr)(request.Entry.CommandId - 1), VerbW = (IntPtr)(request.Entry.CommandId - 1), Show = 1 };
                         menu.InvokeCommand(ref info);

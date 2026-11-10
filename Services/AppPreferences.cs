@@ -8,6 +8,7 @@ namespace DirTrail.Services;
 
 internal sealed record AppPreferences
 {
+    public string UiLanguage { get; init; } = "";
     public int HomeFolders { get; init; } = 127;
     public bool LeaveAppRunning { get; init; } = true;
     public bool RecordHistory { get; init; } = true;

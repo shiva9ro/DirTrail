@@ -45,7 +45,7 @@ public sealed partial class FilePane
             .Select(group =>
             {
                 if (!previous.TryGetValue(group.Key, out var existing))
-                    return new DateGroup(group.Key, DownloadDateGroups.Title(group.Key), group);
+                    return new DateGroup(group.Key, UiText.DateGroupTitle(group.Key), group);
                 CollectionReconciler.Apply(existing, group.ToArray());
                 return existing;
             }).ToArray();

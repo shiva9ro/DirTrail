@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -60,13 +60,13 @@ public sealed partial class FilePane
                 token.ThrowIfCancellationRequested();
                 string path = paths[i];
                 string caption = $"{i + 1}/{paths.Length} {System.IO.Path.GetFileName(path)}";
-                FolderSizeProgress.Text = caption + "：容量を取得中…";
+                FolderSizeProgress.Text = caption + UiText.Get("FolderSizeCalculating");
                 foreach (var item in _directoryItems.Where(item => string.Equals(item.FullPath, path, StringComparison.OrdinalIgnoreCase)))
                     item.SetFolderSize(item.FolderBytes, busy: true);
                 var progress = new Progress<long>(files =>
                 {
                     if (_sizeCancellation == cancellation && !token.IsCancellationRequested)
-                        FolderSizeProgress.Text = caption + $"：{files:N0} ファイル確認";
+                        FolderSizeProgress.Text = caption + UiText.Format("FolderSizeFiles", files);
                 });
                 var result = await FolderSizeService.CalculateAsync(path, token, progress);
                 token.ThrowIfCancellationRequested();
@@ -79,7 +79,7 @@ public sealed partial class FilePane
             if (_sortColumn == "Size") ApplySort(incremental: true);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { SetCopyStatus("容量を取得できませんでした", ex.Message, InfoBarSeverity.Warning); }
+        catch (Exception ex) { SetCopyStatus(UiText.Get("FolderSizeFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
         finally
         {
             if (_sizeCancellation == cancellation) CancelFolderSizes();

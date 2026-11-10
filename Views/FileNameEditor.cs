@@ -1,4 +1,5 @@
-﻿using System;
+using DirTrail.Services;
+using System;
 using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
@@ -86,7 +87,7 @@ public sealed class FileNameEditor : Grid
         Editor.Text = item.Name; Editor.IsEnabled = true; Editor.IsReadOnly = false;
         Editor.Visibility = Visibility.Visible; _label.Visibility = Visibility.Collapsed;
         Editor.Description = null;
-        AutomationProperties.SetName(Editor, "項目の名前");
+        AutomationProperties.SetName(Editor, UiText.Get("ItemName"));
         DispatcherQueue.TryEnqueue(() =>
         {
             if (!IsEditing || version != _editVersion) return;
@@ -117,7 +118,7 @@ public sealed class FileNameEditor : Grid
         }
         catch (Exception ex)
         {
-            if (version == _editVersion) Editor.Description = ex.Message;
+            if (version == _editVersion) Editor.Description = UiText.ErrorMessage(ex.Message);
         }
         finally
         {

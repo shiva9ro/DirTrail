@@ -37,6 +37,11 @@ public static class NewItemChecks {
         Directory.CreateDirectory(Path.Combine(root,"新しいテキスト文書.txt"));
         var text = await NewItemService.CreateUniqueAsync(root,false);
         if(Path.GetFileName(text)!="新しいテキスト文書 (2).txt" || !File.Exists(text)) throw new Exception("Cross-type collision failed");
+        Directory.CreateDirectory(Path.Combine(root,"New folder"));
+        var englishFolder = await NewItemService.CreateUniqueAsync(root,true,"New folder");
+        if(Path.GetFileName(englishFolder)!="New folder (2)") throw new Exception("Localized folder collision failed");
+        var englishText = await NewItemService.CreateUniqueAsync(root,false,"New text document");
+        if(Path.GetFileName(englishText)!="New text document.txt") throw new Exception("Localized file name failed");
         Console.WriteLine("PASS: Unicode, invalid names, collision preservation, concurrent unique creation and cross-type collisions.");
     }
 }}

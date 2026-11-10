@@ -135,7 +135,7 @@ internal static partial class LegacyContextMenu
                 if (session is not null) { session.Run(menu, available.ToArray(), owner); return; }
                 if (validateVerb && !available.Exists(entry => entry.Enabled &&
                     entry.Verb.Equals(verb, StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("この項目は現在の選択では実行できません。メニューを開き直してください。");
+                    throw new InvalidOperationException(UiText.Get("SelectionCommandUnavailable"));
             }
             if (!display) return;
             if (verb is not null)
@@ -173,7 +173,7 @@ internal static partial class LegacyContextMenu
                 return DefSubclassProc(hwnd, message, wparam, lparam);
             };
             subclassed = SetWindowSubclass(owner, handler, 0x4D464D, UIntPtr.Zero);
-            if (!subclassed) throw new InvalidOperationException("Windowsメニューを開けません。");
+            if (!subclassed) throw new InvalidOperationException(UiText.Get("WindowsMenuUnavailable"));
             Point point = position ?? default;
             ShowWindow(owner, 4);
             SetForegroundWindow(owner);

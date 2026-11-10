@@ -1,3 +1,4 @@
+using DirTrail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -33,7 +34,7 @@ public sealed partial class MainWindow
         PaneLayout.ColumnDefinitions[3].Width = new GridLength(_dualPane ? 8 : 0);
         LeftPane.OtherPane = _dualPane ? RightPane : null;
         RightPane.OtherPane = _dualPane ? LeftPane : null;
-        PaneModeCommand.Label = _dualPane ? "1ペインにする" : "2ペインにする";
+        PaneModeCommand.Label = _dualPane ? DirTrail.Services.UiText.Get("OnePane") : DirTrail.Services.UiText.Get("TwoPanes");
         ToolTipService.SetToolTip(PaneModeCommand, PaneModeCommand.Label + " (Ctrl+Shift+S)");
 
         CompareCommand.IsEnabled = _dualPane;

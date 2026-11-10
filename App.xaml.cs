@@ -68,6 +68,7 @@ namespace DirTrail
                 }
                 catch (Exception ex) { Services.AppLog.Write("activation", "receive failed", ex); }
             });
+            await Services.UiText.InitializeAsync();
             var mainWindow = new MainWindow();
             _window = mainWindow;
             await mainWindow.PrepareLaunchAsync();

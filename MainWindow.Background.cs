@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using DirTrail.Services;
 using Microsoft.UI.Xaml.Controls;
@@ -83,9 +83,9 @@ public sealed partial class MainWindow
         _dialogOpen = true;
         try
         {
-            var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = "処理中です",
-                Content = "終了すると、実行中のコピーなどが中断される場合があります。終了しますか？",
-                PrimaryButtonText = "終了", CloseButtonText = "キャンセル", DefaultButton = ContentDialogButton.Close };
+            var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = UiText.Get("BusyTitle"),
+                Content = UiText.Get("ExitConfirm"),
+                PrimaryButtonText = UiText.Get("Exit"), CloseButtonText = UiText.Get("CancelDialog"), DefaultButton = ContentDialogButton.Close };
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
         }
         finally { _dialogOpen = false; }

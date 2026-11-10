@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -44,7 +44,7 @@ public sealed partial class FilePane
     }
     private void InitializeTabs()
     {
-        _activeTab = new TabViewItem { Header = "フォルダー", IsClosable = false, Tag = new PaneTabState { History = _history } };
+        _activeTab = new TabViewItem { Header = UiText.Get("Folder"), IsClosable = false, Tag = new PaneTabState { History = _history } };
         PaneTabs.TabItems.Add(_activeTab);
         ConfigureTabMenu(_activeTab);
         SetTabSelection(_activeTab);
@@ -161,7 +161,7 @@ public sealed partial class FilePane
                 state.VisibleColumns = saved.VisibleColumns;
                 state.DateGrouping = saved.GroupByCreated ?? Services.DownloadDateGroups.IsDownloads(path);
             }
-            catch (Exception ex) { SetCopyStatus("表示設定を読み込めませんでした", ex.Message, InfoBarSeverity.Warning); }
+            catch (Exception ex) { SetCopyStatus(UiText.Get("ViewLoadFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
             if (version != _navigationVersion || _copyInProgress || _switchingTabs) return;
         }
         var tab = new TabViewItem { Header = Services.PortableLocation.IsPortable(path) ? Services.PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path, Tag = state };
@@ -202,9 +202,9 @@ public sealed partial class FilePane
     {
         tab.GotFocus += (_, args) => TraceTab("tab-focus", tab, $"source={args.OriginalSource?.GetType().Name} focusState={tab.FocusState}");
         var menu = new MenuFlyout();
-        var duplicate = new MenuFlyoutItem { Text = "タブを複製" };
+        var duplicate = new MenuFlyoutItem { Text = UiText.Get("DuplicateTab") };
         duplicate.Click += async (_, _) => { if (tab.Tag is PaneTabState state) await AddTabAsync(state.Path); };
-        var reopen = new MenuFlyoutItem { Text = "閉じたタブを開き直す" };
+        var reopen = new MenuFlyoutItem { Text = UiText.Get("ReopenTab") };
         reopen.Click += async (_, _) =>
         {
             if (_closedTabs.Count == 0 || _copyInProgress || _switchingTabs || _inlineEditor is not null) return;

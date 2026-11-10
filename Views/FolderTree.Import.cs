@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using DirTrail.Services;
@@ -11,7 +11,7 @@ public sealed partial class FolderTree
     private bool _importingFavorites;
     internal async Task<int> ImportExplorerFavoritesAsync()
     {
-        if (_importingFavorites) throw new InvalidOperationException("取り込み中です。");
+        if (_importingFavorites) throw new InvalidOperationException(UiText.Get("ImportBusy"));
         _importingFavorites = true;
         try
         {
@@ -22,7 +22,7 @@ public sealed partial class FolderTree
             if (added > 0)
             {
                 SaveFavorites(merged);
-                if (_favorites.Count != merged.Count) throw new InvalidOperationException("お気に入りを保存できませんでした。");
+                if (_favorites.Count != merged.Count) throw new InvalidOperationException(UiText.Get("FavoritesSaveFailed"));
             }
             return added;
         }

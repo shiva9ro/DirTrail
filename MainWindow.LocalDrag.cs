@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         _localDragPaths = (string[])paths.Clone();
         var appearance = source.DragAppearance(paths[0]);
         _dragVisual = new DragVisual(WinRT.Interop.WindowNative.GetWindowHandle(this),
-            paths.Length == 1 ? appearance.Name : $"{paths.Length:N0} 項目", appearance.Folder, appearance.Image);
+            paths.Length == 1 ? appearance.Name : UiText.Format("ItemCount", paths.Length), appearance.Folder, appearance.Image);
         UpdateDragVisual();
         OleFileReceiver.Log($"Local session begin pane={source.Name} count={paths.Length}");
         _localDragTimer.Start();
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             EndLocalDrag();
-            ReportError("ドラッグ＆ドロップを完了できませんでした", ex);
+            ReportError(UiText.Get("DropFailed"), ex);
         }
     }
 

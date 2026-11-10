@@ -27,7 +27,7 @@ public sealed class SelectionPreview : Grid
         bool closed = false;
         var cancellation = new CancellationTokenSource();
         var requestToken = cancellation.Token;
-        var status = new TextBlock { Text = "読み込み中…", TextWrapping = TextWrapping.Wrap };
+        var status = new TextBlock { Text = UiText.Get("Loading"), TextWrapping = TextWrapping.Wrap };
         var image = new Image { Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed };
         var text = new TextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.NoWrap,
             FontFamily = new FontFamily("Consolas"), FontSize = 13 };
@@ -46,14 +46,14 @@ public sealed class SelectionPreview : Grid
             mediaSource?.Dispose(); mediaSource = null;
             media.Visibility = Visibility.Collapsed;
         }
-        var previous = new Button { Content = "前のページ", IsEnabled = false };
-        var next = new Button { Content = "次のページ", IsEnabled = false };
+        var previous = new Button { Content = UiText.Get("PreviousPage"), IsEnabled = false };
+        var next = new Button { Content = UiText.Get("NextPage"), IsEnabled = false };
         var pageLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         var pages = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Visibility = Visibility.Collapsed };
         pages.Children.Add(previous); pages.Children.Add(pageLabel); pages.Children.Add(next);
         var title = new TextBlock { Text = entry.Name, FontSize = 18, TextWrapping = TextWrapping.Wrap };
-        var open = new Button { Content = "既定のアプリで開く" };
-        open.Click += async (_, _) => { try { await openItem(); } catch (Exception ex) { if (!closed) status.Text = ex.Message; } };
+        var open = new Button { Content = UiText.Get("OpenDefaultApp") };
+        open.Click += async (_, _) => { try { await openItem(); } catch (Exception ex) { if (!closed) status.Text = UiText.ErrorMessage(ex.Message); } };
         var header = new StackPanel { Spacing = 8 };
         header.Children.Add(title); header.Children.Add(status);
         var footer = new StackPanel { Spacing = 8 };
@@ -100,7 +100,7 @@ public sealed class SelectionPreview : Grid
                 using var input = await OpenRenderInputAsync();
                 if (closed) return;
                 ulong limit = pdf ? 128UL * 1024 * 1024 : 32UL * 1024 * 1024;
-                if (input.Size > limit) throw new IOException("プレビューのサイズ上限を超えています。既定のアプリで開いてください。");
+                if (input.Size > limit) throw new IOException(UiText.Get("PreviewSizeLimit"));
                 input.Seek(0);
                 var bitmap = new BitmapImage { DecodePixelWidth = 1600 };
                 if (pdf)
@@ -108,7 +108,7 @@ public sealed class SelectionPreview : Grid
                     var document = await PdfDocument.LoadFromStreamAsync(input);
                     if (closed) return;
                     pageCount = document.PageCount;
-                    if (pageCount == 0) throw new IOException("PDFにページがありません。");
+                    if (pageCount == 0) throw new IOException(UiText.Get("PdfNoPages"));
                     using var page = document.GetPage(currentPage);
                     using var output = new InMemoryRandomAccessStream();
                     double scale = Math.Min(1, 1600 / Math.Max(page.Size.Width, page.Size.Height));
@@ -128,7 +128,7 @@ public sealed class SelectionPreview : Grid
             catch (Exception ex)
             {
                 AppLog.Write("preview-pane", $"render failed path={entry.FullPath}", ex);
-                if (!closed) status.Text = "プレビューできませんでした。既定のアプリで開いてください。\n" + ex.Message;
+                if (!closed) status.Text = UiText.Get("PreviewDefaultError") + UiText.ErrorMessage(ex.Message);
             }
             finally
             {
@@ -145,7 +145,7 @@ public sealed class SelectionPreview : Grid
 
             data = null; currentPage = pageCount = 0;
             image.Source = null; image.Visibility = textScroll.Visibility = pages.Visibility = Visibility.Collapsed;
-            text.Text = ""; status.Text = "読み込み中…";
+            text.Text = ""; status.Text = UiText.Get("Loading");
 
             string extension = Path.GetExtension(entry.Name).ToLowerInvariant();
             pdf = extension == ".pdf";
@@ -166,11 +166,11 @@ public sealed class SelectionPreview : Grid
                     {
                         if (closed || mediaPlayer != player) return;
                         AppLog.Write("portable-preview", $"media failed path={entry.FullPath} error={failure.Error} message={failure.ErrorMessage}");
-                        status.Text = "この動画・音声をプレビューできませんでした。既定のアプリで開いてください。";
+                        status.Text = UiText.Get("MediaPreviewFailed");
                     });
                     player.Source = mediaSource;
                     media.SetMediaPlayer(player); media.Visibility = Visibility.Visible;
-                    status.Text = "再生ボタンを押してください。";
+                    status.Text = UiText.Get("PressPlay");
                     return;
                 }
                 if (entry.IsPortable && !entry.IsDirectory && (pdf || picture))
@@ -181,12 +181,12 @@ public sealed class SelectionPreview : Grid
                 bool office = !entry.IsDirectory && new[] { ".doc", ".docx", ".xls", ".xlsx", ".xlsm", ".ppt", ".pptx" }.Contains(extension);
                 if (office)
                 {
-                    status.Text = "文書から文字を抽出中…";
+                    status.Text = UiText.Get("ExtractingText");
                     string path = entry.FullPath, tool = officeTool;
                     var officeToken = requestToken;
                     if (entry.IsPortable)
                     {
-                        status.Text = "文字抽出用の一時コピーを取得中…";
+                        status.Text = UiText.Get("FetchingTextCopy");
                         path = await PortableDeviceService.PrepareOpenAsync(path, officeToken);
                         if (closed) return;
                     }
@@ -194,15 +194,15 @@ public sealed class SelectionPreview : Grid
                     if (closed) return;
                     text.Text = extracted.Text;
                     textScroll.Visibility = Visibility.Visible;
-                    status.Text = extracted.Text.Length == 0 ? "抽出できる文字がありませんでした。画像内の文字は対象外です。"
-                        : "文字プレビュー（書式・画像は再現しません）" + (extracted.Truncated ? " · 先頭20万文字まで表示" : "");
+                    status.Text = extracted.Text.Length == 0 ? UiText.Get("NoExtractedText")
+                        : UiText.Get("TextPreviewHelp") + (extracted.Truncated ? UiText.Get("TextPreviewTruncated") : "");
                     return;
                 }
                 if (entry.IsDirectory || (!pdf && !picture && !textual))
                 {
                     textScroll.Visibility = Visibility.Visible;
-                    status.Text = "この形式はファイル情報を表示します。";
-                    text.Text = $"{entry.FullPath}\n種類: {entry.Type}\n更新日時: {entry.ModifiedText}";
+                    status.Text = UiText.Get("PreviewFileInfo");
+                    text.Text = UiText.Format("PreviewMetadata", entry.FullPath, entry.Type, entry.ModifiedText);
                     return;
                 }
                 int limit = textual ? 1024 * 1024 : pdf ? 128 * 1024 * 1024 : 32 * 1024 * 1024;
@@ -212,7 +212,7 @@ public sealed class SelectionPreview : Grid
                     : await DirectoryWork.RunAsync(() =>
                 {
                     using var file = new FileStream(entry.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    if (!textual && file.Length > limit) throw new IOException("プレビューのサイズ上限を超えています。既定のアプリで開いてください。");
+                    if (!textual && file.Length > limit) throw new IOException(UiText.Get("PreviewSizeLimit"));
                     using var buffer = new MemoryStream();
                     var block = new byte[65536];
                     while (buffer.Length < limit)
@@ -232,7 +232,7 @@ public sealed class SelectionPreview : Grid
                     text.Text = await reader.ReadToEndAsync();
                     if (closed) return;
                     textScroll.Visibility = Visibility.Visible;
-                    status.Text = loaded.Truncated ? "先頭1MBを表示しています。" : entry.FullPath;
+                    status.Text = loaded.Truncated ? UiText.Get("PreviewFirstMb") : entry.FullPath;
                 }
                 else await RenderAsync();
             }
@@ -240,7 +240,7 @@ public sealed class SelectionPreview : Grid
             catch (Exception ex)
             {
                 AppLog.Write("preview-pane", $"load failed path={entry.FullPath}", ex);
-                if (!closed) status.Text = "プレビューできませんでした。\n" + ex.Message;
+                if (!closed) status.Text = UiText.Get("PreviewErrorPrefix") + UiText.ErrorMessage(ex.Message);
             }
 
         }

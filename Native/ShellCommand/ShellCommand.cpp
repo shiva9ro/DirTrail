@@ -35,7 +35,7 @@ static bool Enabled() {
 class Command final : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IExplorerCommand> {
 public:
     Command(){++objects;} ~Command(){--objects;}
-    IFACEMETHODIMP GetTitle(IShellItemArray*,PWSTR* title) override { return SHStrDupW(L"DirTrailで開く",title); }
+    IFACEMETHODIMP GetTitle(IShellItemArray*,PWSTR* title) override { return SHStrDupW(PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE ? L"DirTrailで開く" : L"Open in DirTrail",title); }
     IFACEMETHODIMP GetIcon(IShellItemArray*,PWSTR* icon) override {
         try {
         HMODULE module=nullptr;

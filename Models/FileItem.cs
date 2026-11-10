@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.ComponentModel;
 
@@ -18,7 +18,7 @@ public class FileItem : INotifyPropertyChanged
         Name = value.Name; FullPath = value.FullPath;
         Size = value.Size; Modified = value.Modified; Created = value.Created; Attributes = value.Attributes;
         if (renamed) { Notify(nameof(Name)); Notify(nameof(DisplayName)); Notify(nameof(Type)); Notify(nameof(Extension)); }
-        if (sizeText != SizeText) Notify(nameof(SizeText));
+        if (sizeText != SizeText) { Notify(nameof(SizeText)); Notify(nameof(FolderSizeState)); }
         if (modifiedText != ModifiedText) Notify(nameof(ModifiedText));
         if (createdText != CreatedText) Notify(nameof(CreatedText));
         if (attributesText != AttributesText) Notify(nameof(AttributesText));
@@ -95,13 +95,17 @@ public class FileItem : INotifyPropertyChanged
     public long? FolderBytes { get; private set; }
     private bool _sizeBusy, _sizePartial;
     private DateTime? _sizeMeasuredAt;
+    public bool IsFolderSizeBusy => _sizeBusy;
+    public bool IsFolderSizePartial => _sizePartial;
+    public DateTime? FolderSizeMeasuredAt => _sizeMeasuredAt;
+    public FileItem FolderSizeState => this;
     public string FolderSizeDescription => !IsDirectory ? SizeText : _sizeBusy ? "フォルダー容量を取得しています"
         : _sizeMeasuredAt is { } time ? $"{time:yyyy/MM/dd HH:mm:ss} 時点の容量。クリックで再取得" + (_sizePartial ? "（未取得・リンク除外あり）" : "")
         : "クリックしてフォルダー容量を取得";
     public void SetFolderSize(long? bytes, bool partial = false, DateTime? measuredAt = null, bool busy = false)
     {
         FolderBytes = bytes; _sizePartial = partial; _sizeMeasuredAt = measuredAt; _sizeBusy = busy;
-        Notify(nameof(SizeText)); Notify(nameof(FolderSizeDescription));
+        Notify(nameof(SizeText)); Notify(nameof(FolderSizeDescription)); Notify(nameof(FolderSizeState));
     }
     public string SizeText => IsPortable ? "" : !IsDirectory ? FormatSize(Size) : _sizeBusy ? "Calculating..."
         : FolderBytes is { } bytes ? FormatSize(bytes) + (_sizePartial ? "（一部）" : "") : "View size";

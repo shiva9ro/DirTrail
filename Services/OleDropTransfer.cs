@@ -57,7 +57,7 @@ internal sealed class OleDropTransfer : IDisposable
     {
         _sourceAsync = GetAsyncCapability(source);
         if (requireAsync && _sourceAsync is null)
-            throw new NotSupportedException("ドラッグ元が非同期データ転送を開始できませんでした。");
+            throw new NotSupportedException(UiText.Get("DropAsyncUnavailable"));
         try
         {
             Guid iid = typeof(IDataObject).GUID;
@@ -112,7 +112,7 @@ internal sealed class OleDropTransfer : IDisposable
             {
                 // StartOperation has completed and Drop has returned before this read.
                 paths = OleFileReceiver.ReadPaths(data, "AsyncDrop", out _);
-                if (paths.Length == 0) throw new InvalidDataException("ドラッグ元からファイルを取得できませんでした。");
+                if (paths.Length == 0) throw new InvalidDataException(UiText.Get("DropFilesUnavailable"));
             }
             Log($"Copy begin count={paths.Length} destination={destination}");
             // Keep source temporary files alive until the existing Shell copy operation finishes.

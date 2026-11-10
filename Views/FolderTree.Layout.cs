@@ -38,10 +38,10 @@ public sealed partial class FolderTree
         PlacesRow.Height = places ? new GridLength(history ? _sidebarLayout.PlacesRatio : 1, GridUnitType.Star) : new GridLength(0);
         HistoryRow.Height = history ? new GridLength(places ? 1 - _sidebarLayout.PlacesRatio : 1, GridUnitType.Star) : new GridLength(0);
         SidebarDivider.Visibility = places && history ? Visibility.Visible : Visibility.Collapsed;
-        PlacesHeading.Content = places ? "▾ 場所" : "▸ 場所";
-        HistoryHeading.Content = history ? "▾ 履歴" : "▸ 履歴";
-        AutomationProperties.SetName(PlacesHeading, places ? "場所を折りたたむ" : "場所を展開する");
-        AutomationProperties.SetName(HistoryHeading, history ? "履歴を折りたたむ" : "履歴を展開する");
+        PlacesHeading.Content = places ? DirTrail.Services.UiText.Get("PlacesExpanded") : DirTrail.Services.UiText.Get("PlacesCollapsed");
+        HistoryHeading.Content = history ? DirTrail.Services.UiText.Get("HistoryExpanded") : DirTrail.Services.UiText.Get("HistoryCollapsed");
+        AutomationProperties.SetName(PlacesHeading, places ? DirTrail.Services.UiText.Get("CollapsePlaces") : DirTrail.Services.UiText.Get("ExpandPlaces"));
+        AutomationProperties.SetName(HistoryHeading, history ? DirTrail.Services.UiText.Get("CollapseHistory") : DirTrail.Services.UiText.Get("ExpandHistory"));
         if (history && _historyDirty) RebuildHistory();
         if (history) UpdateHistorySelection();
     }
@@ -55,8 +55,8 @@ public sealed partial class FolderTree
 
     private void LayoutError(Exception ex)
     {
-        SidebarStatus.Title = "サイドバーの配置を読み込み・保存できませんでした";
-        SidebarStatus.Message = ex.Message;
+        SidebarStatus.Title = UiText.Get("SidebarSaveFailed");
+        SidebarStatus.Message = UiText.ErrorMessage(ex.Message);
         SidebarStatus.IsOpen = true;
     }
 

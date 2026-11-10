@@ -1,4 +1,5 @@
-﻿using System;
+using DirTrail.Services;
+using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using DirTrail.Models;
@@ -26,15 +27,15 @@ public sealed partial class FilePane
         menu.Closed += (_, _) => open = false;
         if (ShowModernShellMenu)
         {
-            var sub = new MenuFlyoutSubItem { Text = "Windows 11のアプリ拡張" };
-            var loading = new MenuFlyoutItem { Text = "読み込み中…", IsEnabled = false };
+            var sub = new MenuFlyoutSubItem { Text = UiText.Get("ModernExtensions") };
+            var loading = new MenuFlyoutItem { Text = UiText.Get("Loading"), IsEnabled = false };
             sub.Items.Add(loading); menu.Items.Add(sub);
             _ = PopulateModernMenuAsync(entries, sub, loading, () => open);
         }
         if (ShowLegacyShellMenu || PinnedLegacyVerbs.Length > 0)
         {
-            var sub = new MenuFlyoutSubItem { Text = "Windowsの旧メニュー" };
-            var loading = new MenuFlyoutItem { Text = "読み込み中…", IsEnabled = false };
+            var sub = new MenuFlyoutSubItem { Text = UiText.Get("MenuLegacy") };
+            var loading = new MenuFlyoutItem { Text = UiText.Get("Loading"), IsEnabled = false };
             sub.Items.Add(loading); menu.Items.Add(sub);
             _ = PopulatePinnedLegacyAsync(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(entries, x => x.FullPath)), sub, loading, () => open, menu);
         }

@@ -57,7 +57,7 @@ public sealed partial class FilePane
         try
         {
             Activated?.Invoke(this, EventArgs.Empty);
-            SetCopyStatus(move ? "移動中" : "コピー中", "", InfoBarSeverity.Informational);
+            SetCopyStatus(move ? UiText.Get("Moving") : UiText.Get("Copying"), "", InfoBarSeverity.Informational);
             var operation = move ? ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
                 : ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
             // OLE Drop must return the actual completed effect, especially for Move.
@@ -72,14 +72,14 @@ public sealed partial class FilePane
             }
             bool completed = operation.GetAwaiter().GetResult();
             OleFileReceiver.Log($"OperationResult pane={Name} destination={destination} completed={completed} move={move}");
-            SetCopyStatus(completed ? (move ? "移動完了" : "コピー完了") : "操作を中断しました", "",
+            SetCopyStatus(completed ? (move ? UiText.Get("MoveCompleted") : UiText.Get("CopyCompleted")) : UiText.Get("OperationCanceled"), "",
                 completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
             return completed;
         }
         catch (Exception ex)
         {
             OleFileReceiver.Log("Operation " + ex);
-            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
             return false;
         }
         finally
@@ -101,7 +101,7 @@ public sealed partial class FilePane
         try
         {
             Activated?.Invoke(this, EventArgs.Empty);
-            SetCopyStatus("コピー中", "ドラッグ元からデータを取得しています", InfoBarSeverity.Informational);
+            SetCopyStatus(UiText.Get("Copying"), UiText.Get("GettingDropData"), InfoBarSeverity.Informational);
             transfer = new OleDropTransfer(dataObject, requireAsync: delayed);
             IntPtr owner = OwnerWindowHandle;
             if (transfer.IsAsync)
@@ -109,7 +109,7 @@ public sealed partial class FilePane
                 var accepted = transfer;
                 // No GetData here: dispatch only after the OLE Drop callback returns to the UI loop.
                 if (!DispatcherQueue.TryEnqueue(() => StartAsyncVirtualDrop(accepted, descriptors, destination, owner)))
-                    throw new InvalidOperationException("ドロップ処理を開始できませんでした。");
+                    throw new InvalidOperationException(UiText.Get("DropStartFailed"));
                 queued = true;
                 OleFileReceiver.Log($"Virtual drop accepted pane={Name} async=True destination={destination}");
                 return true; // Accepted, not completed; EndOperation reports the actual outcome.
@@ -123,14 +123,14 @@ public sealed partial class FilePane
             while (!transfer.Completion.IsCompleted)
                 CoWaitForMultipleHandles(0x18, 100, 1, handles, out _);
             bool completed = transfer.Completion.GetAwaiter().GetResult();
-            SetCopyStatus(completed ? "コピー完了" : "操作を中断しました", "",
+            SetCopyStatus(completed ? UiText.Get("CopyCompleted") : UiText.Get("OperationCanceled"), "",
                 completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
             return completed;
         }
         catch (Exception ex)
         {
             OleFileReceiver.Log("VirtualOperation " + ex);
-            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
             return false;
         }
         finally
@@ -148,13 +148,13 @@ public sealed partial class FilePane
         {
             transfer.Start(descriptors, destination, owner);
             bool completed = await transfer.Completion;
-            SetCopyStatus(completed ? "コピー完了" : "操作を中断しました", "",
+            SetCopyStatus(completed ? UiText.Get("CopyCompleted") : UiText.Get("OperationCanceled"), "",
                 completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         }
         catch (Exception ex)
         {
             OleFileReceiver.Log("AsyncVirtualOperation " + ex);
-            SetCopyStatus("操作できませんでした", ex.Message, InfoBarSeverity.Error);
+            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
         }
         finally { FinishVirtualDrop(transfer, destination); }
     }

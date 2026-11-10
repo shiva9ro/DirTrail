@@ -11,7 +11,7 @@ namespace DirTrail;
 public sealed partial class MainWindow
 {
     private string ZoxideExecutable() => string.IsNullOrWhiteSpace(_preferences.ZoxidePath)
-        ? ZoxideService.FindExecutable() ?? throw new FileNotFoundException("zoxide.exeが見つかりません。設定で場所を指定してください。")
+        ? ZoxideService.FindExecutable() ?? throw new FileNotFoundException(UiText.Get("ZoxideExecutableMissing"))
         : _preferences.ZoxidePath;
 
     private void Shell_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -24,10 +24,10 @@ public sealed partial class MainWindow
         try
         {
             string? zo = string.IsNullOrEmpty(_preferences.ZoxidePath) ? ZoxideService.FindExecutable() : _preferences.ZoxidePath;
-            if (zo is not null && !File.Exists(zo)) throw new FileNotFoundException("設定したzoxide.exeが見つかりません。", zo);
+            if (zo is not null && !File.Exists(zo)) throw new FileNotFoundException(UiText.Get("ZoxideConfiguredMissing"), zo);
             ShellLauncher.Open(pane.CurrentPath, zo, _preferences.PowerShellPath);
         }
-        catch (Exception ex) { ReportError("PowerShellを開けませんでした", ex); }
+        catch (Exception ex) { ReportError(UiText.Get("PowerShellFailed"), ex); }
     }
 
     private async void FolderApp_Click(object sender, RoutedEventArgs e)
@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         if (pane.IsPortableLocation || string.IsNullOrEmpty(pane.CurrentPath) || NetworkShares.IsServer(pane.CurrentPath)) return;
         string folder = pane.CurrentPath, executable = _preferences.FolderAppPath, arguments = _preferences.FolderAppArguments;
         try { await Task.Run(() => FolderAppLauncher.Open(executable, arguments, folder)); }
-        catch (Exception ex) { ReportError("外部アプリで開けませんでした", ex); }
+        catch (Exception ex) { ReportError(UiText.Get("FolderAppFailed"), ex); }
     }
 
     private async Task<bool> HandleAddressCommandAsync(Views.FilePane pane, string input)
@@ -69,13 +69,13 @@ public sealed partial class MainWindow
         }
         if (SearchTools.Resolve("zoxide", _preferences.ZoxidePath) is null)
         {
-            pane.ShowToolSetupNotice("zoxideが見つかりません。外部ツールで設定してください。", async () => { Activate(); await ShowSettingsAsync("外部ツール"); });
+            pane.ShowToolSetupNotice(UiText.Get("ZoxideSetupRequired"), async () => { Activate(); await ShowSettingsAsync("外部ツール"); });
             return true;
         }
         string? target = await new ZoxideService(ZoxideExecutable()).ResolveAsync(command.Words, current, _zoxideShutdown.Token);
         ZoxideService.Log($"resolved target={target ?? "(none)"}");
         if (pane.NavigationVersion != version || pane.AddressInputVersion != request) return true;
-        if (target is null) throw new DirectoryNotFoundException("zoxideに一致する訪問先がありません。先にフォルダーを訪問・記録してください。");
+        if (target is null) throw new DirectoryNotFoundException(UiText.Get("ZoxideNoMatch"));
         pane.NavigateTo(target);
         return true;
     }

@@ -17,14 +17,14 @@ public sealed partial class FilePane
         if (_openingItems) { AppLog.Write("file-open", $"ignored: previous open pending pane={Name}"); return; }
         _openingItems = true;
         try { await OpenEntriesCoreAsync(entries); }
-        catch (Exception ex) { SetCopyStatus("ファイルを開けませんでした", ex.Message, InfoBarSeverity.Warning); }
+        catch (Exception ex) { SetCopyStatus(UiText.Get("FileOpenFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
         finally { _openingItems = false; }
     }
     private async Task OpenEntriesCoreAsync(FileItem[] entries)
     {
         if (entries.Length == 0) return;
         if (entries.Length > 1 && entries.Any(item => item.IsDirectory))
-        { PaneStatus.Text = "フォルダーは1つ選択し、新しいタブで開いてください"; return; }
+        { PaneStatus.Text = UiText.Get("SelectOneFolder"); return; }
         if (entries.Length == 1 && entries[0].IsDirectory)
         {
             AppLog.Write("navigation", $"open-folder duringOperation={_copyInProgress} path={entries[0].FullPath}");
@@ -33,8 +33,8 @@ public sealed partial class FilePane
         }
         if (entries.Length > 10)
         {
-            var confirmation = new ContentDialog { XamlRoot = XamlRoot, Title = $"{entries.Length}個のファイルを開きますか？",
-                PrimaryButtonText = "開く", CloseButtonText = "キャンセル" };
+            var confirmation = new ContentDialog { XamlRoot = XamlRoot, Title = UiText.Format("OpenFilesConfirm", entries.Length),
+                PrimaryButtonText = UiText.Get("Open"), CloseButtonText = UiText.Get("CancelDialog") };
             if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
         }
         foreach (var entry in entries)
@@ -45,11 +45,11 @@ public sealed partial class FilePane
                 if (entry.IsPortable)
                 {
                     if (await TryLaunchPortableFileAsync(entry.FullPath)) continue;
-                    SetCopyStatus("一時コピーを取得しています", "直接開けなかったため、PCへ取得して開きます。", InfoBarSeverity.Informational);
+                    SetCopyStatus(UiText.Get("FetchingTemporaryCopy"), UiText.Get("TemporaryCopyReason"), InfoBarSeverity.Informational);
                     string localPath = await PortableDeviceService.PrepareOpenAsync(entry.FullPath, System.Threading.CancellationToken.None);
                     await Task.Run(() => Process.Start(new ProcessStartInfo(localPath) {
                         UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(localPath)! }));
-                    SetCopyStatus("一時コピーを開きました", "編集内容はスマートフォンに反映されません。残す場合は別の場所に保存してください。", InfoBarSeverity.Informational);
+                    SetCopyStatus(UiText.Get("TemporaryCopyOpened"), UiText.Get("TemporaryCopyWarning"), InfoBarSeverity.Informational);
                     continue;
                 }
                 if (Path.GetExtension(entry.FullPath).Equals(".lnk", StringComparison.OrdinalIgnoreCase) &&
@@ -63,7 +63,7 @@ public sealed partial class FilePane
                     UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(entry.FullPath)! }));
                 AppLog.Write("file-open", $"launch-dispatched path={entry.FullPath}");
             }
-            catch (Exception ex) { AppLog.Write("file-open", $"failed path={entry.FullPath}", ex); SetCopyStatus("ファイルを開けませんでした", $"{entry.Name}: {ex.Message}", InfoBarSeverity.Warning); break; }
+            catch (Exception ex) { AppLog.Write("file-open", $"failed path={entry.FullPath}", ex); SetCopyStatus(UiText.Get("FileOpenFailed"), $"{entry.Name}: {UiText.ErrorMessage(ex.Message)}", InfoBarSeverity.Warning); break; }
         }
     }
 
@@ -99,7 +99,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             AppLog.Write("shell-properties", $"request-failed pane={Name} hr=0x{ex.HResult:X8}", ex);
-            SetCopyStatus("プロパティを開けませんでした", ex.Message, InfoBarSeverity.Warning);
+            SetCopyStatus(UiText.Get("PropertiesFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
         }
         finally { _showingProperties = false; }
 

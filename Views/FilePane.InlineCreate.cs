@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -74,7 +74,7 @@ public sealed partial class FilePane
             return;
         }
         AppLog.Write("rename", $"editor-not-ready path={path}");
-        PaneStatus.Text = "編集欄を開けませんでした。F2でもう一度お試しください";
+        PaneStatus.Text = UiText.Get("InlineEditFailed");
     }
 
     private async Task<bool> RenameCreatedItemAsync(FileItem item, string name)

@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     internal async Task PrepareLaunchAsync()
     {
         try { _preferences = await _preferencesStore.LoadAsync(); _settingsWritable = true; }
-        catch (Exception ex) { ReportError("設定を読み込めませんでした。元のファイルは保持します。", ex); }
+        catch (Exception ex) { ReportError(UiText.Get("SettingsLoadFailed"), ex); }
         var saved = _preferences.RestoreWindow ? _preferences.WindowPlacement : null;
         if (saved is not null && (saved.Width <= 0 || saved.Height <= 0 || !double.IsFinite(saved.Scale) || saved.Scale <= 0)) saved = null;
         var display = saved is null

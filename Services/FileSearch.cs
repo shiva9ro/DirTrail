@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -16,7 +16,10 @@ internal sealed record SearchResult(string Path, bool IsDirectory)
     public bool NameMatched { get; init; }
     public bool ContentMatched { get; init; }
 }
-internal sealed record SearchReport(IReadOnlyList<SearchResult> Results, bool Limited, int SkippedDirectories, string Warning = "", int ScannedFiles = 0, int FailedFiles = 0);
+internal sealed record SearchReport(IReadOnlyList<SearchResult> Results, bool Limited, int SkippedDirectories, string Warning = "", int ScannedFiles = 0, int FailedFiles = 0)
+{
+    public string[] MissingTools { get; init; } = Array.Empty<string>();
+}
 
 internal static partial class FileSearch
 {
@@ -40,7 +43,7 @@ internal static partial class FileSearch
         return result;
     }
 
-    public static async Task ExportCsvAsync(string path, IReadOnlyList<SearchResult> rows, string root, string query, string conditions, string outcome)
+    public static async Task ExportCsvAsync(string path, IReadOnlyList<SearchResult> rows, string root, string query, string conditions, string outcome, string? csvHeader = null, Func<SearchResult, string>? matchLabel = null)
     {
         static string Cell(string value)
         {
@@ -49,11 +52,11 @@ internal static partial class FileSearch
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
         await using var writer = new StreamWriter(path, false, new System.Text.UTF8Encoding(true));
-        await writer.WriteLineAsync("名前,フルパス,種類,サイズ（バイト）,更新日時,一致対象,検索範囲,検索文字列,検索条件,検索状態");
+        await writer.WriteLineAsync(csvHeader ?? "名前,フルパス,種類,サイズ（バイト）,更新日時,一致対象,検索範囲,検索文字列,検索条件,検索状態");
         foreach (var row in rows)
             await writer.WriteLineAsync(string.Join(",", new[] { row.Item.Name, row.Path, row.Item.Type,
                 row.IsDirectory ? "" : row.Item.Size.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                row.Item.Modified.ToString("O"), row.MatchText, root, query, conditions, outcome }.Select(Cell)));
+                row.Item.Modified.ToString("O"), matchLabel?.Invoke(row) ?? row.MatchText, root, query, conditions, outcome }.Select(Cell)));
         if (rows.Count == 0)
             await writer.WriteLineAsync(string.Join(",", new[] { "", "", "", "", "", "", root, query, conditions, outcome }.Select(Cell)));
     }

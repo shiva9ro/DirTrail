@@ -23,11 +23,11 @@ internal static class ShellProperties
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (Gate)
         {
-            if (_stopped) return Task.FromException(new InvalidOperationException("アプリを終了しています。"));
+            if (_stopped) return Task.FromException(new InvalidOperationException(UiText.Get("AppExiting")));
             if (owner == IntPtr.Zero || !IsWindow(owner))
-                return Task.FromException(new InvalidOperationException("プロパティの所有ウィンドウがありません。"));
+                return Task.FromException(new InvalidOperationException(UiText.Get("PropertiesOwnerMissing")));
             if (Pending.Count >= 8)
-                return Task.FromException(new InvalidOperationException("プロパティを開いています。しばらくお待ちください。"));
+                return Task.FromException(new InvalidOperationException(UiText.Get("PropertiesOpening")));
             if (!_started)
             {
                 var thread = new Thread(Run) { IsBackground = true, Name = "Shell properties STA" };
@@ -69,7 +69,7 @@ internal static class ShellProperties
                 {
                     try
                     {
-                        if (!IsWindow(request.Owner)) throw new InvalidOperationException("ウィンドウは既に閉じられています。");
+                        if (!IsWindow(request.Owner)) throw new InvalidOperationException(UiText.Get("WindowClosed"));
                         SignaturePropertyFilter.Track(request.Owner);
                         AppLog.Write("shell-properties", $"launch count={request.Paths.Length} owner=0x{request.Owner.ToInt64():X} thread={Environment.CurrentManagedThreadId}");
                         if (request.Paths.Length == 1)
@@ -112,7 +112,7 @@ internal static class ShellProperties
             SignaturePropertyFilter.Stop();
             Shutdown();
             while (Pending.TryDequeue(out var request))
-                request.Completion.TrySetException(new InvalidOperationException("プロパティの処理を終了しました。"));
+                request.Completion.TrySetException(new InvalidOperationException(UiText.Get("PropertiesEnded")));
             if (initialized) OleUninitialize();
         }
     }
