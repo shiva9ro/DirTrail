@@ -452,6 +452,22 @@ public sealed partial class FolderTree : UserControl
         AddFavorite(_activePath);
     }
 
+    internal string? DropDestination(Windows.Foundation.Point point)
+    {
+        var tree = _leftActive ? LeftTree : RightTree;
+        if (tree.XamlRoot is null) return null;
+        var origin = tree.TransformToVisual(tree.XamlRoot.Content).TransformPoint(new Windows.Foundation.Point());
+        if (point.X < origin.X || point.Y < origin.Y || point.X >= origin.X + tree.ActualWidth || point.Y >= origin.Y + tree.ActualHeight) return null;
+        foreach (var hit in Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, tree))
+            for (DependencyObject? node = hit; node is not null && node != tree; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+                if (node is FrameworkElement { DataContext: TreeViewNode { Content: FolderEntry entry } } &&
+                    entry.Path is { Length: > 0 } path && entry.Kind is not ("section" or "recycle" or "portable") &&
+                    !NetworkShares.IsServer(path)) return path;
+        return null;
+    }
+
+    internal void AddFavoritePath(string path) => AddFavorite(path);
+
     private void AddFavorite(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || _favorites.Any(p => SamePath(p, path))) return;

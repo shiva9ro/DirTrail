@@ -581,6 +581,7 @@ public sealed partial class FilePane
         {
             string tabPath = selected[0].FullPath;
             Add("新しいタブで開く", () => AddTabAsync(tabPath), true);
+            if (FavoriteRequested is not null) Add(UiText.Get("AddSelectedFavorite"), () => { FavoriteRequested?.Invoke(this, tabPath); return Task.CompletedTask; }, true);
         }
         Add("プロパティ (Alt+Enter)", CaptureOperation("Properties"), count > 0 || !string.IsNullOrEmpty(_currentPath));
         menu.Items.Add(new MenuFlyoutSeparator());

@@ -158,6 +158,12 @@ public sealed partial class MainWindow
         }
         double scale = WindowRoot.XamlRoot.RasterizationScale;
         var point = new Point(screen.X / scale, screen.Y / scale);
+        string? place = SharedTree.DropDestination(point);
+        if (place is not null)
+        {
+            LogDropLocation($"places target={place}", original, point);
+            return (ActivePane, place);
+        }
         string left = "hidden", right = "not-tested";
         string? destination = LeftBorder.Visibility == Microsoft.UI.Xaml.Visibility.Visible ? LeftPane.NativeDropDestination(point, out left) : null;
         if (destination is not null)

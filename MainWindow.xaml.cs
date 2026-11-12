@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace DirTrail;
@@ -38,6 +39,8 @@ public sealed partial class MainWindow : Window
         caption.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
         caption.ButtonPressedBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(255, 70, 70, 70);
         caption.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
+        LeftPane.FavoriteRequested += (_, path) => SharedTree.AddFavoritePath(path);
+        RightPane.FavoriteRequested += (_, path) => SharedTree.AddFavoritePath(path);
         LeftPane.TabsChanged += (_, _) => SaveSession();
         RightPane.TabsChanged += (_, _) => SaveSession();
         Title = "DirTrail";
@@ -50,6 +53,11 @@ public sealed partial class MainWindow : Window
         WindowRoot.Loaded += Startup_Loaded;
         AppWindow.Closing += Window_Closing;
         WindowRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(Window_PointerPressed), true);
+        // Diagnostic only: capture a focus transition before GotFocus changes the active pane.
+        WindowRoot.GettingFocus += (_, e) => LogFocusTransition("getting", e.OldFocusedElement, e.NewFocusedElement,
+            e.FocusState.ToString(), e.InputDevice.ToString());
+        WindowRoot.LosingFocus += (_, e) => LogFocusTransition("losing", e.OldFocusedElement, e.NewFocusedElement,
+            e.FocusState.ToString(), e.InputDevice.ToString());
         SharedTree.RecycleBinRequested += RecycleBin_Requested;
         LeftPane.OwnerWindowHandle = RightPane.OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _sessionEndMonitor = new Services.SessionEndMonitor(LeftPane.OwnerWindowHandle, OnSessionEnd);
@@ -73,6 +81,38 @@ public sealed partial class MainWindow : Window
         Services.CutSelection.Changed += RefreshCutAppearance;
         RefreshClipboardState();
         Activate(true);
+    }
+
+    // Diagnostic only: identify the actual focused control and its visual ancestry.
+    private string DescribeFocusElement(object? element)
+    {
+        if (element is not DependencyObject root) return element?.GetType().Name ?? "null";
+        var parts = new System.Collections.Generic.List<string>();
+        string owner = "outside";
+        int depth = 0;
+        for (DependencyObject? node = root; node is not null && depth < 18; node = VisualTreeHelper.GetParent(node), depth++)
+        {
+            if (ReferenceEquals(node, root) || node is Button or ListViewItem or ListViewHeaderItem or TabViewItem or ListView or ScrollViewer or Views.FilePane)
+            {
+                string type = node.GetType().Name;
+                string name = (node as FrameworkElement)?.Name ?? "";
+                string automationId = AutomationProperties.GetAutomationId(node);
+                string state = node is UIElement ui ? ui.FocusState.ToString() : "n/a";
+                parts.Add($"{type}[name={name},aid={automationId},state={state}]");
+            }
+            if (ReferenceEquals(node, LeftPane)) { owner = "left"; break; }
+            if (ReferenceEquals(node, RightPane)) { owner = "right"; break; }
+        }
+        return $"owner={owner} depth={depth} chain={string.Join(" > ", parts)}";
+    }
+
+    private void LogFocusTransition(string stage, object? oldElement, object? newElement,
+        string focusState, string inputDevice)
+    {
+        if (!Services.AppLog.DetailedLogging) return;
+        Services.AppLog.Write("group-focus", $"stage=window-{stage} active={(_leftActive ? "left" : "right")} " +
+            $"old=({DescribeFocusElement(oldElement)}) new=({DescribeFocusElement(newElement)}) " +
+            $"state={focusState} input={inputDevice}");
     }
 
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)

@@ -50,6 +50,13 @@ internal static class SearchProcess
         }
     }
 
+    internal static int? ParseRipgrepFilesSearched(string output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output,
+            @"(?m)^\s*([0-9]+) files searched\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return match.Success && int.TryParse(match.Groups[1].Value, out int count) ? count : null;
+    }
+
     // Keeps only the overlap needed to match a literal split across stdout chunks.
     internal static async Task<bool> ContainsAsync(TextReader reader, string query, bool ignoreCase, CancellationToken token)
     {
@@ -97,7 +104,7 @@ internal static class SearchProcess
     }
 
     public static async Task<bool> MatchAsync(string executable, string[] arguments, string query,
-        bool ignoreCase, bool ripgrep, int seconds, CancellationToken token, Action<string>? pathMatch = null, System.Text.RegularExpressions.Regex? pattern = null, bool allowNoMatchExit = false)
+        bool ignoreCase, bool ripgrep, int seconds, CancellationToken token, Action<string>? pathMatch = null, System.Text.RegularExpressions.Regex? pattern = null, bool allowNoMatchExit = false, Action<int>? filesSearched = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (seconds > 0) timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600)));
@@ -160,6 +167,8 @@ internal static class SearchProcess
                             else throw new IOException("検索ツールの出力パスが長すぎます。");
                         }
                     }
+                    if (filesSearched is not null && ParseRipgrepFilesSearched(path.ToString()) is int count)
+                        filesSearched(count);
                 }
                 matched = false;
             }

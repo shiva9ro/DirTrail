@@ -65,6 +65,15 @@ internal static partial class FileSearch
                 return FormattableString.Invariant($"count={count} cumulativeMs={Ms(ticks):F3} maxMs={Ms(maxTicks):F3} lastEndMs={(count == 0 ? -1 : Ms(lastTicks - origin)):F3}");
             }
         }
+        internal object Snapshot(long origin)
+        {
+            lock (gate)
+            {
+                double Ms(long value) => value * 1000.0 / Stopwatch.Frequency;
+                return new { count, cumulativeMs = Math.Round(Ms(ticks), 3), maxMs = Math.Round(Ms(maxTicks), 3),
+                    lastEndMs = count == 0 ? -1 : Math.Round(Ms(lastTicks - origin), 3) };
+            }
+        }
     }
 
     // Separate from normal folder navigation. A stuck SMB enumeration retains its slot;
@@ -133,6 +142,7 @@ internal static partial class FileSearch
         bool enumerationComplete = false;
         string textStatus = "対象なし";
         int textCandidates = 0;
+        int rgFilesSearched = -1;
         int parallelism = Math.Clamp(options.Parallelism, 1, 8);
         using var contentSlots = new SemaphoreSlim(parallelism);
         var unavailable = new HashSet<string>();
@@ -208,14 +218,20 @@ internal static partial class FileSearch
                                     }
                                     if (!folder) Interlocked.Increment(ref files);
                                     if (extensions.Count > 0 && (folder || !extensions.Contains(Path.GetExtension(entry.Name)))) continue;
+                                    bool nameMatched = options.Mode != SearchMode.Contents && (pattern is not null ? pattern.IsMatch(entry.Name) : entry.Name.Contains(query,
+                                        options.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+                                    string extension = Path.GetExtension(entry.Name);
+                                    bool extract = !folder && options.Mode != SearchMode.Names && !DeferredExtensions.Contains(extension);
+                                    if (extract && excludedContent.Contains(extension)) { Interlocked.Increment(ref excludedFiles); extract = false; }
+                                    if (extract && !OfficeExtensions.Contains(extension) && !extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                                    { Interlocked.Increment(ref textCandidates); extract = false; }
+                                    // UNC metadata can require extra SMB requests. Only read it for a visible hit or an extracted document.
+                                    if (!nameMatched && !extract) continue;
                                     var item = new FileItem { FullPath = entry.FullName, Name = entry.Name, IsDirectory = folder,
                                         Attributes = attr, Modified = entry.LastWriteTime, Size = entry is FileInfo f ? f.Length : 0 };
-                                    if (options.Mode != SearchMode.Contents && (pattern is not null ? pattern.IsMatch(entry.Name) : entry.Name.Contains(query,
-                                        options.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))) Add(item, true, false);
-                                    if (!folder && options.Mode != SearchMode.Names && !DeferredExtensions.Contains(Path.GetExtension(item.Name)))
+                                    if (nameMatched) Add(item, true, false);
+                                    if (extract)
                                     {
-                                        if (excludedContent.Contains(Path.GetExtension(item.Name))) { Interlocked.Increment(ref excludedFiles); continue; }
-                                        if (Tool(item) == "rg") { Interlocked.Increment(ref textCandidates); continue; }
                                         var destination = Tool(item) == "office-oxide" ? officeQueue : pdfQueue;
                                         Interlocked.Increment(ref contentTotal);
                                         using (timings["queueWrite"].Measure())
@@ -300,7 +316,7 @@ internal static partial class FileSearch
                     {
                         Volatile.Write(ref textStatus, "検索中");
                         var args = new List<string> { "--no-config", "--hidden", "--no-ignore", "--no-follow",
-                            "--no-binary", "--encoding", "auto", "--files-with-matches", "--null", "--color", "never", "--threads", parallelism.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+                            "--no-binary", "--encoding", "auto", "--files-with-matches", "--stats", "--null", "--color", "never", "--threads", parallelism.ToString(System.Globalization.CultureInfo.InvariantCulture) };
                         if (options.UseRegex) { args.Add("--engine"); args.Add("auto"); }
                         else args.Add("--fixed-strings");
                         if (options.IgnoreCase) args.Add("--ignore-case");
@@ -332,7 +348,8 @@ internal static partial class FileSearch
                             }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                             { Interlocked.Increment(ref failed); AppLog.Write("search", $"text match metadata failed type={ex.GetType().Name} path={path}"); }
-                        }).ConfigureAwait(false);
+                        }, filesSearched: count => Volatile.Write(ref rgFilesSearched, count)).ConfigureAwait(false);
+                        AppLog.Write("search", $"text files-searched searchId={searchId} dotNetCandidates={textCandidates} rgFilesSearched={rgFilesSearched}");
                         Volatile.Write(ref textStatus, "完了");
                     }
                     finally { WorkerGate.Release(); }
@@ -405,6 +422,18 @@ internal static partial class FileSearch
             Flush();
             ReportProgress();
             AppLog.Write("search", $"completed strategy=rg-directory elapsedMs={timer.ElapsedMilliseconds} hits={results.Count} scanned={scanned} directories={directories} files={files} contentCompleted={contentCompleted}/{contentTotal} processStarts={processStarts} enumerationParallelism={Math.Clamp(options.EnumerationParallelism, 1, 8)} contentParallelism={parallelism} failed={failed} skippedDirectories={skipped} cancelled={token.IsCancellationRequested} limited={limited} searchId={searchId} enumerationEndMs={enumerationEndMs} excludedContentFiles={excludedFiles} textCandidates={textCandidates} textStatus={textStatus}");
+            // One record per run makes UNC parallelism comparisons possible without combining rotated log files.
+            // Stage cumulative durations overlap; elapsedMs and enumerationEndMs are wall-clock measurements.
+            AppLog.Write("search-benchmark", System.Text.Json.JsonSerializer.Serialize(new {
+                searchId, root, network = IsNetworkLocation(root), mode = options.Mode.ToString(),
+                options.Recursive, options.UseRegex, options.IgnoreCase, options.Extensions,
+                queryLength = query.Length, enumerationParallelism = Math.Clamp(options.EnumerationParallelism, 1, 8),
+                contentParallelism = parallelism, elapsedMs = timer.ElapsedMilliseconds, enumerationEndMs,
+                directories, files, hits = results.Count, scanned, contentTotal, contentCompleted,
+                processStarts, failed, skippedDirectories = skipped, excludedFiles, textCandidates, rgFilesSearched, textStatus,
+                limited, cancelled = token.IsCancellationRequested,
+                stages = timings.ToDictionary(pair => pair.Key, pair => pair.Value.Snapshot(timingOrigin))
+            }));
             foreach (var stage in timings)
                 AppLog.Write("search-timing", $"searchId={searchId} stage={stage.Key} {stage.Value.Describe(timingOrigin)}");
         }

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Media;
 using DirTrail.Models;
 using DirTrail.Services;
@@ -178,6 +179,8 @@ public sealed partial class FilePane : UserControl
             {
                 var focus = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot);
                 AppLog.Write("focus-detail", $"pane-got-focus pane={Name} path={_currentPath} source={args.OriginalSource?.GetType().Name} focus={focus?.GetType().Name}:{(focus as FrameworkElement)?.Name} inline={_inlineEditor is not null}");
+                LogGroupFocus("pane-got-focus", _groupFocusProbeId,
+                    $"source={args.OriginalSource?.GetType().Name}");
             }
             Activated?.Invoke(this, EventArgs.Empty);
         };
@@ -185,6 +188,7 @@ public sealed partial class FilePane : UserControl
 
 
     // Keep transfer diagnostics available for physical Explorer interoperability checks.
+    internal event EventHandler<string>? FavoriteRequested;
     private static void LogDragDrop(string message) => AppLog.Write("dragdrop", message);
 
     private IReadOnlyList<string> _dragPaths = Array.Empty<string>();
@@ -623,6 +627,9 @@ public sealed partial class FilePane : UserControl
             if (settings is not null)
             {
                 GroupByCreated = settings.GroupByCreated ?? DownloadDateGroups.IsDownloads(path);
+                if (AppLog.DetailedLogging)
+                    LogGroupFocus("folder-settings", _groupFocusProbeId,
+                        $"savedGrouping={settings.GroupByCreated?.ToString() ?? "null"} defaultDownloads={DownloadDateGroups.IsDownloads(path)}");
                 // Column widths are transient tab state, not folder preferences.
                 RestoreVisibleColumns(settings.VisibleColumns);
                 ShowHidden = settings.ShowHidden;
@@ -719,23 +726,79 @@ public sealed partial class FilePane : UserControl
         if (!string.IsNullOrEmpty(_currentPath)) { StopDirectoryWatching(); LoadDirectory(_currentPath, false); }
     }
     public void FocusAddress() { AddressCrumbs.Visibility = Visibility.Collapsed; PathBox.Visibility = Visibility.Visible; PathBox.Focus(FocusState.Programmatic); PathBox.SelectAll(); }
-    // Move focus off a disappearing row/editor before WinUI chooses another pane.
-    // Never pull focus back when the user has already clicked elsewhere.
+    // Keep focus inside this pane while the grouped ListView replaces its item containers.
+    // The active tab outlives the list containers and is already selected.
+    private TabViewItem? _parkedFocusTab;
+    private int _focusRestoreVersion;
+
+    private static bool IsWithinVisual(DependencyObject? element, DependencyObject ancestor)
+    {
+        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, ancestor)) return true;
+        return false;
+    }
+
+    // Preserve the original internal static entry point used by other FilePane code.
+    // Delegate to the owning pane so the same tab-based parking is used everywhere.
     internal static void PreserveListFocus(FrameworkElement scope)
     {
-        if (scope.XamlRoot is null) return;
-        var focus = FocusManager.GetFocusedElement(scope.XamlRoot) as DependencyObject;
-        bool inside = false;
-        for (var node = focus; node is not null; node = VisualTreeHelper.GetParent(node))
-            if (ReferenceEquals(node, scope)) { inside = true; break; }
-        if (!inside) return;
-        ListView? list = null;
         for (DependencyObject? node = scope; node is not null; node = VisualTreeHelper.GetParent(node))
-            if (node is ListView found) { list = found; break; }
-        if (list is null) return;
-        var stable = VisualChild<ScrollViewer>(list);
-        bool moved = stable is not null ? stable.Focus(FocusState.Programmatic) : list.Focus(FocusState.Programmatic);
-        if (AppLog.DetailedLogging) AppLog.Write("focus-detail", $"park-list-focus success={moved} source={scope.GetType().Name}");
+        {
+            if (node is not FilePane pane) continue;
+            var parkedTab = pane.ParkListFocus(scope);
+            pane.RestoreListFocusAfterLayout(parkedTab);
+            return;
+        }
+    }
+
+    private TabViewItem? ParkListFocus(FrameworkElement scope)
+    {
+        if (scope.XamlRoot is null) return null;
+        var focused = FocusManager.GetFocusedElement(scope.XamlRoot) as DependencyObject;
+
+        // A preceding ApplySort may already have parked focus while folder settings
+        // cause a second rebuild. Keep that reservation instead of losing it.
+        if (_parkedFocusTab is { } pending && IsWithinVisual(focused, pending))
+            return pending;
+
+        if (!IsWithinVisual(focused, scope)) return null;
+        var tab = _activeTab;
+        if (tab is null || !ReferenceEquals(PaneTabs.SelectedItem, tab)) return null;
+
+        if (AppLog.DetailedLogging)
+            AppLog.Write("group-focus", $"stage=park-before pane={Name} focus={DescribeGroupFocusElement(focused)} target={DescribeGroupFocusElement(tab)}");
+        bool moved = tab.Focus(FocusState.Programmatic);
+        var actual = FocusManager.GetFocusedElement(scope.XamlRoot) as DependencyObject;
+        bool parked = moved && IsWithinVisual(actual, tab);
+        if (AppLog.DetailedLogging)
+            AppLog.Write("group-focus", $"stage=park-after pane={Name} intended=ActiveTab success={moved} parked={parked} actual={DescribeGroupFocusElement(actual)}");
+        if (!parked) return null;
+        _parkedFocusTab = tab;
+        return tab;
+    }
+
+    private void RestoreListFocusAfterLayout(TabViewItem? tab)
+    {
+        if (tab is null || XamlRoot is null) return;
+        int version = ++_focusRestoreVersion;
+        // Queue at low priority; update layout explicitly when the callback runs.
+        bool queued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (version != _focusRestoreVersion || !ReferenceEquals(_parkedFocusTab, tab)) return;
+            _parkedFocusTab = null;
+            if (!ReferenceEquals(_activeTab, tab) || !ReferenceEquals(PaneTabs.SelectedItem, tab) || XamlRoot is null) return;
+            var current = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+            // Do not steal focus back after a click, tab change, or keyboard action.
+            if (!IsWithinVisual(current, tab))
+            {
+                if (AppLog.DetailedLogging) AppLog.Write("group-focus", $"stage=restore-skipped pane={Name} reason=focus-changed actual={DescribeGroupFocusElement(current)}");
+                return;
+            }
+            FileList.UpdateLayout();
+            bool restored = FileList.Focus(FocusState.Programmatic);
+            if (AppLog.DetailedLogging)
+                AppLog.Write("group-focus", $"stage=restore-after pane={Name} success={restored} actual={DescribeGroupFocusElement(FocusManager.GetFocusedElement(XamlRoot))}");
+        });
     }
 
     public void FocusFileList() => FileList.Focus(FocusState.Programmatic);
@@ -760,6 +823,50 @@ public sealed partial class FilePane : UserControl
     internal void RefreshCutAppearance()
     {
         foreach (var item in _directoryItems) item.SetCut(CutSelection.Contains(item.FullPath));
+    }
+
+    // Diagnostic only: describe visual ancestors without manipulating focus or layout.
+    private static string DescribeGroupFocusElement(object? focused)
+    {
+        if (focused is not DependencyObject root) return focused?.GetType().Name ?? "null";
+        var chain = new System.Collections.Generic.List<string>();
+        int depth = 0;
+        for (DependencyObject? node = root; node is not null && depth < 18; node = VisualTreeHelper.GetParent(node), depth++)
+        {
+            if (ReferenceEquals(node, root) || node is Button or ListViewItem or ListViewHeaderItem or ScrollViewer or ListView or TabViewItem or FilePane)
+            {
+                var name = (node as FrameworkElement)?.Name ?? "";
+                var aid = AutomationProperties.GetAutomationId(node);
+                var state = node is UIElement ui ? ui.FocusState.ToString() : "n/a";
+                chain.Add($"{node.GetType().Name}[name={name},aid={aid},state={state}]");
+            }
+        }
+        return $"depth={depth} chain={string.Join(" > ", chain)}";
+    }
+
+    // Diagnostic only. Never changes focus, selection, collection, or layout.
+    private int _groupFocusProbeId;
+    private string GroupFocusSnapshot()
+    {
+        if (XamlRoot is null) return "focus=(no-xaml-root)";
+        var focused = FocusManager.GetFocusedElement(XamlRoot);
+        var node = focused as DependencyObject;
+        string owner = "outside";
+        for (; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, FileList)) { owner = "file-list"; break; }
+            if (ReferenceEquals(node, PaneTabs)) { owner = "tabs"; break; }
+            if (ReferenceEquals(node, this)) { owner = "pane-other"; break; }
+        }
+        return $"focus={DescribeGroupFocusElement(focused)} owner={owner}";
+    }
+
+    private void LogGroupFocus(string stage, int id, string extra = "")
+    {
+        if (!AppLog.DetailedLogging) return;
+        AppLog.Write("group-focus", $"id={id} stage={stage} pane={Name} grouped={GroupByCreated} view={_viewMode} " +
+            $"items={_items.Count} entries={_directoryItems.Count} selected={FileList.SelectedItems.Count} " +
+            $"path={_currentPath} {GroupFocusSnapshot()} {extra}");
     }
 
     private void ApplySort(bool incremental = false)
@@ -787,14 +894,34 @@ public sealed partial class FilePane : UserControl
                 ? groups.OrderByDescending(group => group.Key)
                 : groups.OrderBy(group => group.Key)).SelectMany(group => group).ToArray();
         }
+        // Diagnostic snapshots bracket the existing focus-preservation and collection mutations.
+        int probe = AppLog.DetailedLogging ? ++_groupFocusProbeId : 0;
+        if (probe != 0)
+        {
+            var buckets = GroupByCreated
+                ? sorted.GroupBy(item => DownloadDateGroups.Bucket(GroupDate(item), DateTime.Today))
+                    .Select(group => $"{group.Key}:{group.Count()}")
+                : Enumerable.Empty<string>();
+            LogGroupFocus("sort-before", probe,
+                $"incremental={incremental} next={sorted.Length} buckets={string.Join(",", buckets)}");
+        }
         // Also covers deletion and a renamed item being replaced in a date group.
-        if (!incremental || !_items.SequenceEqual(sorted)) PreserveListFocus(FileList);
+        var parkedTab = !incremental || !_items.SequenceEqual(sorted) ? ParkListFocus(FileList) : null;
+        if (probe != 0) LogGroupFocus("sort-after-park", probe);
         if (incremental) CollectionReconciler.Apply(_items, sorted);
         else _items.ReplaceAll(sorted);
+        if (probe != 0) LogGroupFocus("sort-after-items", probe);
         UpdateDateGroups();
+        if (probe != 0)
+        {
+            LogGroupFocus("sort-after-groups", probe);
+            // A layout/focus transition may be deferred until the dispatcher runs.
+            DispatcherQueue.TryEnqueue(() => LogGroupFocus("sort-dispatcher", probe));
+        }
         foreach (var item in _items.Where(item => selection.Contains(item.FullPath)))
             if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
         PaneStatus.Text = _items.Count == eligible.Length ? UiText.Format("ItemCount", _items.Count) : UiText.Format("FilteredCount", _items.Count, eligible.Length);
+        RestoreListFocusAfterLayout(parkedTab);
     }
 
     private IEnumerable<FileItem> SortItems(IEnumerable<FileItem> items)

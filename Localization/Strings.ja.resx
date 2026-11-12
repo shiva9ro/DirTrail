@@ -914,4 +914,5 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="ErrorDeviceFolder" xml:space="preserve"><value>端末内のフォルダーが見つかりません：{0}</value></data>
   <data name="ErrorExtractionExit" xml:space="preserve"><value>抽出ツール終了コード: {0}</value></data>
   <data name="ErrorOperationItem" xml:space="preserve"><value>処理できなかった項目: {0} (0x{1})</value></data>
+  <data name="AddSelectedFavorite" xml:space="preserve"><value>選択したフォルダーをお気に入りに追加</value></data>
 </root>

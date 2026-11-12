@@ -79,6 +79,13 @@ namespace DirTrail.Tests
             Assert.DoesNotContain("lastEndMs=-", timing.Describe(origin));
         }
         [Fact]
+        public void RipgrepStatsRemainSeparateFromNullDelimitedMatchPaths()
+        {
+            Assert.Equal(4572, SearchProcess.ParseRipgrepFilesSearched("C:\\hit.txt\0\n1 files contained matches\n4572 files searched\n"));
+            Assert.Equal(0, SearchProcess.ParseRipgrepFilesSearched("\n0 files searched\n"));
+            Assert.Null(SearchProcess.ParseRipgrepFilesSearched("C:\\hit.txt\0"));
+        }
+        [Fact]
         public void RipgrepFailuresCountDistinctPathsAcrossChunksAndBeyondLogLimit()
         {
             var counter = new SearchProcess.RipgrepErrorCounter();
