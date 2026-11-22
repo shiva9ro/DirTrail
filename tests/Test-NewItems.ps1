@@ -1,16 +1,22 @@
+param([string]$ParentDirectory = (Join-Path $env:USERPROFILE 'Downloads'))
+
 $ErrorActionPreference = 'Stop'
 # Compile the real name validator and creation service, without COM/Shell mutation tests.
 $shell = Get-Content (Join-Path $PSScriptRoot '../Services/ShellCopyService.cs') -Raw
 $start = $shell.IndexOf('    internal static void ValidateName(')
 $end = $shell.IndexOf('    private static Task<bool> RunAsync', $start)
 if($start -lt 0 -or $end -lt 0) { throw 'Name validator not found' }
-$validator = 'namespace DirTrail.Services { using System; using System.IO; using System.Linq; internal static class ShellCopyService {' + $shell.Substring($start,$end-$start) + '} }'
+$create = 'internal static System.Threading.Tasks.Task<string> CreateWithHistoryAsync(string path, bool folder, byte[]? contents) => System.Threading.Tasks.Task.Run(() => NewItemService.CreateExact(path, folder, contents));'
+$validator = 'namespace DirTrail.Services { using System; using System.IO; using System.Linq; internal static class ShellCopyService {' + $shell.Substring($start,$end-$start) + $create + '} }'
 $service = Get-Content (Join-Path $PSScriptRoot '../Services/NewItemService.cs') -Raw
 $service = 'namespace DirTrail.Services {' + $service.Replace('namespace DirTrail.Services;', '') + '}'
+$office = Get-Content (Join-Path $PSScriptRoot '../Services/BlankOfficeDocument.cs') -Raw
+$office = 'namespace DirTrail.Services {' + $office.Replace('namespace DirTrail.Services;', '') + '}'
 $checks = @'
 namespace DirTrail.Services {
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 public static class NewItemChecks {
@@ -42,11 +48,21 @@ public static class NewItemChecks {
         if(Path.GetFileName(englishFolder)!="New folder (2)") throw new Exception("Localized folder collision failed");
         var englishText = await NewItemService.CreateUniqueAsync(root,false,"New text document");
         if(Path.GetFileName(englishText)!="New text document.txt") throw new Exception("Localized file name failed");
-        Console.WriteLine("PASS: Unicode, invalid names, collision preservation, concurrent unique creation and cross-type collisions.");
+        foreach (var (extension, part) in new[]{(".xlsx", "xl/worksheets/sheet1.xml"), (".docx", "word/document.xml")}) {
+            string existing = Path.Combine(root, "Office" + extension);
+            File.WriteAllText(existing, "keep");
+            string path = await NewItemService.CreateUniqueAsync(root, false, "Office", extension);
+            if (Path.GetFileName(path) != "Office (2)" + extension || File.ReadAllText(existing) != "keep")
+                throw new Exception("Office collision overwrote existing content");
+            using var package = ZipFile.OpenRead(path);
+            if (package.GetEntry(part) is null || package.GetEntry("_rels/.rels") is null)
+                throw new Exception("Missing Office document part");
+        }
+        Console.WriteLine("PASS: Unicode, invalid names, concurrent creation, collision preservation and Office packages.");
     }
 }}
 '@
-Add-Type -TypeDefinition ("#nullable enable`n" + $validator + $service + $checks)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-NewItemTest-' + [guid]::NewGuid().ToString('N'))
+Add-Type -TypeDefinition ("#nullable enable`n" + $validator + $service + $office + $checks)
+$root = Join-Path $ParentDirectory ('DirTrail-NewItemTest-' + [guid]::NewGuid().ToString('N'))
 [DirTrail.Services.NewItemChecks]::Run($root).GetAwaiter().GetResult()
 Write-Output "Test data retained at $root"

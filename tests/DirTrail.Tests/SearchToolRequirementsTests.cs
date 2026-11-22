@@ -10,10 +10,11 @@ public class SearchToolRequirementsTests
         => Assert.Empty(FileSearch.RequiredTools(new SearchOptions { Mode = SearchMode.Names }));
 
     [Fact]
-    public void PdfAndOfficeDoNotRequireRipgrep()
+    public void PdfAndOfficeDoNotRequireExternalTools()
     {
-        Assert.Equal(new[] { "pdftotext" }, FileSearch.RequiredTools(new SearchOptions { Mode = SearchMode.Both, Extensions = "pdf" }));
-        Assert.Equal(new[] { "office-oxide" }, FileSearch.RequiredTools(new SearchOptions { Mode = SearchMode.Both, Extensions = "xlsx;docx" }));
+        Assert.Empty(FileSearch.RequiredTools(new SearchOptions { Mode = SearchMode.Both, Extensions = "pdf" }));
+        Assert.Empty(FileSearch.RequiredTools(new SearchOptions { Mode = SearchMode.Both, Extensions = "xlsx;docx" }));
+        Assert.Equal(new[] { "rg" }, FileSearch.RequiredTools(new SearchOptions { Mode = SearchMode.Contents, Extensions = "pdf;txt" }));
     }
 
     [Fact]

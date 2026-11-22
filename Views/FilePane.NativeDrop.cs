@@ -26,7 +26,7 @@ public sealed partial class FilePane
     }
     internal string? NativeDropDestination(Point rootPoint, out string diagnosis)
     {
-        diagnosis = IsPortableLocation ? "portable" : _copyInProgress ? "operation-busy" :
+        diagnosis = IsRecycleBinOpen ? "recycle-bin" : IsPortableLocation ? "portable" : _copyInProgress ? "operation-busy" :
             _navigationCancellation is not null ? "navigation-busy" : XamlRoot is null ? "no-xaml-root" :
             !IsEnabled ? "disabled" : string.IsNullOrEmpty(_currentPath) ? "empty-path" :
             NetworkShares.IsServer(_currentPath) ? "server-root" : "eligible";
@@ -52,17 +52,15 @@ public sealed partial class FilePane
     internal bool ReceiveNativeDrop(string[] paths, string destination, uint effect)
     {
         if (_copyInProgress || paths.Length == 0 || effect is not (1 or 2)) return false;
-        _copyInProgress = true;
         bool move = effect == 2;
         try
         {
             Activated?.Invoke(this, EventArgs.Empty);
-            SetCopyStatus(move ? UiText.Get("Moving") : UiText.Get("Copying"), "", InfoBarSeverity.Informational);
             var operation = move ? ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
                 : ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
             // OLE Drop must return the actual completed effect, especially for Move.
             // The file operation runs on its own STA; pump this STA while waiting.
-            var wait = ((IAsyncResult)operation).AsyncWaitHandle;
+            using var wait = ((IAsyncResult)operation).AsyncWaitHandle;
             var handles = new[] { wait.SafeWaitHandle.DangerousGetHandle() };
             while (!operation.IsCompleted)
             {
@@ -72,8 +70,6 @@ public sealed partial class FilePane
             }
             bool completed = operation.GetAwaiter().GetResult();
             OleFileReceiver.Log($"OperationResult pane={Name} destination={destination} completed={completed} move={move}");
-            SetCopyStatus(completed ? (move ? UiText.Get("MoveCompleted") : UiText.Get("CopyCompleted")) : UiText.Get("OperationCanceled"), "",
-                completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
             return completed;
         }
         catch (Exception ex)
@@ -84,7 +80,6 @@ public sealed partial class FilePane
         }
         finally
         {
-            _copyInProgress = false;
             FilesCopied?.Invoke(this, destination);
             if (move)
                 foreach (var parent in paths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
@@ -101,7 +96,6 @@ public sealed partial class FilePane
         try
         {
             Activated?.Invoke(this, EventArgs.Empty);
-            SetCopyStatus(UiText.Get("Copying"), UiText.Get("GettingDropData"), InfoBarSeverity.Informational);
             transfer = new OleDropTransfer(dataObject, requireAsync: delayed);
             IntPtr owner = OwnerWindowHandle;
             if (transfer.IsAsync)
@@ -122,10 +116,7 @@ public sealed partial class FilePane
             var handles = new[] { wait.SafeWaitHandle.DangerousGetHandle() };
             while (!transfer.Completion.IsCompleted)
                 CoWaitForMultipleHandles(0x18, 100, 1, handles, out _);
-            bool completed = transfer.Completion.GetAwaiter().GetResult();
-            SetCopyStatus(completed ? UiText.Get("CopyCompleted") : UiText.Get("OperationCanceled"), "",
-                completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
-            return completed;
+            return transfer.Completion.GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -147,9 +138,7 @@ public sealed partial class FilePane
         try
         {
             transfer.Start(descriptors, destination, owner);
-            bool completed = await transfer.Completion;
-            SetCopyStatus(completed ? UiText.Get("CopyCompleted") : UiText.Get("OperationCanceled"), "",
-                completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+            await transfer.Completion;
         }
         catch (Exception ex)
         {

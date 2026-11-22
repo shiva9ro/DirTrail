@@ -70,14 +70,15 @@ public sealed partial class FilePane
         if (state.Read.Current is null || ReferenceEquals(state.HistoryApplied, state.Read.Current))
             state.CommittedPath = _currentPath;
         state.Items = _directoryItems.ToArray();
-        state.History = _history; state.Filter = FilterBox.Text;
-        state.View = _viewMode; state.Sort = _sortColumn; state.Descending = _sortDescending;
+        var previous = _folderBeforeRecycleBin;
+        state.History = _history; state.Filter = previous?.Filter ?? FilterBox.Text;
+        state.View = _viewMode; state.Sort = previous?.Sort ?? _sortColumn; state.Descending = previous?.Descending ?? _sortDescending;
         state.FilesOnly = FilesOnly; state.Hidden = ShowHidden; state.System = ShowSystem;
-        state.Selection = SelectedEntries().Select(item => item.FullPath).ToArray();
+        state.Selection = previous?.Selection ?? SelectedEntries().Select(item => item.FullPath).ToArray();
         state.ScrollOffset = VisualChild<ScrollViewer>(FileList)?.VerticalOffset ?? 0;
-        state.Columns = ColumnWidthSettings;
-        state.VisibleColumns = VisibleColumnSettings;
-        state.DateGrouping = GroupByCreated;
+        state.Columns = previous?.Widths ?? ColumnWidthSettings;
+        state.VisibleColumns = previous?.Columns ?? VisibleColumnSettings;
+        state.DateGrouping = previous?.Group ?? GroupByCreated;
     }
     private Task<bool> SelectTabAsync(TabViewItem target)
     {
@@ -86,6 +87,7 @@ public sealed partial class FilePane
         if (_copyInProgress || _switchingTabs || _inlineEditor is not null)
         { TraceTab("switch-rejected", target, "reason=operation-or-editor"); if (_activeTab is not null) SetTabSelection(_activeTab); return Task.FromResult(false); }
         if (target.Tag is not PaneTabState next || next.Path.Length == 0) return Task.FromResult(false);
+        CloseRecycleBin();
         CaptureTabState();
         _switchingTabs = true;
         try
@@ -198,25 +200,42 @@ public sealed partial class FilePane
         if (!_settingTabSelection && PaneTabs.SelectedItem is TabViewItem tab) await SelectTabAsync(tab);
     }
 
+    private bool CanReopenClosedTab => _closedTabs.Count > 0 && !_copyInProgress && !_switchingTabs && _inlineEditor is null;
+
+    internal async Task ReopenClosedTabAsync()
+    {
+        if (!CanReopenClosedTab) return;
+        var state = _closedTabs.Peek();
+        if (state.Path.Length == 0) return;
+        state.Closed = false;
+        var restored = new TabViewItem
+        {
+            Header = Services.PortableLocation.IsPortable(state.Path) ? Services.PortableDeviceService.DisplayName(state.Path)
+                : Path.GetFileName(state.Path) is { Length: > 0 } name ? name : state.Path,
+            Tag = state,
+        };
+        ConfigureTabMenu(restored);
+        ToolTipService.SetToolTip(restored, state.Path);
+        PaneTabs.TabItems.Add(restored);
+        if (await SelectTabAsync(restored)) _closedTabs.Pop();
+        else
+        {
+            state.Closed = true;
+            PaneTabs.TabItems.Remove(restored);
+        }
+        UpdateTabCloseButtons();
+        TabsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void ConfigureTabMenu(TabViewItem tab)
     {
         tab.GotFocus += (_, args) => TraceTab("tab-focus", tab, $"source={args.OriginalSource?.GetType().Name} focusState={tab.FocusState}");
         var menu = new MenuFlyout();
         var duplicate = new MenuFlyoutItem { Text = UiText.Get("DuplicateTab") };
         duplicate.Click += async (_, _) => { if (tab.Tag is PaneTabState state) await AddTabAsync(state.Path); };
-        var reopen = new MenuFlyoutItem { Text = UiText.Get("ReopenTab") };
-        reopen.Click += async (_, _) =>
-        {
-            if (_closedTabs.Count == 0 || _copyInProgress || _switchingTabs || _inlineEditor is not null) return;
-            var state = _closedTabs.Peek();
-            state.Closed = false;
-            var restored = new TabViewItem { Header = Services.PortableLocation.IsPortable(state.Path) ? Services.PortableDeviceService.DisplayName(state.Path) : Path.GetFileName(state.Path), Tag = state };
-            ConfigureTabMenu(restored); ToolTipService.SetToolTip(restored, state.Path);
-            PaneTabs.TabItems.Add(restored);
-            if (await SelectTabAsync(restored)) _closedTabs.Pop(); else PaneTabs.TabItems.Remove(restored);
-            UpdateTabCloseButtons(); TabsChanged?.Invoke(this, EventArgs.Empty);
-        };
-        menu.Opening += (_, _) => reopen.IsEnabled = _closedTabs.Count > 0;
+        var reopen = new MenuFlyoutItem { Text = UiText.Get("ReopenTab"), KeyboardAcceleratorTextOverride = "Ctrl+Shift+T" };
+        reopen.Click += async (_, _) => await ReopenClosedTabAsync();
+        menu.Opening += (_, _) => reopen.IsEnabled = CanReopenClosedTab;
         menu.Items.Add(duplicate); menu.Items.Add(reopen); tab.ContextFlyout = menu;
     }
 

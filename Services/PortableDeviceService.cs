@@ -222,7 +222,8 @@ internal static class PortableDeviceService
         var devices = await DeviceInformation.FindAllAsync(selector).AsTask(token);
         MarkStage("device-enumeration-returned");
         // Opening a device is deferred until selected.
-        return devices.Select(device => new PortableEntry(device.Name, null, null, device.Id)).ToArray();
+        return devices.Where(device => !PortableLocation.IsMountedVolumeDevice(device.Id))
+            .Select(device => new PortableEntry(device.Name, null, null, device.Id)).ToArray();
     }
     internal static StorageFolder OpenDevice(string id)
     {

@@ -12,7 +12,10 @@
  <Properties><DisplayName>DirTrail</DisplayName><PublisherDisplayName>ribra</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo><virtualization:RegistryWriteVirtualization><virtualization:ExcludedKeys>
     <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Classes\Directory\shell</virtualization:ExcludedKey>
     </virtualization:ExcludedKeys></virtualization:RegistryWriteVirtualization></Properties>
- <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+ <Dependencies>
+   <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+   <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.5.1.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
+ </Dependencies>
  <Resources><Resource Language="ja-jp"/><Resource Language="en-us"/></Resources>
  <Applications><Application Id="App" Executable="DirTrail.exe" EntryPoint="Windows.FullTrustApplication">
  <uap:VisualElements DisplayName="DirTrail" Description="DirTrail" BackgroundColor="transparent"

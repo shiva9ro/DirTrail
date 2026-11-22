@@ -3,7 +3,7 @@
 コマンドはリポジトリのルートで実行します。
 
 ## 開発環境
-Windows、.NET 8を対象にできる.NET SDK、Windows SDK、WinUI 3のビルド環境が必要です。依存パッケージの初回復元にはネットワーク接続が必要です。スクリプトはPowerShell 7を基本とします。
+Windows、.NET 11 SDK、Windows SDK、WinUI 3のビルド環境が必要です。依存パッケージの初回復元にはネットワーク接続が必要です。スクリプトはPowerShell 7を基本とします。
 
 Visual StudioではDirTrail.slnxを開きます。slnx対応版とWinUI開発用コンポーネントが必要です。実際のSDK・NuGetパッケージの固定値はDirTrail.csprojを参照してください。
 

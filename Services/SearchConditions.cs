@@ -2,6 +2,7 @@ namespace DirTrail.Services;
 
 internal sealed record SearchConditions
 {
+    public SearchTarget Target { get; init; }
     public bool Contents { get; init; }
     public bool Recursive { get; init; } = true;
     public bool IgnoreCase { get; init; } = true;

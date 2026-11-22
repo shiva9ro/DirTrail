@@ -35,6 +35,12 @@ public class FileItem : INotifyPropertyChanged
     }
 
     public string CreatedText => Created == default ? string.Empty : Created.ToString("yyyy/MM/dd HH:mm");
+    internal sealed record RecycleData(string Name, string OriginalLocation, DateTime? DeletedDate, byte[] ItemId,
+        string RecyclePath, string Type, long? Size, bool IsFolder, DateTime Created, DateTime Modified);
+    internal RecycleData? RecycleEntry { get; init; }
+    public string OriginalLocation => RecycleEntry?.OriginalLocation ?? "";
+    public DateTime Deleted => RecycleEntry?.DeletedDate ?? default;
+    public string DeletedText => RecycleEntry?.DeletedDate?.ToString("yyyy/MM/dd HH:mm") ?? "";
     public string Extension => IsDirectory ? string.Empty : Path.GetExtension(Name);
     public string AttributesText => string.Concat(
         Attributes.HasFlag(FileAttributes.ReadOnly) ? "R" : "",
@@ -90,7 +96,7 @@ public class FileItem : INotifyPropertyChanged
         _ => 0xA8BCD4u
     };
 
-    public string Type => IsDirectory ? "Folder" : (Path.GetExtension(Name) is string ext && ext.Length > 0 ? ext.ToUpperInvariant() : "File");
+    public string Type => RecycleEntry?.Type ?? (IsDirectory ? "Folder" : (Path.GetExtension(Name) is string ext && ext.Length > 0 ? ext.ToUpperInvariant() : "File"));
 
     public long? FolderBytes { get; private set; }
     private bool _sizeBusy, _sizePartial;
@@ -107,11 +113,12 @@ public class FileItem : INotifyPropertyChanged
         FolderBytes = bytes; _sizePartial = partial; _sizeMeasuredAt = measuredAt; _sizeBusy = busy;
         Notify(nameof(SizeText)); Notify(nameof(FolderSizeDescription)); Notify(nameof(FolderSizeState));
     }
-    public string SizeText => IsPortable ? "" : !IsDirectory ? FormatSize(Size) : _sizeBusy ? "Calculating..."
+    public string SizeText => RecycleEntry is { } recycled ? (recycled.Size is long size ? FormatSize(size) : "") :
+        IsPortable ? "" : !IsDirectory ? FormatSize(Size) : _sizeBusy ? "Calculating..."
         : FolderBytes is { } bytes ? FormatSize(bytes) + (_sizePartial ? "（一部）" : "") : "View size";
 
     private static readonly string[] SizeUnits = { "B", "KB", "MB", "GB", "TB" };
-    private static string FormatSize(long size)
+    internal static string FormatSize(long size)
     {
         if (size < 1024) return $"{size} B";
         double value = size;

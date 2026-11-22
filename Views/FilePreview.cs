@@ -12,6 +12,16 @@ namespace DirTrail.Views;
 
 public sealed class FilePreview : Grid
 {
+    public static readonly DependencyProperty TypeIconItemProperty = DependencyProperty.Register(
+        nameof(TypeIconItem), typeof(FileItem), typeof(FilePreview),
+        new PropertyMetadata(null, (sender, args) => ((FilePreview)sender).SetItem((FileItem?)args.NewValue, false, 24, typeOnly: true)));
+
+    public FileItem? TypeIconItem
+    {
+        get => (FileItem?)GetValue(TypeIconItemProperty);
+        set => SetValue(TypeIconItemProperty, value);
+    }
+
     private readonly FontIcon _icon = new() { FontSize = 22 };
     private readonly Image _image = new() { Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed };
     private CancellationTokenSource? _request;
@@ -19,6 +29,7 @@ public sealed class FilePreview : Grid
     internal FileItem? Item => _item;
     internal byte[]? DragImageBytes { get; private set; }
     private bool _enabled;
+    private bool _typeOnly;
     private double _logicalSize = 24;
     private XamlRoot? _root;
     private double _scale = 1;
@@ -88,10 +99,12 @@ public sealed class FilePreview : Grid
         Refresh();
     }
 
-    public void SetItem(FileItem? item, bool enabled, double logicalSize = 24)
+    public void SetItem(FileItem? item, bool enabled, double logicalSize = 24, bool typeOnly = false)
     {
-        if (ReferenceEquals(item, _item) && enabled == _enabled && logicalSize == _logicalSize) { TracePreview("set-item-skipped"); return; }
+        typeOnly |= item?.RecycleEntry is not null;
+        if (ReferenceEquals(item, _item) && enabled == _enabled && logicalSize == _logicalSize && typeOnly == _typeOnly) { TracePreview("set-item-skipped"); return; }
         _item = item; _enabled = enabled;
+        _typeOnly = typeOnly;
         TracePreview("set-item");
         _logicalSize = logicalSize;
         Width = logicalSize + 4; Height = logicalSize + 8;
@@ -112,7 +125,7 @@ public sealed class FilePreview : Grid
         string key = ShellIconService.TypeKey(_item, ShellIconService.PixelSize(_logicalSize, _scale));
         bool typeChanged = _typeKey != key;
         if (typeChanged || (_image.Source is null && _request is null) ||
-            (_enabled && ThumbnailService.IsEligible(_item)) || ShellIconService.NeedsIndividualIcon(_item))
+            (!_typeOnly && ((_enabled && ThumbnailService.IsEligible(_item)) || ShellIconService.NeedsIndividualIcon(_item))))
             Refresh(keepImage: !typeChanged);
     }
 
@@ -132,7 +145,7 @@ public sealed class FilePreview : Grid
         _icon.Glyph = _item?.IconGlyph ?? "\uE7C3";
         _icon.Foreground = IconPalette.Brush(_item?.IconRgb ?? 0xA8BCD4u);
         if (!IsLoaded || _item is null || _item.Name == ".." ||
-            (_item.IsPortable && (!_enabled || !_portableInViewport || !ThumbnailService.IsPortableEligible(_item)))) { TracePreview("refresh-skipped"); return; }
+            (_item.IsPortable && (_typeOnly || !_enabled || !_portableInViewport || !ThumbnailService.IsPortableEligible(_item)))) { TracePreview("refresh-skipped"); return; }
         var item = _item;
         bool thumbnails = _enabled;
         int size = ShellIconService.PixelSize(_logicalSize, _scale);
@@ -176,6 +189,7 @@ public sealed class FilePreview : Grid
                     catch (Exception ex) { AppLog.Write("preview", $"type failed attempt={attempt + 1} path={item.FullPath}", ex); }
                 }
             }
+            if (_typeOnly) return;
             // Avoid work for rows crossed during fast scrolling.
             await System.Threading.Tasks.Task.Delay(120, token);
             if (ShellIconService.NeedsIndividualIcon(item))

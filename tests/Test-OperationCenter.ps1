@@ -1,17 +1,17 @@
-﻿$ErrorActionPreference='Stop'
-$source=(@('OperationCenter.cs','ShellCopyService.cs','ShellCopyService.History.cs') | ForEach-Object {
+$ErrorActionPreference='Stop'
+$source=(@('OperationCenter.cs','ShellCopyService.cs','ShellCopyService.History.cs', 'NewItemService.cs','BlankOfficeDocument.cs') | ForEach-Object {
 'namespace DirTrail.Services {'+(Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw).Replace('namespace DirTrail.Services;','')+'}'
 }) -join "`n"
 $checks=@'
 namespace DirTrail.Services {
 using System;
+using System.Collections.Generic;
 using System.Linq;
-internal static class AppLog { public static void Write(string category,string message,Exception? error=null) {} }
+internal static class AppLog { public static string DirectoryPath => System.IO.Path.GetTempPath(); public static bool DetailedLogging => false; public static void Write(string category,string message,Exception? error=null) {} }
 public static class StatusChecks {
 public static void Run() {
-uint deleteFlags = ShellCopyService.DeleteOperationFlags;
-if ((deleteFlags & 0x00080000u)==0 || (deleteFlags & 0x0010u)==0 || (deleteFlags & 0x4000u)==0)
-    throw new Exception("Recycle or irreversible-deletion warning disabled");
+if (ShellCopyService.DeleteOperationFlags != 0x00084004u)
+    throw new Exception("Deletion must request recycling, suppress progress, and allow Shell confirmation");
 OperationCenter.ClearCompleted();
 var id=OperationCenter.Begin("コピー",new[]{@"\\offline\share\a.txt"},@"C:\target");
 if(OperationCenter.Snapshot().Single().State!="待機中") throw new Exception("Queue");
@@ -43,13 +43,61 @@ if(OperationCenter.Snapshot().Length!=0) throw new Exception("Dismiss failed");
 OperationCenter.ClearCompleted();
 var fast=OperationCenter.Begin("fast",Array.Empty<string>(),null);
 OperationCenter.Complete(fast,true);
-if(OperationCenter.Snapshot().Single().Acknowledged) throw new Exception("Fast completion was not retained");
-OperationCenter.AcknowledgeCompleted();
-if(!OperationCenter.Snapshot().Single().Acknowledged) throw new Exception("Result not acknowledged");
+if(OperationCenter.Snapshot().Single().Id!=fast) throw new Exception("Fast completion was not retained");
 var next=OperationCenter.Begin("next",Array.Empty<string>(),null);
-OperationCenter.AcknowledgeCompleted();
+OperationCenter.Issue(next,"first");
+OperationCenter.Issue(next,"second");
+OperationCenter.ItemCompleted(next);
 OperationCenter.Complete(next,false,"failure");
-if(OperationCenter.Snapshot().First(x=>x.Id==next).Acknowledged) throw new Exception("Active operation acknowledged before completion");
+OperationCenter.DismissDisplayed(new HashSet<Guid>{fast});
+var remaining=OperationCenter.Snapshot().Single();
+if(remaining.Id!=next || remaining.State!="一部失敗" ||
+    remaining.Issues is null || !remaining.Issues.Select(issue=>issue.Message).SequenceEqual(new[]{"first","second","failure"}))
+    throw new Exception("Unseen result or one of its issues was removed");
+OperationCenter.ClearCompleted();
+var cancelable=OperationCenter.Begin("copy",Array.Empty<string>(),null,canCancel:true);
+OperationCenter.Start(cancelable);
+var cancelSink=new ShellCopyService.CopySink(Array.Empty<string>(),null,cancelable);
+ShellCopyService.Cancel(cancelable);
+if(!OperationCenter.Snapshot().Single().CancellationRequested ||
+   !OperationCenter.Snapshot().Single().Active ||
+   cancelSink.UpdateProgress(100,25)>=0 ||
+   cancelSink.PreCopyItem(0,IntPtr.Zero,IntPtr.Zero,"")>=0)
+    throw new Exception("Running cancellation did not reach the Shell callbacks");
+OperationCenter.Complete(cancelable,false);
+OperationCenter.ClearCompleted();
+var undoRunning=typeof(ShellCopyService).GetField("_undoRunning",
+    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+undoRunning.SetValue(null,true);
+try {
+    var queued=ShellCopyService.CopyAsync(new[]{@"C:\queued-test-source"},@"C:\queued-test-target",IntPtr.Zero);
+    var pending=OperationCenter.Snapshot().Single();
+    if(pending.State!="待機中" || queued.IsCompleted) throw new Exception("Copy should be queued");
+    ShellCopyService.Cancel(pending.Id);
+    if(!queued.IsCompletedSuccessfully || queued.Result ||
+       OperationCenter.Snapshot().Single().State!="中断")
+        throw new Exception("Queued cancellation did not complete the pending copy");
+} finally {
+    undoRunning.SetValue(null,false);
+}
+OperationCenter.ClearCompleted();
+var confirmId = OperationCenter.Begin("copy", Array.Empty<string>(), null, canCancel: true);
+OperationCenter.Start(confirmId);
+var prompt = new OperationPrompt("CopyConflictPrompt", "OperationReplace", new[] { "a", "b" }, CanSkip: true);
+var confirm = System.Threading.Tasks.Task.Run(() => OperationCenter.Confirm(confirmId, prompt));
+if (!System.Threading.SpinWait.SpinUntil(() => OperationCenter.Snapshot().Single().Prompt is not null, 5000))
+    throw new Exception("Confirmation did not become visible");
+OperationCenter.Decide(confirmId, OperationDecision.Proceed, prompt with { });
+if (!ReferenceEquals(OperationCenter.Snapshot().Single().Prompt, prompt))
+    throw new Exception("A stale confirmation dialog must not answer the current prompt");
+OperationCenter.Decide(confirmId, OperationDecision.Skip, prompt);
+if (!confirm.Wait(5000) || confirm.Result != OperationDecision.Skip || OperationCenter.Snapshot().Single().Prompt is not null)
+    throw new Exception("Confirmation decision did not resume the operation");
+OperationCenter.Complete(confirmId, true);
+var skipped = OperationCenter.Snapshot().Single();
+if (skipped.HasProblems || skipped.Issues is null || skipped.Issues.Length != 2 ||
+    skipped.Issues.Any(issue => issue.Kind != OperationIssueKind.UserSkipped))
+    throw new Exception("User skips must remain separate from failures");
 OperationCenter.ClearCompleted();
 Console.WriteLine("PASS: queue, real Shell sink progress callback, unknown progress, partial failure, late callback, retention, clear, interruption");
 }

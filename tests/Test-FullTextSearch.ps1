@@ -1,8 +1,41 @@
-﻿param([string]$Office = "$env:USERPROFILE/.cargo/bin/office-oxide.exe", [string]$Pdf = 'C:/Program Files/poppler-24.08.0/Library/bin/pdftotext.exe')
+param(
+    [string]$RuntimeIdentifier,
+    [switch]$BuildOnly,
+    [switch]$PdfQueueBenchmark,
+    [switch]$PdfQueryOnceBenchmark,
+    [string]$NuGetSource,
+    [string]$BenchmarkRoot,
+    [switch]$CompareSearchAllocation,
+    [switch]$FixedRipgrep4,
+    [string]$Query = 'DIRTRAIL_BENCH_TARGET_2026',
+    [ValidateRange(1, 100)][int]$Repeats = 3,
+    [string]$BaselineRef,
+    [string]$Office = "$env:USERPROFILE/.cargo/bin/office-oxide.exe",
+    [string]$Pdf = 'C:/Program Files/poppler-24.08.0/Library/bin/pdftotext.exe',
+    [string]$WorkRoot = "$env:USERPROFILE/Downloads"
+)
 $ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path "$PSScriptRoot/..").Path
 $files = 'Services/FileSearch.cs','Services/FileSearch.Coordinator.cs','Services/SearchProcess.cs','Services/SearchTools.cs','Models/FileItem.cs'
+if (!$BaselineRef) { $files += 'Services/PdfSearchWorkers.cs','Services/PdfSearchProtocol.cs' }
+if ($BaselineRef -and !$BenchmarkRoot) { throw '-BaselineRef requires -BenchmarkRoot' }
+if ($CompareSearchAllocation -and (!$BenchmarkRoot -or $BaselineRef)) {
+    throw '-CompareSearchAllocation requires -BenchmarkRoot and the current implementation.'
+}
+if ($FixedRipgrep4 -and (!$BenchmarkRoot -or $BaselineRef -or $CompareSearchAllocation)) {
+    throw '-FixedRipgrep4 requires -BenchmarkRoot and cannot be combined with -BaselineRef or -CompareSearchAllocation.'
+}
+if ($BenchmarkRoot) {
+    $benchmarkPath = (Resolve-Path -LiteralPath $BenchmarkRoot).ProviderPath
+    if (![IO.Path]::IsPathFullyQualified($benchmarkPath) -or ![IO.Directory]::Exists($benchmarkPath)) {
+        throw "BenchmarkRoot must resolve to a file system directory: $BenchmarkRoot"
+    }
+}
 $source = ($files | ForEach-Object {
-    $s = Get-Content (Join-Path $PSScriptRoot "../$_") -Raw
+    if ($BaselineRef) {
+        $s = (& git -C $repo show "${BaselineRef}:$_") -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw "Could not read $_ from $BaselineRef" }
+    } else { $s = Get-Content -LiteralPath (Join-Path $repo $_) -Raw }
     $m = [regex]::Match($s,'namespace ([\w.]+);')
     'namespace ' + $m.Groups[1].Value + ' {' + $s.Remove($m.Index,$m.Length) + '}'
 }) -join "`n"
@@ -14,17 +47,78 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-internal static class AppLog { public static void Write(string category, string message) { } }
+internal static class AppLog {
+ public static bool DetailedLogging => false;
+ public static bool Benchmark;
+ public static string? LastBenchmark;
+ public static void Write(string category, string message) {
+  if (category=="search-benchmark") LastBenchmark=message;
+  if(Benchmark && (category=="search-benchmark" || category=="search-timing" ||
+    (category=="search" && message.StartsWith("completed ")))) Console.WriteLine(message);
+ }
+}
 public static class FullTextChecks {
 static void Check(bool condition,string message) { if(!condition) throw new Exception(message); }
-public static async Task Run(string root,string rg,string office,string pdf,string pwsh) {
+public static Task Main(string[] args) {
+#if LEGACY
+ return Bench(args);
+#else
+ return args[0]=="bench" ? Bench(args) : Run(args[1],args[2],args[3]);
+#endif
+}
+static async Task Bench(string[] args) {
+ AppLog.Benchmark=true;
+ string root=args[1], query=args[2];
+ var options=new SearchOptions { Mode=SearchMode.Contents, MaxResults=10000,
+#if LEGACY
+ Parallelism=8, EnumerationParallelism=4, Office=args[4], Pdf=args[5]
+#endif
+ };
+#if !LEGACY
+ if(args.Length>7 && args[7]=="pdf-only") options=options with { Extensions="pdf" };
+ bool fixedRipgrep4=args.Length>6 && args[6]=="fixed-rg4";
+ if(fixedRipgrep4 || (args.Length>6 && args[6]=="compare-allocation")) {
+  options=options with { EnumerationParallelism=3 };
+  string? expectedHash=null;
+  for(int i=0;i<int.Parse(args[3]);i++) {
+   foreach(int threads in fixedRipgrep4 ? new[]{4} : i%2==0 ? new[]{4,8} : new[]{8,4}) {
+    var sw=System.Diagnostics.Stopwatch.StartNew();
+    var report=await FileSearch.SearchAsync(root,query,options with { RipgrepThreads=threads },null,CancellationToken.None);
+    sw.Stop();
+    var paths=report.Results.Select(row=>Path.GetRelativePath(root,row.Path)).OrderBy(path=>path,StringComparer.Ordinal);
+    string hitHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n",paths))));
+    Console.WriteLine($"benchmark repetition={i+1} rgThreads={threads} elapsedMs={sw.ElapsedMilliseconds} hits={report.Results.Count} hitHash={hitHash} failed={report.FailedFiles}");
+    Check(report.MissingTools.Length==0,report.Warning);
+    Check(report.FailedFiles==0 && report.SkippedDirectories==0 && !report.Limited,"Comparison requires a complete search");
+    expectedHash ??= hitHash;
+    Check(expectedHash==hitHash,"Search results changed between runs");
+   }
+  }
+  return;
+ }
+#endif
+ for(int i=0;i<int.Parse(args[3]);i++) {
+  foreach(string extensions in new[]{"docx;xlsx;pptx;pdf","docx;xlsx;pptx","pdf"}) {
+   Console.WriteLine($"benchmark repetition={i+1} extensions={extensions}");
+   var sw=System.Diagnostics.Stopwatch.StartNew();
+   var report=await FileSearch.SearchAsync(root,query,options with {Extensions=extensions},null,CancellationToken.None);
+   sw.Stop();
+   var paths=report.Results.Select(row=>Path.GetRelativePath(root,row.Path)).OrderBy(path=>path,StringComparer.Ordinal);
+   string hitHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n",paths))));
+   Console.WriteLine($"benchmark elapsedMs={sw.ElapsedMilliseconds} hits={report.Results.Count} hitHash={hitHash} failed={report.FailedFiles}");
+   Check(report.FailedFiles==0,report.Warning);
+  }
+ }
+}
+#if !LEGACY
+public static async Task Run(string root,string rg,string pwsh) {
 Directory.CreateDirectory(root);
 Directory.CreateDirectory(Path.Combine(root,"日本語 folder"));
 await File.WriteAllTextAsync(Path.Combine(root,"日本語 folder","literal [1].csv"),"needle.* 日本語\nvalue");
 await File.WriteAllTextAsync(Path.Combine(root,"literal.txt"),"needle.* needle.*");
 await File.WriteAllTextAsync(Path.Combine(root,".hidden"),"needle.*");
 await File.WriteAllTextAsync(Path.Combine(root,".gitignore"),"literal.txt");
-var options = new SearchOptions { Mode=SearchMode.Both,Ripgrep=rg,Office=office,Pdf=pdf,Parallelism=2 };
+var options = new SearchOptions { Mode=SearchMode.Both,Ripgrep=rg,Parallelism=2 };
 var chunks=new List<SearchResult>();
 var result=await FileSearch.SearchAsync(root,"needle.*",options,batch=>chunks.AddRange(batch),CancellationToken.None);
 Check(result.Results.Count==3 && chunks.Count>=3,"Literal, hidden/ignore, recursive and progressive results");
@@ -78,9 +172,25 @@ if(Directory.Exists(fixture)) {
  Check(result.Results.Count==3,"Japanese Office extraction");
  result=await FileSearch.SearchAsync(fixture,"DirTrail[Nn]eedle",options with {Mode=SearchMode.Contents, UseRegex=true},null,CancellationToken.None);
  Check(result.Results.Count==4,"Shared regex Office/PDF extraction");
+ var pdfOptions=options with {Mode=SearchMode.Contents,Extensions="pdf"};
+ result=await FileSearch.SearchAsync(fixture,"DirTrailNeedle",pdfOptions with {MaxResults=1},null,CancellationToken.None);
+ Check(result.Limited && result.Results.Count==1,"PDF worker stops at result limit");
+ var concurrent=await Task.WhenAll(
+  FileSearch.SearchAsync(fixture,"DirTrailNeedle",pdfOptions,null,CancellationToken.None),
+  FileSearch.SearchAsync(fixture,"日本語",options with {Mode=SearchMode.Contents,Extensions="docx;xlsx;xlsm"},null,CancellationToken.None));
+ Check(concurrent[0].Results.Count==1 && concurrent[1].Results.Count==3 &&
+       concurrent.All(report=>report.FailedFiles==0),"Concurrent Office/PDF searches after worker cancellation");
  await File.WriteAllTextAsync(Path.Combine(fixture,"broken.pdf"),"not PDF");
  result=await FileSearch.SearchAsync(fixture,"DirTrailNeedle",options with {Mode=SearchMode.Contents},null,CancellationToken.None);
  Check(result.Results.Count==4 && result.FailedFiles==1,"Extraction failure isolation");
+ string lockedOffice=Path.Combine(fixture,"locked.xlsx");
+ string lockedPdf=Path.Combine(fixture,"locked.pdf");
+ File.Copy(Path.Combine(fixture,"test.xlsx"),lockedOffice);
+ File.Copy(Path.Combine(fixture,"test.pdf"),lockedPdf);
+ using var officeLock=File.Open(lockedOffice,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+ using var pdfLock=File.Open(lockedPdf,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+ var noHits=await FileSearch.SearchAsync(fixture,"not-in-the-documents",options with {Mode=SearchMode.Contents},null,CancellationToken.None);
+ Check(noHits.Results.Count==0 && noHits.FailedFiles==3,"Locked Office/PDF fail independently during a no-hit search");
 }
 string bulk = Path.Combine(root,"bulk-text");
 Directory.CreateDirectory(bulk);
@@ -88,6 +198,69 @@ for (int i=0;i<120;i++) await File.WriteAllTextAsync(Path.Combine(bulk,"item-"+i
 await File.WriteAllTextAsync(Path.Combine(bulk,"bad.pdf"),"not PDF");
 SearchProgress? lastProgress=null;
 result=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,EnumerationParallelism=4},null,CancellationToken.None,p=>lastProgress=p);
+foreach (int budget in new[]{1,4,8}) {
+ var mixed=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,Parallelism=budget},null,CancellationToken.None);
+ Check(mixed.Results.Count==120 && mixed.FailedFiles==1,"Mixed search completes within the configured worker budget");
+ using var metrics=System.Text.Json.JsonDocument.Parse(AppLog.LastBenchmark!);
+ var summary=metrics.RootElement;
+ Check(summary.GetProperty("contentParallelism").GetInt32()==budget &&
+       summary.GetProperty("phase1PeakWorkers").GetInt32()<=budget &&
+       summary.GetProperty("rgThreads").GetInt32()==4 &&
+       summary.GetProperty("rgExitCode").GetInt32()==0,
+       "Discovery and document work stays within the requested budget");
+}
+var standard=await FileSearch.SearchAsync(bulk,"BatchNeedle",new SearchOptions {Mode=SearchMode.Contents,Ripgrep=rg},null,CancellationToken.None);
+Check(standard.Results.Count==120 && standard.FailedFiles==1,"Standard search completes all mixed work");
+using (var metrics=System.Text.Json.JsonDocument.Parse(AppLog.LastBenchmark!)) {
+ var summary=metrics.RootElement;
+ Check(summary.GetProperty("enumerationParallelism").GetInt32()==7 &&
+       summary.GetProperty("initialPhase1Slots").GetInt32()==8 &&
+       summary.GetProperty("contentParallelism").GetInt32()==12 && summary.GetProperty("rgThreads").GetInt32()==4 &&
+       summary.GetProperty("phase1PeakWorkers").GetInt32()<=12 && summary.GetProperty("pdfProcesses").GetInt32()==6 &&
+       summary.GetProperty("pdfLanes").GetInt32()==2,"Standard starts with 8 shared slots and can expand to 12");
+}
+string dense = Path.Combine(root,"dense-pdfs");
+Directory.CreateDirectory(dense);
+for(int i=0;i<270;i++) File.Copy(Path.Combine(root,"documents","test.pdf"),Path.Combine(dense,"item-"+i+".pdf"));
+await File.WriteAllTextAsync(Path.Combine(dense,"result.txt"),"DirTrailNeedle");
+var denseOptions = options with {Mode=SearchMode.Contents,Parallelism=1};
+var published=new List<SearchResult>();
+var denseReport=await FileSearch.SearchAsync(dense,"DirTrailNeedle",denseOptions,published.AddRange,CancellationToken.None);
+Check(denseReport.Results.Count==271 && denseReport.FailedFiles==0 && published.Count==271,
+      "A full bounded queue drains with one slot and publishes all results");
+using (var metrics=System.Text.Json.JsonDocument.Parse(AppLog.LastBenchmark!)) {
+ var summary=metrics.RootElement;
+ Check(summary.GetProperty("stages").GetProperty("pdfWorkerStart").GetProperty("lastEndMs").GetDouble()
+       < summary.GetProperty("enumerationEndMs").GetDouble(),"PDF work starts before file discovery ends");
+ Check(summary.GetProperty("phase2StartMs").GetInt64()>=0 &&
+       summary.GetProperty("phase2StartMs").GetInt64()<summary.GetProperty("phase1EndMs").GetInt64(),
+       "rg starts while document work is still running");
+}
+var capped=await FileSearch.SearchAsync(dense,"DirTrailNeedle",denseOptions with {MaxResults=1},null,CancellationToken.None);
+Check(capped.Limited && capped.Results.Count==1,"Result limit stops concurrent stages");
+using (var cancel = new CancellationTokenSource()) {
+ try {
+  await FileSearch.SearchAsync(dense,"DirTrailNeedle",denseOptions,batch=>cancel.Cancel(),cancel.Token);
+  throw new Exception("Concurrent search ignored cancellation");
+ } catch (OperationCanceledException) { }
+}
+var firstPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+using (var release = new ManualResetEventSlim()) {
+ var first=FileSearch.SearchAsync(dense,"DirTrailNeedle",denseOptions,batch=>{
+  if(firstPublished.TrySetResult()) Check(release.Wait(TimeSpan.FromSeconds(10)),"Timed out waiting to release first search");
+ },CancellationToken.None);
+ try {
+  await firstPublished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+  using var queuedCancel = new CancellationTokenSource(200);
+  bool secondPublished=false;
+  try {
+   await FileSearch.SearchAsync(bulk,"BatchNeedle",options,batch=>secondPublished=true,queuedCancel.Token);
+   throw new Exception("Queued search ran before the active search ended");
+  } catch (OperationCanceledException) { }
+  Check(!secondPublished,"Cancelled queued search published results");
+ } finally { release.Set(); }
+ Check((await first).Results.Count==271,"Active search completes after queued cancellation");
+}
 Check(result.Results.Count==120 && result.FailedFiles==1,"Separated text and PDF queues retain all text hits");
 Check(lastProgress!=null && lastProgress.EnumerationComplete && lastProgress.ContentTotal==1 && lastProgress.ContentCompleted==1 && lastProgress.TextStatus=="完了","Progress separates document counts from rg completion");
 foreach(int workers in new[]{1,4}) {
@@ -132,9 +305,11 @@ result=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=Search
 Check(result.Limited && result.Results.Count==1,"rg directory process stops at result limit");
 result=await FileSearch.SearchAsync(binary,"BinaryNeedle",options with {Mode=SearchMode.Contents,Parallelism=1},null,CancellationToken.None);
 Check(result.Results.Count==1,"Single worker search after limit does not hang");
-using(var cancel=new CancellationTokenSource(200)) {
- try { await SearchProcess.MatchAsync(pwsh,sleep,"x",true,false,0,cancel.Token); throw new Exception("Unlimited directory search ignored cancellation"); }
+using(var cancel=new CancellationTokenSource(1000)) {
+ bool exited=false;
+ try { await SearchProcess.MatchAsync(pwsh,sleep,"x",true,true,0,cancel.Token,exited: _=>exited=true); throw new Exception("Unlimited directory search ignored cancellation"); }
  catch(OperationCanceledException) { }
+ Check(exited,"Budget is retained until the cancelled child process exits");
 }
 string[] errorArgs={"-NoProfile","-Command","[Console]::Error.Write('DiagnosticMarker' + ('x' * 20000)); exit 2"};
 try { await SearchProcess.MatchAsync(pwsh,errorArgs,"x",true,true,10,CancellationToken.None); throw new Exception("Exit 2 ignored"); }
@@ -152,15 +327,46 @@ try {
 } finally { foreach(var stream in locks) stream.Dispose(); }
 Console.WriteLine("PASS: full-text coordination, literal/regex/Unicode, extension filters, limits, CSV, real extractors, streaming, errors, timeout, cancellation");
 }
+#endif
 }
 }
 "@
-Add-Type -TypeDefinition ("#nullable enable`n"+$source+$checks)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-FullTextTest-'+[guid]::NewGuid().ToString('N'))
-if (Test-Path "$PSScriptRoot/New-SearchFixtures.py") {
- $python=Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
- & $python "$PSScriptRoot/New-SearchFixtures.py" $root
- if($LASTEXITCODE -ne 0) { throw 'Fixture generation failed' }
+$work = Join-Path $WorkRoot ('DirTrail-FullTextTest-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $work | Out-Null
+$worker = [System.Security.SecurityElement]::Escape((Join-Path $PSScriptRoot '../PdfWorker/DirTrail.PdfWorker.csproj'))
+$references = if ($BaselineRef) {
+    '<PropertyGroup><DefineConstants>LEGACY</DefineConstants></PropertyGroup>'
+} else {
+    "<ItemGroup><ProjectReference Include=`"$worker`" /><PackageReference Include=`"OfficeOxide`" Version=`"0.1.15`" /></ItemGroup>"
 }
-[DirTrail.Services.FullTextChecks]::Run($root,(Get-Command rg.exe).Source,$Office,$Pdf,(Get-Command pwsh.exe).Source).GetAwaiter().GetResult()
-"Fixtures retained: $root"
+$project = Join-Path $work 'FullTextChecks.csproj'
+@"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
+  $references
+</Project>
+"@ | Set-Content -LiteralPath $project
+Set-Content -LiteralPath (Join-Path $work 'FullTextChecks.cs') -Value ($source + "`n" + $checks)
+$build = @('build', $project, '-c', 'Release', '-p:NuGetAudit=false', '-o', (Join-Path $work 'output'))
+if ($PdfQueueBenchmark) { $build += "-p:DefineConstants=PDF_QUEUE_BENCHMARK" }
+if ($PdfQueryOnceBenchmark) { $build += "-p:DefineConstants=PDF_QUERY_ONCE_BENCHMARK" }
+if ($RuntimeIdentifier) { $build += @('-r', $RuntimeIdentifier) }
+if ($NuGetSource) { $build += @('--source', $NuGetSource) }
+& dotnet @build
+if ($LASTEXITCODE -ne 0) { throw "Search test build failed ($LASTEXITCODE)" }
+$runner = Join-Path $work 'output/FullTextChecks.exe'
+if ($BuildOnly) { return $runner }
+if ($BenchmarkRoot) {
+    $benchmarkArgs = @('bench', $benchmarkPath, $Query, $Repeats, $Office, $Pdf)
+    if ($CompareSearchAllocation) { $benchmarkArgs += 'compare-allocation' }
+    if ($FixedRipgrep4) { $benchmarkArgs += 'fixed-rg4' }
+    & $runner @benchmarkArgs
+} else {
+    $root = Join-Path $work 'fixtures'
+    $python = Get-Command python.exe -ErrorAction Stop
+    & $python.Source "$PSScriptRoot/New-SearchFixtures.py" $root
+    if ($LASTEXITCODE -ne 0) { throw 'Fixture generation failed' }
+    & $runner check $root (Get-Command rg.exe).Source (Get-Command pwsh.exe).Source
+}
+if ($LASTEXITCODE -ne 0) { throw "Search checks failed ($LASTEXITCODE)" }
+"Test files retained: $work"

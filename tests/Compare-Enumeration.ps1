@@ -30,7 +30,7 @@ Write-Host "Results will be saved outside the search root: $output"
 $project = Join-Path $PSScriptRoot 'EnumerationBench/EnumerationBench.csproj'
 & dotnet build $project -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Benchmark build failed.' }
-$dll = Join-Path $PSScriptRoot 'EnumerationBench/bin/Release/net8.0-windows/EnumerationBench.dll'
+$dll = Join-Path $PSScriptRoot 'EnumerationBench/bin/Release/net11.0-windows/EnumerationBench.dll'
 
 function Get-PeArchitecture([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)

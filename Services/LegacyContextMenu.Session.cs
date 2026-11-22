@@ -72,7 +72,7 @@ internal static partial class LegacyContextMenu
                             throw new InvalidOperationException(UiText.Get("CommandUnavailable"));
                         var info = new InvokeInfo { Size = Marshal.SizeOf<InvokeInfo>(), Mask = 0x00004000 | 0x100,
                             Window = owner, Verb = (IntPtr)(request.Entry.CommandId - 1), VerbW = (IntPtr)(request.Entry.CommandId - 1), Show = 1 };
-                        menu.InvokeCommand(ref info);
+                        Marshal.ThrowExceptionForHR(menu.InvokeCommand(ref info));
                         PumpOwnedWindows(owner);
                         request.Done.TrySetResult(true);
                     }

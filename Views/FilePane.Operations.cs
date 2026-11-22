@@ -92,6 +92,7 @@ public sealed partial class FilePane
     internal bool ShowLegacyShellMenu { get; set; }
     internal bool ShowModernShellMenu { get; set; }
     internal string ContextMenuCommands { get; set; } = ContextMenuLayout.DefaultOrder;
+    internal string NewItemOrder { get; set; } = "";
     internal string HiddenModernCommands { get; set; } = "";
     internal string ModernCommandOrder { get; set; } = "";
     internal Task<ExplorerCommands.Entry[]> GetModernCustomizationEntriesAsync()
@@ -172,10 +173,11 @@ public sealed partial class FilePane
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Menu icon: {ex.Message}"); }
     }
 
-    private FileItem[] SelectedEntries() => FileList.SelectedItems.OfType<FileItem>().Where(x => x.Name != "..").ToArray();
+    private FileItem[] SelectedEntries() => FileList.SelectedItems.OfType<FileItem>().Where(x => x.Name != ".." && x.RecycleEntry is null).ToArray();
 
     internal Func<Task> CaptureOperation(string command)
     {
+        if (IsRecycleBinOpen) return () => Task.CompletedTask;
         var entries = SelectedEntries();
         string parent = _currentPath;
         if (IsPortableLocation && command is not ("Open" or "Copy" or "CopyPath" or "CopyNames" or "FolderPath" or "Paste" or "Rename" or "Delete")) return () => Task.CompletedTask;
@@ -214,6 +216,7 @@ public sealed partial class FilePane
 
     private async Task TransferToOtherPaneAsync(FileItem[] entries, FilePane other, string destination, bool move)
     {
+        if (IsRecycleBinOpen || other.IsRecycleBinOpen) return;
         if (PortableLocation.IsPortable(destination))
         {
             if (!move && PortableLocation.CanWriteTo(destination) && entries.Length > 0 && !entries.Any(item => item.IsPortable) && !other.IsOperationBusy)
@@ -228,19 +231,16 @@ public sealed partial class FilePane
         }
         if (NetworkShares.IsServer(_currentPath) || NetworkShares.IsServer(destination)) return;
         if (_copyInProgress || other._copyInProgress || entries.Length == 0) return;
-        _copyInProgress = other._copyInProgress = true;
         var sourceParents = entries.Select(item => System.IO.Path.GetDirectoryName(item.FullPath)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         try
         {
             var paths = entries.Select(item => item.FullPath).ToArray();
-            bool done = move ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
-                : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
-            SetCopyStatus(done ? (move ? UiText.Get("MoveCompleted") : UiText.Get("CopyCompleted")) : UiText.Get("OperationCanceled"), "", done ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+            await (move ? ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
+                : ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle));
         }
         catch (Exception ex) { SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
         finally
         {
-            _copyInProgress = other._copyInProgress = false;
             FilesCopied?.Invoke(this, destination);
             if (move)
                 foreach (string source in sourceParents) FilesCopied?.Invoke(this, source);
@@ -267,13 +267,31 @@ public sealed partial class FilePane
     {
         string parent = _currentPath;
         var menu = new MenuFlyoutSubItem { Text = "新規作成", Icon = new SymbolIcon(Symbol.Add), IsEnabled = !IsPortableLocation && !_copyInProgress && !string.IsNullOrEmpty(_currentPath) };
-        var folder = new MenuFlyoutItem { Text = UiText.Get("NewFolderShortcut"), Icon = new SymbolIcon(Symbol.Folder) };
-        folder.Click += async (_, _) => await CreateAfterMenuClosedAsync(owner, true, parent);
-        var text = new MenuFlyoutItem { Text = UiText.Get("TextDocument"), Icon = new SymbolIcon(Symbol.Page) };
-        text.Click += async (_, _) => await CreateAfterMenuClosedAsync(owner, false, parent);
-        menu.Items.Add(folder);
-        menu.Items.Add(text);
+        foreach (string id in NewItemMenuLayout.Parse(NewItemOrder))
+        {
+            var item = NewItemMenuLayout.Items.First(entry => entry.Id == id);
+            bool folder = id == "folder";
+            var command = new MenuFlyoutItem
+            {
+                Text = UiText.Get(item.Label),
+                Icon = new SymbolIcon(folder ? Symbol.Folder : id == "shortcut" ? Symbol.Link : Symbol.Page)
+            };
+            command.Click += async (_, _) => await CreateAfterMenuClosedAsync(owner, folder, parent, item.Extension, item.NameKey);
+            menu.Items.Add(command);
+            if (!folder && id != "shortcut") _ = SetNewItemIconAsync(command, item.Extension);
+        }
         return menu;
+    }
+
+    private async Task SetNewItemIconAsync(MenuFlyoutItem command, string extension)
+    {
+        try
+        {
+            int size = ShellIconService.PixelSize(16, XamlRoot?.RasterizationScale ?? 1);
+            var bytes = await ShellIconService.GetTypeAsync(extension, false, size, System.Threading.CancellationToken.None);
+            if (bytes is not null) command.Icon = new ImageIcon { Source = await PreviewImages.GetAsync(bytes) };
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"New item icon: {ex.Message}"); }
     }
 
     internal void ShowNewMenu(FrameworkElement anchor)
@@ -290,8 +308,9 @@ public sealed partial class FilePane
         menu.ShowAt(anchor);
     }
 
-    private async Task CreateItemAsync(bool folder, string? destination = null)
+    private async Task CreateItemAsync(bool folder, string? destination = null, string extension = ".txt", string? nameKey = null)
     {
+        if (IsRecycleBinOpen) return;
         string parent = destination ?? _currentPath;
         if (PortableLocation.IsPortable(parent) || NetworkShares.IsServer(parent)) return;
         if (_copyInProgress || string.IsNullOrEmpty(parent)) return;
@@ -299,7 +318,15 @@ public sealed partial class FilePane
         try
         {
             CancelInlineEdit();
-            string path = await NewItemService.CreateUniqueAsync(parent, folder, UiText.Get(folder ? "NewFolderName" : "NewTextName"));
+            byte[]? contents = null;
+            if (extension == ".lnk")
+            {
+                string? target = await GetShortcutTargetAsync();
+                if (target is null) return;
+                contents = await FolderShortcut.CreateContentsAsync(target);
+            }
+            string stem = UiText.Get(nameKey ?? (folder ? "NewFolderName" : "NewTextName"));
+            string path = await NewItemService.CreateUniqueAsync(parent, folder, stem, extension, contents);
             if (string.Equals(parent, _currentPath, StringComparison.OrdinalIgnoreCase))
             {
                 // Reveal the created item even when a filter/files-only view would hide it.
@@ -334,6 +361,7 @@ public sealed partial class FilePane
 
     internal async Task PasteAsync(string? target = null)
     {
+        if (IsRecycleBinOpen) return;
         string destination = target ?? _currentPath;
         if (PortableLocation.IsPortable(destination) && !PortableLocation.CanWriteTo(destination)) return;
         string operationId = Guid.NewGuid().ToString("N");
@@ -343,7 +371,7 @@ public sealed partial class FilePane
             $"id={operationId} stage={stage} elapsed={timer.ElapsedMilliseconds}ms destination={destination} {message}", ex);
         Trace($"busy={_copyInProgress}");
         if (_copyInProgress || string.IsNullOrEmpty(destination)) { Trace("ignored"); return; }
-        _copyInProgress = true;
+        bool portableBusy = false;
         string[] paths = Array.Empty<string>();
         bool attempted = false;
         try
@@ -357,9 +385,10 @@ public sealed partial class FilePane
                 var portablePaths = System.Text.Json.JsonSerializer.Deserialize<string[]>(json ?? "[]") ?? Array.Empty<string>();
                 if (portablePaths.Length == 0 || portablePaths.Length > 10000 || portablePaths.Any(path => path is null || !PortableLocation.IsPortable(path)))
                     throw new InvalidOperationException(UiText.Get("PortableClipboardInvalid"));
+                if (_copyInProgress) return;
+                _copyInProgress = portableBusy = true;
                 attempted = true;
                 await PortableDeviceService.CopyPathsAsync(portablePaths, destination, System.Threading.CancellationToken.None);
-                SetCopyStatus(UiText.Get("CopyFinished"), destination, InfoBarSeverity.Success);
                 return;
             }
             stage = "read-clipboard";
@@ -372,14 +401,15 @@ public sealed partial class FilePane
             if (PortableLocation.IsPortable(destination))
             {
                 if (move) throw new InvalidOperationException(UiText.Get("PortableCopyOnly"));
+                if (_copyInProgress) return;
+                _copyInProgress = portableBusy = true;
                 attempted = true;
                 await PortableDeviceService.CopyPathsAsync(paths, destination, System.Threading.CancellationToken.None);
-                SetCopyStatus(UiText.Get("CopyFinished"), destination, InfoBarSeverity.Success);
                 return;
             }
             stage = "shell-operation";
+            if (_copyInProgress) return;
             Trace($"move={move}");
-            SetCopyStatus(UiText.Get(move ? "Moving" : "Copying"), UiText.Format("TransferCount", paths.Length, destination), InfoBarSeverity.Informational);
             attempted = true;
             bool completed = move
                 ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
@@ -394,13 +424,11 @@ public sealed partial class FilePane
                 catch (Exception ex) { LogDragDrop($"Clipboard completion notification: {ex.Message}"); }
                 if (allMoved && sequence == FileClipboard.GetClipboardSequenceNumber()) Clipboard.Clear();
             }
-            SetCopyStatus(UiText.Get(completed ? (move ? "MoveCompleted" : "CopyCompleted") : "OperationCanceled"),
-                completed ? destination : UiText.Get("PartialOperationWarning"), completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         }
         catch (Exception ex) { Trace("failed", ex); SetCopyStatus(UiText.Get("PasteFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
         finally
         {
-            _copyInProgress = false;
+            if (portableBusy) _copyInProgress = false;
             if (attempted) NotifyChanges(paths, destination);
         }
     }
@@ -415,29 +443,60 @@ public sealed partial class FilePane
     internal async Task DeleteSelectedAsync(FileItem[]? selection = null)
     {
         if (_copyInProgress) return;
-        string[] paths = (selection ?? SelectedEntries()).Select(x => x.FullPath).ToArray();
-        if (paths.Any(PortableLocation.IsPortable)) { await DeletePortableAsync(paths); return; }
+        FileItem[] entries = selection ?? SelectedEntries();
+        string[] paths = entries.Select(x => x.FullPath).ToArray();
+        if (paths.Any(PortableLocation.IsPortable)) { await DeletePortableAsync(paths, entries); return; }
         if (paths.Length == 0) return;
         _copyInProgress = true;
         bool attempted = false;
         try
         {
             attempted = true;
-            bool completed = await ShellCopyService.DeleteAsync(paths, OwnerWindowHandle);
-            SetCopyStatus(completed ? UiText.Get("DeleteCompleted") : UiText.Get("DeleteCanceled"),
-                UiText.Get("RefreshingView"), completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+            await ShellCopyService.DeleteAsync(paths, OwnerWindowHandle);
         }
         catch (Exception ex) { SetCopyStatus(UiText.Get("DeleteFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
         finally { _copyInProgress = false; if (attempted) NotifyChanges(paths); }
     }
 
-    internal async Task RenameSelectedAsync(FileItem[]? selection = null)
+    private async Task<bool> ConfirmDeletionAsync(FileItem[] entries, string message)
+    {
+        FileItem? item = entries.Length == 1 ? entries[0] : null;
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(new TextBlock { Text = message, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
+        if (item is not null)
+        {
+            var details = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            details.Children.Add(new FilePreview { TypeIconItem = item, VerticalAlignment = VerticalAlignment.Top });
+            var metadata = new StackPanel { MaxWidth = 340 };
+            metadata.Children.Add(new TextBlock { Text = item.Name, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
+            metadata.Children.Add(new TextBlock { Text = $"{UiText.Get("Type")}: {(item.IsDirectory ? UiText.Get("Folder") : item.Type)}" });
+            if (!item.IsPortable && (!item.IsDirectory || item.FolderBytes.HasValue) && !item.IsFolderSizeBusy)
+                metadata.Children.Add(new TextBlock { Text = $"{UiText.Get("Size")}: {item.SizeText}" });
+            if (item.ModifiedText.Length > 0)
+                metadata.Children.Add(new TextBlock { Text = $"{UiText.Get("Modified")}: {item.ModifiedText}" });
+            details.Children.Add(metadata);
+            content.Children.Add(details);
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = UiText.Get(item is null ? "Delete" : item.IsDirectory ? "DeleteFolderTitle" : "DeleteFileTitle"),
+            Content = content,
+            PrimaryButtonText = UiText.Get("DeleteConfirmYes"),
+            CloseButtonText = UiText.Get("DeleteConfirmNo"),
+            DefaultButton = ContentDialogButton.Primary
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    internal async Task RenameSelectedAsync(FileItem[]? selection = null, bool fromSearchResults = false)
     {
         if (_copyInProgress) return;
         var entries = selection ?? SelectedEntries();
         if (entries.Any(item => item.IsPortable))
         {
-            if (entries.Length == 1 && PortableLocation.CanModify(entries[0].FullPath)) await BeginCreatedItemEditAsync(entries[0].FullPath);
+            if (entries.Length == 1 && PortableLocation.CanModify(entries[0].FullPath))
+                await BeginCreatedItemEditAsync(entries[0].FullPath, clearFilterOnSuccess: !fromSearchResults);
             return;
         }
         if (entries.Length > 1) { await MultiRenameAsync(entries); return; }
@@ -450,13 +509,24 @@ public sealed partial class FilePane
         {
             if (!await LoadDirectoryAsync(parent, NavigationKind.Navigate)) return;
         }
-        FilterBox.Text = "";
-        await BeginCreatedItemEditAsync(entry.FullPath);
+        if (fromSearchResults) FilterBox.Text = "";
+        await BeginCreatedItemEditAsync(entry.FullPath, clearFilterOnSuccess: !fromSearchResults);
     }
 
     private async void FileList_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_inlineEditor is not null) return;
+        if (IsRecycleBinOpen)
+        {
+            bool ctrl = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;
+            e.Handled = true;
+            if (ctrl && e.Key is VirtualKey.Z or VirtualKey.Y) await UndoCopyAsync(e.Key == VirtualKey.Y);
+            else if (ctrl && e.Key == VirtualKey.A) FileList.SelectAll();
+            else if (e.Key == VirtualKey.Enter) await OperateRecycleSelectionAsync(true);
+            else if (e.Key == VirtualKey.Delete) await OperateRecycleSelectionAsync(false);
+            else e.Handled = false;
+            return;
+        }
         bool control = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;
         bool shift = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0;
         bool alt = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & CoreVirtualKeyStates.Down) != 0;
@@ -492,28 +562,53 @@ public sealed partial class FilePane
         if (task is not null) await task;
     }
 
-    private async Task UndoCopyAsync(bool redo)
+    private async Task UndoCopyAsync(bool redo, Action<string>? report = null)
     {
+        void Report(string message)
+        {
+            if (report is null) PaneStatus.Text = message;
+            else report(message);
+        }
         if (_copyInProgress || OtherPane?.IsOperationBusy == true)
-        { PaneStatus.Text = UiText.Get("WaitForOperation"); return; }
+        { Report(UiText.Get("WaitForOperation")); return; }
         string? action = ShellCopyService.HistoryAction(redo, out bool busy);
-        if (busy) { PaneStatus.Text = UiText.Get("WaitForOperation"); return; }
-        if (action is null) { PaneStatus.Text = redo ? UiText.Get("NoRedo") : UiText.Get("NoUndo"); return; }
+        if (busy) { Report(UiText.Get("WaitForOperation")); return; }
+        if (action is null) { Report(redo ? UiText.Get("NoRedo") : UiText.Get("NoUndo")); return; }
         var other = OtherPane;
         _copyInProgress = true;
         if (other is not null) other._copyInProgress = true;
         try
         {
-            var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ElementTheme.Dark,
-                Title = redo ? UiText.Format("RedoAction", UiText.OperationLabel(action)) : UiText.Format("UndoAction", UiText.OperationLabel(action)),
-                Content = redo ? UiText.Format("RedoActionHelp", UiText.OperationLabel(action)) : action == "移動" ? UiText.Get("UndoMoveHelp") : UiText.Get("UndoCopyHelp"),
-                PrimaryButtonText = redo ? UiText.Get("Redo") : UiText.Get("Undo"), CloseButtonText = UiText.Get("CancelDialog") };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            foreach (string folder in await ShellCopyService.UndoCopyAsync(OwnerWindowHandle, redo)) FilesCopied?.Invoke(this, folder);
-            PaneStatus.Text = redo ? UiText.Format("RedoneAction", UiText.OperationLabel(action)) : UiText.Format("UndoneAction", UiText.OperationLabel(action));
+            foreach (string folder in await ShellCopyService.UndoCopyAsync(OwnerWindowHandle, redo,
+                RecycleBinService.RestoreDeletedAsync))
+                FilesCopied?.Invoke(this, folder);
+            Report(UiText.Format(redo ? "RedoneAction" : "UndoneAction", UiText.OperationLabel(action)));
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
+        catch (Exception ex)
+        {
+            AppLog.Write("file-operation-undo", $"action={action} redo={redo}", ex);
+            if (report is null) SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
+            else Report(UiText.ErrorMessage(ex.Message));
+        }
         finally { _copyInProgress = false; if (other is not null) other._copyInProgress = false; RefreshLocation(); other?.RefreshLocation(); }
+    }
+
+    private void AddHistoryCommands(MenuFlyout menu, bool enabled, Func<bool, Task> invoke)
+    {
+        foreach (bool redo in new[] { false, true })
+        {
+            string? action = ShellCopyService.HistoryAction(redo, out bool busy);
+            string label = action is null ? UiText.Get(redo ? "Redo" : "Undo")
+                : UiText.Format(redo ? "RedoAction" : "UndoAction", UiText.OperationLabel(action));
+            var item = new MenuFlyoutItem
+            {
+                Text = $"{label} (Ctrl+{(redo ? "Y" : "Z")})",
+                Icon = new SymbolIcon(redo ? Symbol.Redo : Symbol.Undo),
+                IsEnabled = enabled && !busy && action is not null
+            };
+            item.Click += async (_, _) => await invoke(redo);
+            menu.Items.Add(item);
+        }
     }
 
     // Use the same built-in WinUI symbols as the shared command bar.
@@ -557,6 +652,7 @@ public sealed partial class FilePane
             if (!FileList.SelectedItems.Contains(clickedItem)) { FileList.SelectedItems.Clear(); FileList.SelectedItem = clickedItem; }
         }
         else FileList.SelectedItems.Clear();
+        if (IsRecycleBinOpen) { ShowRecycleMenu(e); return; }
         int count = SelectedEntries().Length;
         var menu = new MenuFlyout();
         var actions = new System.Collections.Generic.Dictionary<MenuFlyoutItem, Func<Task>>();
@@ -589,6 +685,8 @@ public sealed partial class FilePane
         Add("切り取り (Ctrl+X)", CaptureOperation("Cut"), count > 0);
         Add("この場所に貼り付け (Ctrl+V)", CaptureOperation("Paste"),
             FileClipboard.CanPaste(_currentPath, _copyInProgress, FileClipboard.HasFiles()));
+        if (count == 0) AddHistoryCommands(menu, !_copyInProgress && OtherPane?.IsOperationBusy != true,
+            redo => UndoCopyAsync(redo));
         Add("名前の変更 (F2)", CaptureOperation("Rename"), count > 0);
         var sizeTargets = SelectedEntries().Where(item => item.IsDirectory).ToArray();
         if (sizeTargets.Length > 0) Add("フォルダー容量を取得", () => CalculateFolderSizesAsync(sizeTargets), true);
@@ -599,8 +697,9 @@ public sealed partial class FilePane
         {
             var selection = SelectedEntries();
             string destination = other.CurrentPath;
-            Add("反対のペインへコピー", () => TransferToOtherPaneAsync(selection, other, destination, false), count > 0 && destination.Length > 0 && (!other.IsPortableLocation || !IsPortableLocation && PortableLocation.CanWriteTo(destination)) && !other.IsOperationBusy);
-            Add("反対のペインへ移動", () => TransferToOtherPaneAsync(selection, other, destination, true), count > 0 && destination.Length > 0 && !other.IsPortableLocation && !other.IsOperationBusy);
+            bool targetAvailable = destination.Length > 0 && !other.IsRecycleBinOpen && !other.IsOperationBusy;
+            Add("反対のペインへコピー", () => TransferToOtherPaneAsync(selection, other, destination, false), count > 0 && targetAvailable && (!other.IsPortableLocation || !IsPortableLocation && PortableLocation.CanWriteTo(destination)));
+            Add("反対のペインへ移動", () => TransferToOtherPaneAsync(selection, other, destination, true), count > 0 && targetAvailable && !other.IsPortableLocation);
         }
         if (count == 0) Add("現在の場所をツリーに表示", () => { RevealInTreeRequested?.Invoke(this, EventArgs.Empty); return Task.CompletedTask; }, !string.IsNullOrEmpty(_currentPath));
         Add("現在のフォルダーのパスをコピー", CaptureOperation("FolderPath"), !string.IsNullOrEmpty(_currentPath));

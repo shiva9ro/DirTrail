@@ -1,12 +1,14 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../PdfWorker/DirTrail.PdfWorker.csproj" />
+    <PackageReference Include="OfficeOxide" Version="0.1.15" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
@@ -22,7 +24,10 @@
     <Compile Include="../../Models/FileItem.cs" Link="Production/FileItem.cs" />
     <Compile Include="../../Services/FileSearch.cs" Link="Production/FileSearch.cs" />
     <Compile Include="../../Services/FileSearch.Coordinator.cs" Link="Production/FileSearch.Coordinator.cs" />
+    <Compile Include="../../Services/PdfSearchWorkers.cs" Link="Production/PdfSearchWorkers.cs" />
+    <Compile Include="../../Services/PdfSearchProtocol.cs" Link="Production/PdfSearchProtocol.cs" />
     <Compile Include="../../Services/SearchProcess.cs" Link="Production/SearchProcess.cs" />
     <Compile Include="../../Services/SearchTools.cs" Link="Production/SearchTools.cs" />
+    <Compile Include="../../Services/PortableLocation.cs" Link="Production/PortableLocation.cs" />
   </ItemGroup>
 </Project>

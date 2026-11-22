@@ -4,7 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:DirTrail"
-    xmlns:loc="using:DirTrail.Localization">
+    xmlns:loc="using:DirTrail.Localization"
+    xmlns:views="using:DirTrail.Views">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -45,6 +46,21 @@
             </ResourceDictionary.ThemeDictionaries>
             <loc:ItemDescriptionConverter x:Key="ItemDescriptionConverter" />
             <loc:SearchMatchConverter x:Key="SearchMatchConverter" />
+            <DataTemplate x:Key="SearchResultTemplate">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,6">
+                    <views:FilePreview TypeIconItem="{Binding Item}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock Text="{Binding Item.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Path}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <TextBlock Text="{Binding Item.Type}" FontSize="12"/>
+                            <TextBlock Text="{Binding SizeText}" FontSize="12"/>
+                            <TextBlock Text="{Binding Item.ModifiedText}" FontSize="12"/>
+                            <TextBlock Text="{Binding Converter={StaticResource SearchMatchConverter}}" FontSize="12"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </DataTemplate>
             <SolidColorBrush x:Key="DirTrailCanvasBackground" Color="#FF000000" />
             <ControlTemplate x:Key="ContextCommandRowTemplate" TargetType="MenuFlyoutItem">
                 <ContentPresenter Content="{TemplateBinding Tag}" Margin="4,2" />

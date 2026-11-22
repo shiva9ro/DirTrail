@@ -12,7 +12,7 @@ public sealed partial class FilePane
         _selectionStatusQueued = DispatcherQueue.TryEnqueue(() =>
         {
             _selectionStatusQueued = false;
-            int count = SelectionCount;
+            int count = IsRecycleBinOpen ? FileList.SelectedItems.Count : SelectionCount;
             SelectionStatus.Text = count > 0 ? UiText.Format("SelectedCount", count) : "";
             SelectionStatus.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         });

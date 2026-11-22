@@ -17,7 +17,8 @@
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="Filter_Invoked"/>
             <KeyboardAccelerator Key="F" Modifiers="Control,Shift" Invoked="Search_Invoked"/>
             <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="Location_Invoked"/>
-            <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="Shell_Invoked"/>
+            <KeyboardAccelerator Key="T" Modifiers="Control,Menu" Invoked="Shell_Invoked"/>
+            <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="ReopenTab_Invoked"/>
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="NewTab_Invoked"/>
             <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="CloseTab_Invoked"/>
         </Grid.KeyboardAccelerators>
@@ -47,16 +48,21 @@
                                 <AppBarButton Icon="Setting" Label="{loc:Text Key=Settings}" LabelPosition="Collapsed" ToolTipService.ToolTip="{loc:Text Key=Settings}" Click="Settings_Click"/>
 
                         </CommandBar>
-                        <Button x:Name="StatusCenterButton" Grid.Column="2" Width="40" Height="40" Padding="2" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Text Key=Operations}" Click="StatusCenter_Click" VerticalAlignment="Center" ToolTipService.ToolTip="{loc:Text Key=OperationsTip}">
-                            <Grid Width="32" Height="32">
+                        <Button x:Name="StatusCenterButton" Grid.Column="2" MinWidth="40" Height="40" Padding="2" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Text Key=Operations}" Click="StatusCenter_Click" VerticalAlignment="Center" ToolTipService.ToolTip="{loc:Text Key=OperationsTip}">
+                            <Grid ColumnDefinitions="Auto,Auto">
+                              <Grid Width="32" Height="32">
                                 <Border x:Name="StatusCenterResultCircle" CornerRadius="16" Visibility="Collapsed"/>
                                 <FontIcon x:Name="StatusCenterIcon" Glyph="&#xE9D9;" FontSize="16"/>
                                 <ProgressRing x:Name="StatusCenterRing" Width="32" Height="32" Minimum="0" Maximum="100" IsActive="False" Visibility="Collapsed"/>
                                 <Border x:Name="StatusCenterBadge" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                                     <TextBlock x:Name="StatusCenterCount" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                                 </Border>
+                              </Grid>
+                              <TextBlock x:Name="StatusCenterWaiting" Grid.Column="1" Margin="4,0,8,0" VerticalAlignment="Center" FontSize="12" Visibility="Collapsed"/>
                             </Grid>
                         </Button>
+                        <Border x:Name="StatusCenterHighlight" Grid.Column="2" Height="40" VerticalAlignment="Center" IsHitTestVisible="False"
+                                CornerRadius="4" BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed"/>
                         <CommandBar Grid.Column="1" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="False" OverflowButtonVisibility="Collapsed" Background="Transparent">
                             <AppBarButton Icon="Sort" Label="{loc:Text Key=Sort}" LabelPosition="Collapsed" Click="SortMenu_Click" ToolTipService.ToolTip="{loc:Text Key=Sort}"/>
                             <AppBarButton x:Name="PaneModeCommand" Label="{loc:Text Key=OnePane}" LabelPosition="Collapsed" Click="PaneMode_Click" ToolTipService.ToolTip="{loc:Text Key=TogglePanes}"><AppBarButton.Icon><FontIcon Glyph="&#xE89F;"/></AppBarButton.Icon></AppBarButton>

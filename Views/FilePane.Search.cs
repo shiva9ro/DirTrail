@@ -15,7 +15,7 @@ public sealed partial class FilePane
         "Copy" => SetClipboardAsync(false, entries),
         "Cut" => SetClipboardAsync(true, entries),
         "CopyPath" => CopyPathsAsync(false, entries),
-        "Rename" => RenameSelectedAsync(entries),
+        "Rename" => RenameSelectedAsync(entries, fromSearchResults: true),
         "Delete" => DeleteSelectedAsync(entries),
         "Properties" => ShowPropertiesAsync(entries, _currentPath),
         _ => Task.CompletedTask

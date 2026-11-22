@@ -17,6 +17,11 @@ namespace Microsoft.UI.Xaml.Data {
         public object? View => Source;
     }
 }
+namespace DirTrail.Services {
+    internal static class UiText {
+        internal static string DateGroupTitle(int bucket) => DownloadDateGroups.Title(bucket);
+    }
+}
 namespace DirTrail.Views {
     using System;
     using System.Collections.ObjectModel;
@@ -51,7 +56,7 @@ namespace DirTrail.Views {
             pane.UpdateDateGroups();
             if(!ReferenceEquals(view,pane.FileList.ItemsSource) || !ReferenceEquals(group,pane._dateGroups.Single()) || rowChanges!=0)
                 throw new Exception("Metadata change replaced the view/group/row");
-            if(!notifications.SequenceEqual(new[]{"SizeText"})) throw new Exception("Unexpected cell notifications");
+            if(!notifications.SequenceEqual(new[]{"SizeText","FolderSizeState"})) throw new Exception("Unexpected cell notifications");
             var c = new FileItem { Name="c.txt", FullPath=@"C:\c.txt", Created=today };
             pane._items.Add(c); pane.UpdateDateGroups();
             if(group.Count!=3 || !ReferenceEquals(group[0],a)) throw new Exception("Incremental addition failed");
@@ -63,6 +68,16 @@ namespace DirTrail.Views {
             pane._items.Remove(a); pane.UpdateDateGroups();
             if(pane._dateGroups.Any(g=>g.Contains(a)) || resets!=0 || !ReferenceEquals(view,pane.FileList.ItemsSource))
                 throw new Exception("Deletion reset groups/view");
+            var recycled = new FileItem { Name="recycled.txt", Created=today.AddDays(-1),
+                RecycleEntry=new("recycled.txt", @"C:\", today, Array.Empty<byte>(), "", "Text", 0, false, today.AddDays(-1), default) };
+            pane._items.Add(recycled);
+            pane._sortColumn="Deleted"; pane.UpdateDateGroups();
+            if(pane._dateGroups.Single(g=>g.Key==1).Single()!=recycled ||
+                !pane._dateGroups.Single(g=>g.Key==9999).Contains(b))
+                throw new Exception("Recycle date grouping failed");
+            pane._sortColumn="Created"; pane.UpdateDateGroups();
+            if(pane._dateGroups.Single(g=>g.Key==2).Single()!=recycled)
+                throw new Exception("Recycle creation date grouping failed");
             Console.WriteLine("PASS: metadata notifications, row identity, stable grouped view, addition/deletion and date bucket changes.");
         }
     }

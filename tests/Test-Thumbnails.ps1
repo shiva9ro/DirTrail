@@ -4,7 +4,7 @@ New-Item -ItemType Directory -Path $testRoot | Out-Null
 $root = [System.Security.SecurityElement]::Escape((Resolve-Path (Join-Path $PSScriptRoot '..')).Path)
 $project = @"
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0-windows10.0.19041.0</TargetFramework><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
   <ItemGroup>
     <Compile Include="$root/Services/PreviewCache.cs" Link="PreviewCache.cs" />
     <Compile Include="$root/Services/ThumbnailService.cs" Link="ThumbnailService.cs" />

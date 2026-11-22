@@ -4,6 +4,9 @@ namespace DirTrail.Services;
 internal static class PortableLocation
 {
     internal const string Root = "portable://";
+    // StorageDevice's selector also returns mounted volumes; those belong in the drive tree.
+    internal static bool IsMountedVolumeDevice(string id) =>
+        id.StartsWith(@"\\?\STORAGE#Volume#", StringComparison.OrdinalIgnoreCase);
     internal static bool IsPortable(string path) => path.StartsWith(Root, StringComparison.OrdinalIgnoreCase);
     internal static string Child(string parent, string name) => (parent == Root ? Root : parent.TrimEnd('/') + "/") + Uri.EscapeDataString(name);
     internal static string Device(string id) => Root + Uri.EscapeDataString(id);

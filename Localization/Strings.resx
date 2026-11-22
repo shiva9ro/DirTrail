@@ -76,7 +76,13 @@
     <value>Switch to one pane</value>
   </data>
   <data name="TwoPanes" xml:space="preserve">
-    <value>Switch to two panes</value>
+    <value>Restore two panes</value>
+  </data>
+  <data name="CloseLeftPane" xml:space="preserve">
+    <value>Close left pane</value>
+  </data>
+  <data name="CloseRightPane" xml:space="preserve">
+    <value>Close right pane</value>
   </data>
   <data name="TogglePanes" xml:space="preserve">
     <value>Toggle one/two panes (Ctrl+Shift+S)</value>
@@ -349,7 +355,7 @@
   <data name="NotSearched" xml:space="preserve"><value>Not searched</value></data>
   <data name="ExportCsv" xml:space="preserve"><value>Export to CSV</value></data>
   <data name="ChangeSearchFolder" xml:space="preserve"><value>Use the current folder for search</value></data>
-  <data name="SearchHelp" xml:space="preserve"><value>Search Office, PDF and text files. Set file types, regular expressions and the result limit in Search options.</value></data>
+  <data name="SearchHelp" xml:space="preserve"><value>Enable content search to search inside Office, PDF and text files.</value></data>
   <data name="NetworkPrefix" xml:space="preserve"><value>Network: </value></data>
   <data name="LocalPrefix" xml:space="preserve"><value>Local: </value></data>
   <data name="TextRg" xml:space="preserve"><value>Text (rg)</value></data>
@@ -380,8 +386,11 @@ Office/PDF: {0:N0} files processed · discovering files</value></data>
 </value></data>
   <data name="SearchUnchecked" xml:space="preserve"><value> · {0:N0} items could not be checked</value></data>
   <data name="SearchCompleted" xml:space="preserve"><value>Search complete: {0:N0} results · {1:F1}s</value></data>
+  <data name="SearchSummaryFiles" xml:space="preserve"><value>Files found: {0:N0}</value></data>
+  <data name="SearchSummaryCounts" xml:space="preserve"><value>Files found: {0:N0} · Text candidates: about {1:N0} · Office/PDF candidates: {2:N0}
+Excluded from content search: {3:N0} · Unsupported types: {4:N0}</value></data>
   <data name="SearchLimited" xml:space="preserve"><value> (stopped at {0:N0} results; partial results)</value></data>
-  <data name="SearchFailedFiles" xml:space="preserve"><value> · {0:N0} files could not be searched</value></data>
+  <data name="SearchFailedFiles" xml:space="preserve"><value>Items not checked: {0:N0}</value></data>
   <data name="SearchSkippedFolders" xml:space="preserve"><value> · {0:N0} unreadable folders</value></data>
   <data name="SearchCanceled" xml:space="preserve"><value>Canceled: {0:N0} results · {1:F1}s</value></data>
   <data name="SearchClosed" xml:space="preserve"><value>Canceled: {0:N0} results (before closing the window)</value></data>
@@ -413,9 +422,15 @@ Office/PDF: {0:N0} files processed · discovering files</value></data>
   <data name="MenuFolderPath" xml:space="preserve"><value>Copy current folder path</value></data>
   <data name="MenuFolderSize" xml:space="preserve"><value>Calculate folder size</value></data>
   <data name="MenuRevealTree" xml:space="preserve"><value>Show current location in tree</value></data>
-  <data name="SearchConditionsSummary" xml:space="preserve"><value>{0}; Contents={1}; Subfolders={2}; IgnoreCase={3}; Extensions={4}; Limit={5}</value></data>
+  <data name="SearchTarget" xml:space="preserve"><value>Search target</value></data>
+  <data name="SearchTargetFiles" xml:space="preserve"><value>Files only</value></data>
+  <data name="SearchTargetFolders" xml:space="preserve"><value>Folders only</value></data>
+  <data name="SearchConditionsSummary" xml:space="preserve"><value>{0}; Contents={1}; Subfolders={2}; IgnoreCase={3}; Extensions={4}; Limit={5}; Target={6}</value></data>
   <data name="SearchTextProgress" xml:space="preserve"><value>
 Text: {0}</value></data>
+  <data name="SearchTextCount" xml:space="preserve"><value> {0:N0} processed (about {1:N0} candidates)</value></data>
+  <data name="SearchTextCountDiscovering" xml:space="preserve"><value> {0:N0} files searched · discovering targets</value></data>
+  <data name="SearchTextCountFinal" xml:space="preserve"><value> {0:N0} files examined</value></data>
   <data name="MenuLegacy" xml:space="preserve"><value>Windows classic menu</value></data>
   <data name="MenuModern" xml:space="preserve"><value>Windows 11 menu</value></data>
   <data name="Loading" xml:space="preserve"><value>Loading…</value></data>
@@ -429,14 +444,14 @@ Text: {0}</value></data>
   <data name="StartLeft" xml:space="preserve"><value>Starting folder: left (blank for home)</value></data>
   <data name="StartRight" xml:space="preserve"><value>Starting folder: right (blank for home)</value></data>
   <data name="ToolRg" xml:space="preserve"><value>ripgrep (rg.exe) — Search text contents</value></data>
-  <data name="ToolOffice" xml:space="preserve"><value>Office Oxide (office-oxide.exe) — Search and preview Office text</value></data>
-  <data name="ToolPdf" xml:space="preserve"><value>pdftotext (such as Poppler) — Search PDF contents</value></data>
+  <data name="ToolOffice" xml:space="preserve"><value>Office Oxide (office-oxide.exe) — Office text preview</value></data>
   <data name="SearchExcluded" xml:space="preserve"><value>Extensions excluded from content search (separated by semicolons)</value></data>
   <data name="SearchExcludedReset" xml:space="preserve"><value>Reset excluded extensions</value></data>
   <data name="LocalEnumParallel" xml:space="preserve"><value>Local folder discovery concurrency</value></data>
   <data name="NetworkEnumParallel" xml:space="preserve"><value>Network folder discovery concurrency</value></data>
-  <data name="LocalContentParallel" xml:space="preserve"><value>Local content search concurrency</value></data>
-  <data name="NetworkContentParallel" xml:space="preserve"><value>Network content search concurrency</value></data>
+  <data name="NetworkSearchAllocation" xml:space="preserve"><value>Initial full-text search allocation on network shares</value></data>
+  <data name="NetworkSearchAllocationDefault" xml:space="preserve"><value>rg 4 + discovery and documents 8 (default)</value></data>
+  <data name="NetworkSearchAllocationRipgrep" xml:space="preserve"><value>rg 8 + discovery and documents 4</value></data>
   <data name="SearchTimeout" xml:space="preserve"><value>Search timeout per file (seconds)</value></data>
   <data name="ZoxideCandidates" xml:space="preserve"><value>Include zoxide suggestions in sidebar history (merge duplicates)</value></data>
   <data name="ZoxideRecord" xml:space="preserve"><value>Also record visited folders in zoxide</value></data>
@@ -468,7 +483,7 @@ Text: {0}</value></data>
   <data name="DefaultWindowHelp" xml:space="preserve"><value>When off, start centered at a default size that fits the screen.</value></data>
   <data name="ToolsHelp" xml:space="preserve"><value>Configure only the tools you need. Name search and regular history need no external tools.</value></data>
   <data name="SearchSettingsHelp" xml:space="preserve"><value>Choose search conditions in the search window. Local and network conditions are saved separately. Adjust workload and exclusions here.</value></data>
-  <data name="SearchExcludeHelp" xml:space="preserve"><value>Does not affect name search. Files without an extension or with an unlisted extension remain eligible for content search. Leave blank to exclude none.</value></data>
+  <data name="SearchExcludeHelp" xml:space="preserve"><value>Full-text search uses ripgrep, which reads files to determine whether they can be searched as text. Listing extensions for images, videos, or ZIP archives skips those files before opening them, saving the reads needed for that check. Removing ZIP from the list lets ripgrep check the archive file itself. File names and text inside ZIP archives are outside the search scope.</value></data>
   <data name="ClearHistory" xml:space="preserve"><value>Clear DirTrail history…</value></data>
   <data name="ClearHistoryHelp" xml:space="preserve"><value>Clear all DirTrail history. zoxide history is kept.</value></data>
   <data name="ClearHistoryConfirm" xml:space="preserve"><value>Clear history</value></data>
@@ -496,6 +511,12 @@ Destination: </value></data>
   <data name="ErrorsSuffix" xml:space="preserve"><value> · {0} failed</value></data>
   <data name="ErrorsCount" xml:space="preserve"><value>{0} failed</value></data>
   <data name="CanceledCount" xml:space="preserve"><value>{0} canceled</value></data>
+  <data name="OperationCanceledResult" xml:space="preserve"><value>Canceled</value></data>
+  <data name="OperationDetailCount" xml:space="preserve"><value>{0} details</value></data>
+  <data name="OperationItemsCompleted" xml:space="preserve"><value>{0} items processed</value></data>
+  <data name="OperationUserSkipped" xml:space="preserve"><value>Skipped by choice: {0}</value></data>
+  <data name="OperationUnsupported" xml:space="preserve"><value>Unsupported: {0}</value></data>
+  <data name="OperationFailedDetail" xml:space="preserve"><value>Failed: {0}</value></data>
   <data name="UnreadCompleted" xml:space="preserve"><value>{0} completed (unread)</value></data>
   <data name="ViewSettingsHelp" xml:space="preserve"><value>Hidden-file settings apply to the active pane's folder. Column widths are not saved. Change the view, columns and sort order from the pane's View menu.</value></data>
   <data name="CompletionHelp" xml:space="preserve"><value>Completion notifications remain until you open Operations. Dismiss results individually or clear them all.</value></data>
@@ -503,7 +524,7 @@ Destination: </value></data>
   <data name="FolderAppHelp" xml:space="preserve"><value>The toolbar button opens the active pane's folder in the app selected here. You can configure one app.</value></data>
   <data name="FolderAppDetection" xml:space="preserve"><value>Leave blank to detect VS Code automatically. To use another app, specify its full executable path.</value></data>
   <data name="FolderAppArgs" xml:space="preserve"><value>Leave blank to pass the folder path as one argument. Otherwise include {folder}. VS Code's Code.exe and Visual Studio's devenv.exe normally work with blank arguments. Solutions are not detected automatically.</value></data>
-  <data name="SearchParallelHelp" xml:space="preserve"><value>Folder discovery and content search are separate. With content concurrency N, rg uses N threads while up to N−1 Office/PDF files run concurrently (sequentially when N=1). Defaults: local 4, network 2. Reduce this if network responsiveness suffers.</value></data>
+  <data name="SearchParallelHelp" xml:space="preserve"><value>After rg finishes, folder discovery and Office/PDF search share up to 12 slots. You can choose the initial allocation for network shares.</value></data>
   <data name="HistoryRetentionHelp" xml:space="preserve"><value>Reducing the limit removes the oldest entries. The sidebar shows up to 100 entries; search uses all retained history. Exclusions apply to future visits and records sent to zoxide.</value></data>
   <data name="ZoxideHelp" xml:space="preserve"><value>DirTrail and zoxide keep separate histories. Duplicate paths are merged for display. Existing history and visit counts are not synchronized. Recording visits and displaying suggestions can be enabled independently.</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-Zip appears in the Windows classic menu; apps such as Office PDF Binder appear in the Windows 11 menu.</value></data>
@@ -544,7 +565,7 @@ Destination: </value></data>
   <data name="SettingsReadFailed" xml:space="preserve"><value>Settings could not be loaded and cannot be overwritten.</value></data>
   <data name="StartPathInvalid" xml:space="preserve"><value>Enter absolute paths for starting folders.</value></data>
   <data name="SearchPathInvalid" xml:space="preserve"><value>Enter absolute paths for search tools.</value></data>
-  <data name="SearchNumbersInvalid" xml:space="preserve"><value>Enter search concurrency and timeout values.</value></data>
+  <data name="SearchNumbersInvalid" xml:space="preserve"><value>Enter a search timeout.</value></data>
   <data name="ZoxidePathInvalid" xml:space="preserve"><value>Enter the absolute path to zoxide.exe.</value></data>
   <data name="RgPathInvalid" xml:space="preserve"><value>Enter the absolute path to rg.exe.</value></data>
   <data name="PowerShellPathInvalid" xml:space="preserve"><value>Enter an absolute path for PowerShell.</value></data>
@@ -655,6 +676,11 @@ Could not confirm adding {0} folders:
   <data name="PermanentDelete" xml:space="preserve"><value>Delete permanently</value></data>
   <data name="EmptyRecycleBin" xml:space="preserve"><value>Empty</value></data>
   <data name="RecycleColumns" xml:space="preserve"><value>Name / Original location / Date deleted</value></data>
+  <data name="RecycleRestore" xml:space="preserve"><value>Restore selected</value></data>
+  <data name="RecycleFilter" xml:space="preserve"><value>Filter by name or original location</value></data>
+  <data name="RecycleOriginalLocation" xml:space="preserve"><value>Original location</value></data>
+  <data name="RecycleDeletedDate" xml:space="preserve"><value>Date deleted</value></data>
+  <data name="GroupDeleted" xml:space="preserve"><value>Group by date deleted</value></data>
   <data name="Working" xml:space="preserve"><value>Working…</value></data>
   <data name="OperationRefreshError" xml:space="preserve"><value>Operation failed. Refresh to check the current state.
 </value></data>
@@ -738,9 +764,11 @@ Could not confirm adding {0} folders:
   <data name="NoRedo" xml:space="preserve"><value>Nothing to redo</value></data>
   <data name="NoUndo" xml:space="preserve"><value>Nothing to undo</value></data>
   <data name="UndoMoveHelp" xml:space="preserve"><value>Return moved items to their original locations.</value></data>
+  <data name="UndoDeleteHelp" xml:space="preserve"><value>Restore recycled items to their original locations.</value></data>
   <data name="UndoCopyHelp" xml:space="preserve"><value>Delete items created by the last copy. The originals are kept.</value></data>
   <data name="Redo" xml:space="preserve"><value>Redo</value></data>
   <data name="PortableDeleteHelp" xml:space="preserve"><value>Phone items do not go to the Recycle Bin. Folder contents are also deleted and cannot be restored.</value></data>
+  <data name="RecycleDisabledDeleteHelp" xml:space="preserve"><value>The selection includes items on a drive with the Recycle Bin disabled. Those items will be permanently deleted and cannot be restored. Delete the selection?</value></data>
   <data name="PortableDeleteCompleted" xml:space="preserve"><value>Deletion completed</value></data>
   <data name="PartialDeleteWarning" xml:space="preserve"><value>Some items may have already been deleted. </value></data>
   <data name="PartialCopyWarning" xml:space="preserve"><value>Some items may have already been copied. </value></data>
@@ -753,6 +781,12 @@ Could not confirm adding {0} folders:
 </value></data>
   <data name="OpenFilesConfirm" xml:space="preserve"><value>Open {0} files?</value></data>
   <data name="DeleteItemsConfirm" xml:space="preserve"><value>Permanently delete {0} items?</value></data>
+  <data name="DeleteConfirmYes" xml:space="preserve"><value>Yes</value></data>
+  <data name="DeleteFileTitle" xml:space="preserve"><value>Delete File</value></data>
+  <data name="DeleteFolderTitle" xml:space="preserve"><value>Delete Folder</value></data>
+  <data name="DeleteSingleFileConfirm" xml:space="preserve"><value>Permanently delete this file?</value></data>
+  <data name="DeleteSingleFolderConfirm" xml:space="preserve"><value>Permanently delete this folder?</value></data>
+  <data name="DeleteConfirmNo" xml:space="preserve"><value>No</value></data>
   <data name="PreviewMetadata" xml:space="preserve"><value>{0}
 Type: {1}
 Modified: {2}</value></data>
@@ -793,6 +827,22 @@ Modified: {2}</value></data>
   <data name="SearchCsvHeader" xml:space="preserve"><value>Name,Full path,Type,Size (bytes),Modified,Match,Search location,Query,Conditions,Status</value></data>
   <data name="NewFolderName" xml:space="preserve"><value>New folder</value></data>
   <data name="NewTextName" xml:space="preserve"><value>New text document</value></data>
+  <data name="ExcelWorkbook" xml:space="preserve"><value>Excel workbook</value></data>
+  <data name="WordDocument" xml:space="preserve"><value>Word document</value></data>
+  <data name="NewExcelName" xml:space="preserve"><value>New Excel workbook</value></data>
+  <data name="NewWordName" xml:space="preserve"><value>New Word document</value></data>
+  <data name="NewShellShortcut" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="NewShortcutName" xml:space="preserve"><value>New shortcut</value></data>
+  <data name="CreateShortcut" xml:space="preserve"><value>Create shortcut</value></data>
+  <data name="ShortcutTarget" xml:space="preserve"><value>Target path</value></data>
+  <data name="ShortcutBrowseFile" xml:space="preserve"><value>Browse files…</value></data>
+  <data name="ShortcutBrowseFolder" xml:space="preserve"><value>Browse folders…</value></data>
+  <data name="PowerPointPresentation" xml:space="preserve"><value>PowerPoint presentation</value></data>
+  <data name="NewPowerPointName" xml:space="preserve"><value>New PowerPoint presentation</value></data>
+  <data name="NewItemOrder" xml:space="preserve"><value>New item menu order</value></data>
+  <data name="NewItemReset" xml:space="preserve"><value>Reset new item order</value></data>
+  <data name="NewItemMoveUp" xml:space="preserve"><value>Move {0} up</value></data>
+  <data name="NewItemMoveDown" xml:space="preserve"><value>Move {0} down</value></data>
   <data name="MissingSearchToolsList" xml:space="preserve"><value>Search tools not configured: {0}</value></data>
   <data name="HistoryParent" xml:space="preserve"><value>Parent folder of a visited location</value></data>
   <data name="HistoryZoxide" xml:space="preserve"><value>zoxide history</value></data>
@@ -915,4 +965,26 @@ Modified: {2}</value></data>
   <data name="ErrorExtractionExit" xml:space="preserve"><value>Extraction tool exit code: {0}</value></data>
   <data name="ErrorOperationItem" xml:space="preserve"><value>Could not process item: {0} (0x{1})</value></data>
   <data name="AddSelectedFavorite" xml:space="preserve"><value>Add selected folder to favorites</value></data>
+  <data name="WaitingCount" xml:space="preserve"><value>{0} waiting</value></data>
+  <data name="OperationCanceling" xml:space="preserve"><value>Stopping…</value></data>
+  <data name="StopOperation" xml:space="preserve"><value>Stop</value></data>
+  <data name="OperationConfirmation" xml:space="preserve"><value>Awaiting confirmation</value></data>
+  <data name="OperationConfirmationCount" xml:space="preserve"><value>{0} awaiting confirmation</value></data>
+  <data name="OperationSkip" xml:space="preserve"><value>Skip</value></data>
+  <data name="OperationReplace" xml:space="preserve"><value>Replace</value></data>
+  <data name="OperationRecycle" xml:space="preserve"><value>Move to Recycle Bin</value></data>
+  <data name="CopyConflictPrompt" xml:space="preserve"><value>{0} destination files already exist. Undo cannot restore the original contents of overwritten files.</value></data>
+  <data name="CopyUnsupportedConflict" xml:space="preserve"><value>Copy skipped because of a folder or link name conflict: {0}</value></data>
+  <data name="PermanentDeletePrompt" xml:space="preserve"><value>Permanently delete {0} items? These cannot be restored from the Recycle Bin.</value></data>
+  <data name="RecycleDeletePrompt" xml:space="preserve"><value>Move {0} items to the Windows Recycle Bin?</value></data>
+  <data name="MoveConflictPrompt" xml:space="preserve"><value>{0} destination items already exist. Undo cannot restore the original contents of overwritten files. Replacing merges folders with the same name. Conflicts involving different item types or links can be skipped.</value></data>
+  <data name="RenameExtensionPrompt" xml:space="preserve"><value>Change the file extension? The associated app might no longer be able to open the file.</value></data>
+  <data name="EmptyRecycleBinPrompt" xml:space="preserve"><value>Permanently delete all items in the Recycle Bin? They cannot be restored.</value></data>
+  <data name="OperationPermanentDeleteTitle" xml:space="preserve"><value>Delete permanently?</value></data>
+  <data name="OperationConflictTitle" xml:space="preserve"><value>Items with the same name</value></data>
+  <data name="OperationExtensionTitle" xml:space="preserve"><value>Change the file extension?</value></data>
+  <data name="OperationBeforeRename" xml:space="preserve"><value>Before</value></data>
+  <data name="OperationAfterRename" xml:space="preserve"><value>After</value></data>
+  <data name="OperationIncomingFile" xml:space="preserve"><value>Source</value></data>
+  <data name="OperationExistingFile" xml:space="preserve"><value>Existing item</value></data>
 </root>

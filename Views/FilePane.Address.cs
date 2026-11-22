@@ -17,6 +17,13 @@ public sealed partial class FilePane
     private void UpdateAddressCrumbs()
     {
         var parts = new List<AddressPart>();
+        if (IsRecycleBinOpen)
+        {
+            AddressCrumbs.ItemsSource = new[] { new AddressPart(Services.UiText.Get("RecycleBin"), "") };
+            PathBox.Visibility = Visibility.Collapsed;
+            AddressCrumbs.Visibility = Visibility.Visible;
+            return;
+        }
         string path = SessionPath;
         if (Services.PortableLocation.IsPortable(path))
         {
@@ -46,7 +53,7 @@ public sealed partial class FilePane
     }
     private void AddressCrumb_Click(BreadcrumbBar sender, BreadcrumbBarItemClickedEventArgs args)
     {
-        if (args.Item is AddressPart part && !string.Equals(part.Path, _currentPath, StringComparison.OrdinalIgnoreCase))
+        if (args.Item is AddressPart { Path.Length: > 0 } part && !string.Equals(part.Path, _currentPath, StringComparison.OrdinalIgnoreCase))
             NavigateTo(part.Path);
     }
     private void EditAddress_Click(object sender, RoutedEventArgs e) => FocusAddress();

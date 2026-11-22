@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         WindowRoot.LosingFocus += (_, e) => LogFocusTransition("losing", e.OldFocusedElement, e.NewFocusedElement,
             e.FocusState.ToString(), e.InputDevice.ToString());
         SharedTree.RecycleBinRequested += RecycleBin_Requested;
+        SharedTree.IsRecycleBinOpen = () => ActivePane.IsRecycleBinOpen;
         LeftPane.OwnerWindowHandle = RightPane.OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _sessionEndMonitor = new Services.SessionEndMonitor(LeftPane.OwnerWindowHandle, OnSessionEnd);
         _resizeBorder = new Services.WindowResizeBorder(LeftPane.OwnerWindowHandle);
@@ -71,6 +72,8 @@ public sealed partial class MainWindow : Window
         Closed += MainWindow_Closed;
         LeftPane.Activated += (sender, args) => Activate(true);
         RightPane.Activated += (sender, args) => Activate(false);
+        LeftPane.ClosePaneRequested += LeftPane_CloseRequested;
+        RightPane.ClosePaneRequested += RightPane_CloseRequested;
         LeftPane.CurrentPathChanged += (sender, path) => { if (_leftActive) SharedTree.FollowPath(path); SaveSession(); };
         RightPane.CurrentPathChanged += (sender, path) => { if (!_leftActive) SharedTree.FollowPath(path); SaveSession(); };
         LeftPane.LocationVisited += (_, path) => RecordLocationVisit(path);

@@ -2,21 +2,47 @@
 [CmdletBinding()]
 param(
  [string]$Version='1.0.0.0',
- [ValidateSet('All','Zip','Msix')][string]$Format='All',
+ [ValidateSet('All','Zip','Msix','Store')][string]$Format='All',
  [string]$CertificateThumbprint,
  [string]$TimestampUrl,
  [string]$OutputRoot,
- [switch]$NoRestore
+ [switch]$NoRestore,
+ [string]$StorePackageName,
+ [string]$StorePublisher,
+ [string]$StorePublisherDisplayName
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=Split-Path $PSScriptRoot -Parent
+[xml]$original=Get-Content (Join-Path $root 'Package.appxmanifest') -Raw
+$storeBuild=$Format -eq 'Store'
+$bundleWindowsAppRuntime=(!$storeBuild).ToString().ToLowerInvariant()
+$packageName=[string]$original.Package.Identity.Name
+$publisher=[string]$original.Package.Identity.Publisher
+if($storeBuild){
+ if($StorePackageName -notmatch '^[A-Za-z0-9.-]{3,50}$' -or [string]::IsNullOrWhiteSpace($StorePublisher) -or
+  [string]::IsNullOrWhiteSpace($StorePublisherDisplayName)){
+  throw 'Store builds require -StorePackageName, -StorePublisher and -StorePublisherDisplayName from Partner Center Product identity.'
+ }
+ if($StorePackageName -eq $packageName -and $StorePublisher -eq $publisher){
+  throw 'Use the Partner Center identity for Store builds.'
+ }
+ if($CertificateThumbprint -or $TimestampUrl){throw 'Store builds do not accept signing options.'}
+ $packageName=$StorePackageName
+ $publisher=$StorePublisher
+ if(!$PSBoundParameters.ContainsKey('Version')){
+  $current=[version]$original.Package.Identity.Version
+  $Version=[version]::new($current.Major,$current.Minor,$current.Build,0).ToString()
+ }
+} elseif($PSBoundParameters.ContainsKey('StorePackageName') -or $PSBoundParameters.ContainsKey('StorePublisher') -or
+ $PSBoundParameters.ContainsKey('StorePublisherDisplayName')){
+ throw 'Store identity arguments require -Format Store.'
+}
 if($Version -notmatch '^\d+\.\d+\.\d+\.\d+$' -or
  @($Version.Split('.') | Where-Object { [long]$_ -gt 65535 }).Count -gt 0 -or
  [long]$Version.Split('.')[0] -eq 0){throw 'Version requires four numbers (0..65535), major > 0.'}
 $Version=([version]$Version).ToString()
-[xml]$original=Get-Content (Join-Path $root 'Package.appxmanifest') -Raw
-$publisher=[string]$original.Package.Identity.Publisher
+if($storeBuild -and ([version]$Version).Revision -ne 0){throw 'Store package version must end in .0.'}
 $certificate=$null
 if($CertificateThumbprint){
  $thumb=$CertificateThumbprint -replace '\s',''
@@ -43,7 +69,8 @@ function SdkTool([string]$Name){
 $makeappx=if($Format -ne 'Zip'){SdkTool 'makeappx.exe'}else{$null}
 $signtool=if($certificate){SdkTool 'signtool.exe'}else{$null}
 if(!$OutputRoot){$OutputRoot=Join-Path $root 'artifacts'}
-$run=Join-Path ([IO.Path]::GetFullPath($OutputRoot)) ("DirTrail-$Version-"+(Get-Date -Format yyyyMMdd-HHmmss)+'-'+[Guid]::NewGuid().ToString('N').Substring(0,6))
+$channel=if($storeBuild){'-Store'}else{''}
+$run=Join-Path ([IO.Path]::GetFullPath($OutputRoot)) ("DirTrail$channel-$Version-"+(Get-Date -Format yyyyMMdd-HHmmss)+'-'+[Guid]::NewGuid().ToString('N').Substring(0,6))
 $stage=Join-Path $run 'staging'
 $release=Join-Path $run 'release'
 $packages=Join-Path $stage 'packages'
@@ -53,16 +80,26 @@ foreach($arch in @('arm64','x64')){
  $publish=Join-Path $stage $arch
  $build=Join-Path $stage "build-$arch"
  $argsList=@('publish',(Join-Path $root 'DirTrail.csproj'),'-c','Release','-r',"win-$arch",
-  "-p:Platform=$platform",'--self-contained','true','-p:WindowsAppSDKSelfContained=true',
+  "-p:Platform=$platform",'--self-contained','true',"-p:WindowsAppSDKSelfContained=$bundleWindowsAppRuntime",
+  '-p:WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp=true',
+  '-p:BundleRipgrep=true',
   '-p:WindowsPackageType=None','-p:PublishSingleFile=false','-p:PublishTrimmed=false',"-p:Version=$Version",
   "-p:AssemblyVersion=$Version","-p:FileVersion=$Version","-p:OutDir=$build\",'-o',$publish,'-v:minimal')
  if($Format -ne 'Zip'){$argsList+='-p:BuildPackagedShellCommand=true'}
  if($NoRestore){$argsList+='--no-restore'}
  Run 'dotnet' $argsList
- foreach($required in @('DirTrail.exe','DirTrail.dll','DirTrail.runtimeconfig.json','DirTrail.pri','coreclr.dll','Microsoft.UI.Xaml.dll','Assets\DirTrail.ico')){
+ foreach($file in @('rg.exe','COPYING','LICENSE-MIT','UNLICENSE')){
+  if(!(Test-Path -LiteralPath (Join-Path $publish "Tools\$arch\ripgrep\$file"))){throw "Missing ripgrep deployment file ($arch): $file"}
+ }
+ if ((Test-Path -LiteralPath (Join-Path $publish 'Microsoft.UI.Xaml.dll')) -eq $storeBuild) {
+  throw "Unexpected Windows App Runtime payload ($arch, $Format)"
+ }
+ foreach($required in @('DirTrail.exe','DirTrail.dll','DirTrail.runtimeconfig.json','DirTrail.pri','coreclr.dll','Assets\DirTrail.ico',
+   'DirTrail.PdfWorker.exe','DirTrail.PdfWorker.dll','DirTrail.PdfWorker.deps.json','DirTrail.PdfWorker.runtimeconfig.json',
+   'PdfOxide.dll','pdf_oxide.dll','OfficeOxide.dll','office_oxide.dll','licenses\office-oxide\NOTICE','licenses\pdf-oxide\NOTICE','licenses\pdf-oxide\LICENSE-DejaVu')){
   if(!(Test-Path -LiteralPath (Join-Path $publish $required))){throw "Missing deployment file ($arch): $required"}
  }
- if($Format -ne 'Msix'){
+ if($Format -in @('All','Zip')){
   $zipRoot=Join-Path $stage "zip-$arch\DirTrail"
   New-Item -ItemType Directory $zipRoot -Force | Out-Null
   Get-ChildItem -LiteralPath $publish -Force | Copy-Item -Destination $zipRoot -Recurse
@@ -71,8 +108,14 @@ foreach($arch in @('arm64','x64')){
  if($Format -ne 'Zip'){
   if(!(Test-Path (Join-Path $publish 'DirTrail.ShellCommand.dll'))){throw 'Missing packaged Explorer command'}
   [xml]$manifest=Get-Content (Join-Path $PSScriptRoot 'AppxManifest.template.xml') -Raw
-  $manifest.Package.Identity.SetAttribute('Name',[string]$original.Package.Identity.Name)
+  $manifest.Package.Identity.SetAttribute('Name',$packageName)
   $manifest.Package.Identity.SetAttribute('Publisher',$publisher)
+  if($storeBuild){
+   $manifest.Package.Properties.PublisherDisplayName=$StorePublisherDisplayName
+  } else {
+   $dependency=$manifest.Package.Dependencies.PackageDependency
+   [void]$dependency.ParentNode.RemoveChild($dependency)
+  }
   $manifest.Package.Identity.SetAttribute('Version',$Version)
   $manifest.Package.Identity.SetAttribute('ProcessorArchitecture',$arch)
   $manifest.Save((Join-Path $publish 'AppxManifest.xml'))
@@ -81,7 +124,7 @@ foreach($arch in @('arm64','x64')){
 }
 if($Format -ne 'Zip'){
  $suffix=if($certificate){''}else{'-unsigned'}
- $bundle=Join-Path $release "DirTrail-$Version$suffix.msixbundle"
+ $bundle=Join-Path $release "DirTrail$channel-$Version$suffix.msixbundle"
  Run $makeappx @('bundle','/o','/bv',$Version,'/d',$packages,'/p',$bundle)
  if($certificate){
   $signArgs=@('sign','/fd','SHA256','/s','My','/sha1',$certificate.Thumbprint)
@@ -91,11 +134,16 @@ if($Format -ne 'Zip'){
   [IO.File]::WriteAllBytes((Join-Path $release 'publisher.cer'),$certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
  }
 }
+if($storeBuild){
+ Write-Host "Store submission bundle: $bundle"
+ return
+}
 @"
 DirTrail $Version
 ZIP: ARM Windows uses arm64; Intel/AMD Windows uses x64.
 Extract the complete DirTrail folder and run DirTrail.exe.
-.NET and Windows App SDK are bundled. Settings remain per-user (not USB-local).
+.NET 11, Windows App Runtime and ripgrep are included.
+Settings remain per-user (not USB-local).
 MSIXBundle selects the architecture. Unsigned bundles are not normally installable.
 Signed packages require publisher trust under your organization's policy.
 No certificates or packages are installed by this script.

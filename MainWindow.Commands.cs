@@ -20,6 +20,11 @@ public sealed partial class MainWindow
     { args.Handled = true; await ActivePane.AddTabAsync(); }
     private async void CloseTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
     { args.Handled = true; await ActivePane.CloseActiveTabAsync(); }
+    private async void ReopenTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_sessionReady && !_dialogOpen) await ActivePane.ReopenClosedTabAsync();
+    }
 
     private void Clipboard_Changed(object? sender, object args) => DispatcherQueue.TryEnqueue(() => { RefreshClipboardState(); UpdateCommands(); });
 
@@ -53,16 +58,17 @@ public sealed partial class MainWindow
         CutCommand.IsEnabled = CopyCommand.IsEnabled = DeleteCommand.IsEnabled = CopyPathCommand.IsEnabled = ready && count > 0;
         RenameCommand.IsEnabled = ready && count > 0;
         PasteCommand.IsEnabled = Services.FileClipboard.CanPaste(pane.CurrentPath, pane.IsOperationBusy, _clipboardHasFiles);
-        if (Services.NetworkShares.IsServer(pane.CurrentPath))
+        if (pane.IsRecycleBinOpen || Services.NetworkShares.IsServer(pane.CurrentPath))
             NewCommand.IsEnabled = CutCommand.IsEnabled = CopyCommand.IsEnabled = DeleteCommand.IsEnabled = RenameCommand.IsEnabled = PasteCommand.IsEnabled = false;
-        if (pane.IsPortableLocation)
+        if (pane.IsRecycleBinOpen) FolderPathCommand.IsEnabled = false;
+        if (pane.IsPortableLocation && !pane.IsRecycleBinOpen)
         {
             NewCommand.IsEnabled = CutCommand.IsEnabled = false;
             DeleteCommand.IsEnabled = ready && pane.CanModifyPortableSelection;
             RenameCommand.IsEnabled = DeleteCommand.IsEnabled && count == 1;
             CopyCommand.IsEnabled = ready && pane.CanCopySelection;
         }
-        FolderAppCommand.IsEnabled = location && !pane.IsPortableLocation && !Services.NetworkShares.IsServer(pane.CurrentPath);
+        FolderAppCommand.IsEnabled = location && !pane.IsRecycleBinOpen && !pane.IsPortableLocation && !Services.NetworkShares.IsServer(pane.CurrentPath);
         string appName = string.IsNullOrWhiteSpace(_preferences.FolderAppName) ? UiText.Get("ExternalAppFallback") : _preferences.FolderAppName;
         FolderAppCommand.Label = Services.UiText.Format("OpenWithApp", appName);
         ToolTipService.SetToolTip(FolderAppCommand, Services.UiText.Format("OpenFolderWithApp", appName));
@@ -138,7 +144,7 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         string column = pane.SortColumn;
         bool descending = pane.SortDescending;
-        foreach (var entry in Views.FilePane.DetailColumns)
+        foreach (var entry in pane.AvailableDetailColumns)
         {
             var option = new ToggleMenuFlyoutItem { Text = entry.Item2, IsChecked = column == entry.Item1 };
             option.Click += (_, _) => pane.SetSort(entry.Item1, descending);
@@ -152,7 +158,12 @@ public sealed partial class MainWindow
             menu.Items.Add(option);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
-        var groupDates = new ToggleMenuFlyoutItem { Text = column == "Modified" ? UiText.Get("GroupModified") : UiText.Get("GroupCreated"), IsChecked = pane.GroupByCreated };
+        var groupDates = new ToggleMenuFlyoutItem { Text = column switch
+        {
+            "Modified" => UiText.Get("GroupModified"),
+            "Deleted" => UiText.Get("GroupDeleted"),
+            _ => UiText.Get("GroupCreated")
+        }, IsChecked = pane.GroupByCreated };
         groupDates.Click += (_, _) => pane.SetDateGrouping(groupDates.IsChecked);
         menu.Items.Add(groupDates);
         menu.ShowAt((FrameworkElement)sender);

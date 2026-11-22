@@ -51,6 +51,12 @@ internal static class SearchTools
         string name = tool + ".exe";
         string? userTool = FindInFolder(UserToolsDirectory, tool);
         if (userTool is not null) return userTool;
+        if (tool == "rg")
+        {
+            string architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+            string bundled = Path.Combine(AppContext.BaseDirectory, "Tools", architecture, "ripgrep", name);
+            if (File.Exists(bundled)) return bundled;
+        }
         // Developer installations remain usable before the audited redistributables are staged.
         if (tool is "office-oxide" or "zoxide" or "rg")
         {

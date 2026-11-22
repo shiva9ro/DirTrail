@@ -13,7 +13,7 @@ public sealed partial class FilePane
     internal bool GroupByCreated { get; private set; }
     private CollectionViewSource? _dateView;
     private readonly ObservableCollection<DateGroup> _dateGroups = new();
-    private DateTime GroupDate(FileItem item) => _sortColumn == "Modified" ? item.Modified : item.Created;
+    private DateTime GroupDate(FileItem item) => _sortColumn switch { "Modified" => item.Modified, "Deleted" => item.Deleted, _ => item.Created };
 
     public sealed class DateGroup : ObservableCollection<FileItem>
     {

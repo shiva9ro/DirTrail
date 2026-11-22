@@ -44,6 +44,14 @@ internal static partial class LegacyContextMenu
     internal static System.Threading.Tasks.Task ShowAsync(string[] paths, string? verb = null, bool validateVerb = false, IntPtr applicationOwner = default)
     {
         var snapshot = (string[])paths.Clone();
+        return ShowCommandAsync(snapshot, verb, validateVerb, applicationOwner);
+    }
+    internal static System.Threading.Tasks.Task InvokeRecycleItemsAsync(byte[][] itemIds, string verb, IntPtr owner, string? restoreTraceId = null)
+        => ShowCommandAsync(Array.Empty<string>(), verb, verb != "undelete", owner, itemIds, restoreTraceId);
+
+    private static System.Threading.Tasks.Task ShowCommandAsync(string[] paths, string? verb, bool validateVerb,
+        IntPtr applicationOwner, byte[][]? itemIds = null, string? restoreTraceId = null)
+    {
         GetCursorPos(out Point location);
         return ShellWorkLimits.CommandAsync(() =>
         {
@@ -51,7 +59,7 @@ internal static partial class LegacyContextMenu
             IntPtr window = CreateWindowEx(0x80, "STATIC", "DirTrail Shell", 0x80000000,
                 location.X, location.Y, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (window == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
-            try { Show(snapshot, window, true, verb, validateVerb: validateVerb, position: location, applicationOwner: applicationOwner); return true; }
+            try { Show(paths, window, true, verb, validateVerb: validateVerb, position: location, applicationOwner: applicationOwner, itemIds: itemIds, restoreTraceId: restoreTraceId); return true; }
             finally { DestroyWindow(window); }
         });
     }
@@ -59,9 +67,10 @@ internal static partial class LegacyContextMenu
         => Show(paths, owner, verb: "properties", retainApartment: true);
 
     private static void Show(string[] paths, IntPtr owner, bool display = true, string? verb = null,
-        List<Entry>? collected = null, bool validateVerb = false, Point? position = null, IntPtr applicationOwner = default, bool retainApartment = false, Session? session = null)
+        List<Entry>? collected = null, bool validateVerb = false, Point? position = null, IntPtr applicationOwner = default, bool retainApartment = false, Session? session = null,
+        byte[][]? itemIds = null, string? restoreTraceId = null)
     {
-        if (paths.Length == 0) return;
+        if (paths.Length == 0 && (itemIds is null || itemIds.Length == 0)) return;
         // Properties diagnostics are deliberately normal logs: a Shell error dialog
         // can be displayed even when InvokeCommand returns successfully.
         bool traceProperties = string.Equals(verb, "properties", StringComparison.OrdinalIgnoreCase);
@@ -82,6 +91,13 @@ internal static partial class LegacyContextMenu
         SubclassProc? handler = null;
         try
         {
+            if (itemIds is not null)
+                foreach (var id in itemIds)
+                {
+                    IntPtr pidl = Marshal.AllocCoTaskMem(id.Length);
+                    pidls.Add(pidl);
+                    Marshal.Copy(id, 0, pidl, id.Length);
+                }
             foreach (string path in paths)
             {
                 stage = "parse";
@@ -106,15 +122,48 @@ internal static partial class LegacyContextMenu
             }
             Guid iid = typeof(IContextMenu).GUID;
             IntPtr pointer;
+            Guid bhid = new("3981E225-F559-11D3-8E3A-00C04F6837D5");
             // Keep the existing property-sheet route and mixed-parent selection support.
-            bool commonParent = !traceProperties && Array.TrueForAll(paths, path =>
+            bool commonParent = itemIds is null && !traceProperties && Array.TrueForAll(paths, path =>
                 string.Equals(System.IO.Path.GetDirectoryName(path), System.IO.Path.GetDirectoryName(paths[0]), StringComparison.OrdinalIgnoreCase));
+            if (itemIds is not null && verb == "undelete")
+            {
+                Guid itemIid = typeof(IRecycleShellItem).GUID;
+                for (int i = 0; i < pidls.Count; i++)
+                {
+                    AppLog.Write("recycle-restore", $"id={restoreTraceId} stage=bind item={i + 1}/{pidls.Count}");
+                    Marshal.ThrowExceptionForHR(SHCreateItemFromIDList(pidls[i], ref itemIid, out var item));
+                    try { item.BindToHandler(IntPtr.Zero, ref bhid, ref iid, out pointer); }
+                    finally { Marshal.ReleaseComObject(item); }
+                    try { menuObject = Marshal.GetObjectForIUnknown(pointer); }
+                    finally { Marshal.Release(pointer); }
+                    IntPtr restoreVerb = Marshal.StringToCoTaskMemAnsi(verb);
+                    try
+                    {
+                        var info = new InvokeInfo { Size = Marshal.SizeOf<InvokeInfo>(), Window = owner, Verb = restoreVerb, Show = 1 };
+                        var restoreTimer = System.Diagnostics.Stopwatch.StartNew();
+                        AppLog.Write("recycle-restore", $"id={restoreTraceId} stage=invoke item={i + 1}/{pidls.Count} verb={verb}");
+                        using var dialogTrace = new RestoreDialogTrace(owner, restoreTraceId, i + 1, pidls.Count);
+                        int hr = ((IContextMenu)menuObject).InvokeCommand(ref info);
+                        AppLog.Write("recycle-restore", $"id={restoreTraceId} stage=invoke-return item={i + 1}/{pidls.Count} hr=0x{hr:X8} elapsedMs={restoreTimer.ElapsedMilliseconds}");
+                        Marshal.ThrowExceptionForHR(hr);
+                        PumpOwnedWindows(owner);
+                        AppLog.Write("recycle-restore", $"id={restoreTraceId} stage=dialog-pump-ended item={i + 1}/{pidls.Count} elapsedMs={restoreTimer.ElapsedMilliseconds}");
+                    }
+                    finally
+                    {
+                        Marshal.FreeCoTaskMem(restoreVerb);
+                        Marshal.ReleaseComObject(menuObject);
+                        menuObject = null;
+                    }
+                }
+                return;
+            }
             if (commonParent && TryCreateDefaultMenu(pidls, owner, ref iid, out pointer))
                 Trace("created-default-context-menu");
             else
             {
                 Marshal.ThrowExceptionForHR(SHCreateShellItemArrayFromIDLists((uint)pidls.Count, pidls.ToArray(), out array));
-                Guid bhid = new("3981E225-F559-11D3-8E3A-00C04F6837D5");
                 array.BindToHandler(IntPtr.Zero, ref bhid, ref iid, out pointer);
             }
             try { menuObject = Marshal.GetObjectForIUnknown(pointer); }
@@ -147,7 +196,7 @@ internal static partial class LegacyContextMenu
                         Window = owner, Verb = ansi, VerbW = unicode, Show = 1 };
                     stage = "invoke";
                     Trace($"begin verb={verb} mask=0x{info.Mask:X8} structSize={info.Size}");
-                    menu.InvokeCommand(ref info);
+                    Marshal.ThrowExceptionForHR(menu.InvokeCommand(ref info));
                     Trace("returned-without-COM-error (does-not-confirm-property-dialog)");
                     stage = "pump";
                     Trace("begin");
@@ -201,7 +250,7 @@ internal static partial class LegacyContextMenu
             }
             var invoke = new InvokeInfo { Size = Marshal.SizeOf<InvokeInfo>(), Mask = 0x00004000 | 0x20000000 | 0x100,
                 Window = owner, Verb = (IntPtr)(command - 1), VerbW = (IntPtr)(command - 1), Show = 1, Point = point };
-            menu.InvokeCommand(ref invoke);
+            Marshal.ThrowExceptionForHR(menu.InvokeCommand(ref invoke));
             PumpOwnedWindows(owner);
         }
         catch (Exception ex)
@@ -333,11 +382,14 @@ internal static partial class LegacyContextMenu
     }
     [ComImport, Guid("B63EA76D-1F85-456F-A19C-48159EFA858B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellItemArray { void BindToHandler(IntPtr context, ref Guid handler, ref Guid iid, out IntPtr result); }
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IRecycleShellItem { void BindToHandler(IntPtr context, ref Guid handler, ref Guid iid, out IntPtr result); }
+    [DllImport("shell32.dll")] private static extern int SHCreateItemFromIDList(IntPtr pidl, ref Guid iid, out IRecycleShellItem item);
     [ComImport, Guid("000214E4-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IContextMenu
     {
         [PreserveSig] int QueryContextMenu(IntPtr menu, uint index, uint first, uint last, uint flags);
-        void InvokeCommand(ref InvokeInfo info);
+        [PreserveSig] int InvokeCommand(ref InvokeInfo info);
         [PreserveSig] int GetCommandString(UIntPtr id, uint flags, IntPtr reserved, IntPtr text, uint max);
     }
     [ComImport, Guid("000214F4-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

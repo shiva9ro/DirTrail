@@ -76,7 +76,13 @@
     <value>1ペインにする</value>
   </data>
   <data name="TwoPanes" xml:space="preserve">
-    <value>2ペインにする</value>
+    <value>2ペインに戻す</value>
+  </data>
+  <data name="CloseLeftPane" xml:space="preserve">
+    <value>左ペインを閉じる</value>
+  </data>
+  <data name="CloseRightPane" xml:space="preserve">
+    <value>右ペインを閉じる</value>
   </data>
   <data name="TogglePanes" xml:space="preserve">
     <value>1／2ペイン切り替え (Ctrl+Shift+S)</value>
@@ -349,7 +355,7 @@
   <data name="NotSearched" xml:space="preserve"><value>未検索</value></data>
   <data name="ExportCsv" xml:space="preserve"><value>CSVに書き出す</value></data>
   <data name="ChangeSearchFolder" xml:space="preserve"><value>検索対象を現在のフォルダーに変更</value></data>
-  <data name="SearchHelp" xml:space="preserve"><value>Office・PDF・テキストを検索できます。種類・正規表現・上限は「検索オプション」で指定。</value></data>
+  <data name="SearchHelp" xml:space="preserve"><value>「ファイルの内容も検索」をオンにすると、Office・PDF・テキストの内容も検索します。</value></data>
   <data name="NetworkPrefix" xml:space="preserve"><value>ネットワーク：</value></data>
   <data name="LocalPrefix" xml:space="preserve"><value>ローカル：</value></data>
   <data name="TextRg" xml:space="preserve"><value>テキスト（rg）</value></data>
@@ -380,8 +386,11 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
 </value></data>
   <data name="SearchUnchecked" xml:space="preserve"><value>・確認できない項目 {0:N0}件</value></data>
   <data name="SearchCompleted" xml:space="preserve"><value>検索完了：{0:N0}件・{1:F1}秒</value></data>
+  <data name="SearchSummaryFiles" xml:space="preserve"><value>発見したファイル：{0:N0}件</value></data>
+  <data name="SearchSummaryCounts" xml:space="preserve"><value>発見したファイル：{0:N0}件・テキスト検索候補：約{1:N0}件・Office/PDF対象：{2:N0}件
+内容検索から除外：{3:N0}件・未対応形式：{4:N0}件</value></data>
   <data name="SearchLimited" xml:space="preserve"><value>（{0:N0}件の上限で停止・結果は一部）</value></data>
-  <data name="SearchFailedFiles" xml:space="preserve"><value>・検索できないファイル {0:N0}件</value></data>
+  <data name="SearchFailedFiles" xml:space="preserve"><value>確認できなかった項目：{0:N0}件</value></data>
   <data name="SearchSkippedFolders" xml:space="preserve"><value>・読めないフォルダー {0:N0}件</value></data>
   <data name="SearchCanceled" xml:space="preserve"><value>中止：{0:N0}件・{1:F1}秒</value></data>
   <data name="SearchClosed" xml:space="preserve"><value>中止：{0:N0}件（画面を閉じるまでの結果）</value></data>
@@ -413,9 +422,15 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="MenuFolderPath" xml:space="preserve"><value>現在のフォルダーのパスをコピー</value></data>
   <data name="MenuFolderSize" xml:space="preserve"><value>フォルダー容量を取得</value></data>
   <data name="MenuRevealTree" xml:space="preserve"><value>現在の場所をツリーに表示</value></data>
-  <data name="SearchConditionsSummary" xml:space="preserve"><value>{0}; 内容={1}; 配下={2}; 大小文字無視={3}; 拡張子={4}; 上限={5}</value></data>
+  <data name="SearchTarget" xml:space="preserve"><value>検索対象</value></data>
+  <data name="SearchTargetFiles" xml:space="preserve"><value>ファイルのみ</value></data>
+  <data name="SearchTargetFolders" xml:space="preserve"><value>フォルダーのみ</value></data>
+  <data name="SearchConditionsSummary" xml:space="preserve"><value>{0}; 内容={1}; 配下={2}; 大小文字無視={3}; 拡張子={4}; 上限={5}; 対象={6}</value></data>
   <data name="SearchTextProgress" xml:space="preserve"><value>
 テキスト：{0}</value></data>
+  <data name="SearchTextCount" xml:space="preserve"><value> {0:N0}件処理済み（対象約{1:N0}件）</value></data>
+  <data name="SearchTextCountDiscovering" xml:space="preserve"><value> {0:N0}件検索済み・対象を調査中</value></data>
+  <data name="SearchTextCountFinal" xml:space="preserve"><value> {0:N0}件確認</value></data>
   <data name="MenuLegacy" xml:space="preserve"><value>Windows の旧メニュー</value></data>
   <data name="MenuModern" xml:space="preserve"><value>Windows 11 のメニュー</value></data>
   <data name="Loading" xml:space="preserve"><value>読み込み中…</value></data>
@@ -429,14 +444,14 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="StartLeft" xml:space="preserve"><value>固定の開始フォルダー：左（空欄はホーム）</value></data>
   <data name="StartRight" xml:space="preserve"><value>固定の開始フォルダー：右（空欄はホーム）</value></data>
   <data name="ToolRg" xml:space="preserve"><value>ripgrep（rg.exe）— テキストの内容検索</value></data>
-  <data name="ToolOffice" xml:space="preserve"><value>Office Oxide（office-oxide.exe）— Officeの内容検索・文字プレビュー</value></data>
-  <data name="ToolPdf" xml:space="preserve"><value>pdftotext（Poppler等）— PDFの内容検索</value></data>
+  <data name="ToolOffice" xml:space="preserve"><value>Office Oxide（office-oxide.exe）— Officeの文字プレビュー</value></data>
   <data name="SearchExcluded" xml:space="preserve"><value>内容検索から除外する拡張子（セミコロン区切り）</value></data>
   <data name="SearchExcludedReset" xml:space="preserve"><value>除外する拡張子を初期値に戻す</value></data>
   <data name="LocalEnumParallel" xml:space="preserve"><value>ローカルのフォルダー調査並列数</value></data>
   <data name="NetworkEnumParallel" xml:space="preserve"><value>ネットワークのフォルダー調査並列数</value></data>
-  <data name="LocalContentParallel" xml:space="preserve"><value>ローカルの本文検索並列数</value></data>
-  <data name="NetworkContentParallel" xml:space="preserve"><value>ネットワークの本文検索並列数</value></data>
+  <data name="NetworkSearchAllocation" xml:space="preserve"><value>ネットワークの全文検索の初期配分</value></data>
+  <data name="NetworkSearchAllocationDefault" xml:space="preserve"><value>rg 4 ＋ 列挙・文書 8（既定）</value></data>
+  <data name="NetworkSearchAllocationRipgrep" xml:space="preserve"><value>rg 8 ＋ 列挙・文書 4</value></data>
   <data name="SearchTimeout" xml:space="preserve"><value>1ファイルの検索制限時間（秒）</value></data>
   <data name="ZoxideCandidates" xml:space="preserve"><value>zoxideの候補も左側の履歴に表示する（重複はまとめる）</value></data>
   <data name="ZoxideRecord" xml:space="preserve"><value>訪問したフォルダーをzoxideにも記録する</value></data>
@@ -468,7 +483,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="DefaultWindowHelp" xml:space="preserve"><value>オフの場合は、画面内に収まる標準サイズで中央に起動します。</value></data>
   <data name="ToolsHelp" xml:space="preserve"><value>必要な機能のツールだけ設定してください。名前検索と通常の履歴には不要です。</value></data>
   <data name="SearchSettingsHelp" xml:space="preserve"><value>検索条件は検索ウィンドウで指定します。ローカルとネットワークで別々に記憶します。ここでは負荷と除外対象を調整できます。</value></data>
-  <data name="SearchExcludeHelp" xml:space="preserve"><value>名前検索には影響しません。拡張子なし・未登録の拡張子は内容検索の対象です。空欄で除外なし。</value></data>
+  <data name="SearchExcludeHelp" xml:space="preserve"><value>全文検索で用いる ripgrep は、ファイルを読み取ってテキストとして検索できるかを判定します。画像・動画・ZIPなどの拡張子を指定すると、ファイルを開く前に除外し、判定のための読み込みを省けます。ZIPを一覧から外すとZIP本体が判定対象に戻ります。ZIP内のファイル名や本文は検索対象外です。</value></data>
   <data name="ClearHistory" xml:space="preserve"><value>DirTrailの履歴を消去…</value></data>
   <data name="ClearHistoryHelp" xml:space="preserve"><value>DirTrailの履歴をすべて消去します。zoxideの履歴は消しません。</value></data>
   <data name="ClearHistoryConfirm" xml:space="preserve"><value>履歴を消去する</value></data>
@@ -495,7 +510,13 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="RunningCount" xml:space="preserve"><value>処理中 {0}件</value></data>
   <data name="ErrorsSuffix" xml:space="preserve"><value>・失敗 {0}件</value></data>
   <data name="ErrorsCount" xml:space="preserve"><value>失敗 {0}件</value></data>
-  <data name="CanceledCount" xml:space="preserve"><value>中断 {0}件</value></data>
+  <data name="CanceledCount" xml:space="preserve"><value>キャンセル {0}件</value></data>
+  <data name="OperationCanceledResult" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="OperationDetailCount" xml:space="preserve"><value>明細 {0}件</value></data>
+  <data name="OperationItemsCompleted" xml:space="preserve"><value>処理済み {0}件</value></data>
+  <data name="OperationUserSkipped" xml:space="preserve"><value>選択によりスキップ　{0}</value></data>
+  <data name="OperationUnsupported" xml:space="preserve"><value>処理対象外　{0}</value></data>
+  <data name="OperationFailedDetail" xml:space="preserve"><value>失敗　{0}</value></data>
   <data name="UnreadCompleted" xml:space="preserve"><value>完了 {0}件（未確認）</value></data>
   <data name="ViewSettingsHelp" xml:space="preserve"><value>隠しファイルの設定は操作中ペインのフォルダーに適用します。列幅は保存しません。表示形式・列・並び順はペインの表示メニューから変更できます。</value></data>
   <data name="CompletionHelp" xml:space="preserve"><value>完了通知は処理状況を開くまで残ります。結果一覧は個別または一括で消去できます。</value></data>
@@ -503,7 +524,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="FolderAppHelp" xml:space="preserve"><value>上部のボタンから、操作中ペインの現在のフォルダーを開きます。使用アプリは1つ設定できます。</value></data>
   <data name="FolderAppDetection" xml:space="preserve"><value>空欄の場合はVS Codeを自動検出します。別のアプリを使う場合は実行ファイルのフルパスを指定してください。</value></data>
   <data name="FolderAppArgs" xml:space="preserve"><value>空欄ならフォルダーパスを1つの引数として渡します。指定する場合は {folder} を含めてください。VS CodeのCode.exe、Visual Studioのdevenv.exeは通常、空欄で使えます。ソリューションの自動検索は行いません。</value></data>
-  <data name="SearchParallelHelp" xml:space="preserve"><value>フォルダー調査と本文検索は別の処理です。本文並列数Nでは、rgがNスレッド、同時にOffice・PDFが最大N−1件を処理します（N=1では順番に処理）。初期値はローカル4・ネットワーク2です。ネットワークの応答が悪化する場合は減らしてください。</value></data>
+  <data name="SearchParallelHelp" xml:space="preserve"><value>全文検索では、rg終了後にフォルダー列挙とOffice・PDF検索で最大12枠を共有します。ネットワーク共有では検索開始時の配分を選べます。</value></data>
   <data name="HistoryRetentionHelp" xml:space="preserve"><value>保持件数を減らすと古い履歴から削除します。左側は最大100件を表示し、検索は保持している履歴が対象です。記録対象外は今後の訪問記録とzoxideへの送信に適用します。</value></data>
   <data name="ZoxideHelp" xml:space="preserve"><value>自前の履歴とzoxideは別々に保持します。同じパスは重複表示しません。過去の履歴や訪問回数の同期は行いません。記録と候補表示は、それぞれ独立して切り替えられます。</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-ZipはWindowsの旧メニュー、Office PDF BinderなどはWindows 11のメニューに表示されます。</value></data>
@@ -544,7 +565,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="SettingsReadFailed" xml:space="preserve"><value>設定を読み込めなかったため、上書きできません。</value></data>
   <data name="StartPathInvalid" xml:space="preserve"><value>開始フォルダーは絶対パスで指定してください。</value></data>
   <data name="SearchPathInvalid" xml:space="preserve"><value>検索ツールは絶対パスで指定してください。</value></data>
-  <data name="SearchNumbersInvalid" xml:space="preserve"><value>検索の並列数と制限時間を入力してください。</value></data>
+  <data name="SearchNumbersInvalid" xml:space="preserve"><value>検索の制限時間を入力してください。</value></data>
   <data name="ZoxidePathInvalid" xml:space="preserve"><value>zoxide.exeの絶対パスを指定してください。</value></data>
   <data name="RgPathInvalid" xml:space="preserve"><value>rg.exeの絶対パスを指定してください。</value></data>
   <data name="PowerShellPathInvalid" xml:space="preserve"><value>PowerShellは絶対パスで指定してください。</value></data>
@@ -655,6 +676,11 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="PermanentDelete" xml:space="preserve"><value>完全削除</value></data>
   <data name="EmptyRecycleBin" xml:space="preserve"><value>空にする</value></data>
   <data name="RecycleColumns" xml:space="preserve"><value>名前 / 元の場所 / 削除日時</value></data>
+  <data name="RecycleRestore" xml:space="preserve"><value>選択項目を復元</value></data>
+  <data name="RecycleFilter" xml:space="preserve"><value>名前・元の場所で絞り込み</value></data>
+  <data name="RecycleOriginalLocation" xml:space="preserve"><value>元の場所</value></data>
+  <data name="RecycleDeletedDate" xml:space="preserve"><value>削除日時</value></data>
+  <data name="GroupDeleted" xml:space="preserve"><value>削除日時でグループ化</value></data>
   <data name="Working" xml:space="preserve"><value>処理中…</value></data>
   <data name="OperationRefreshError" xml:space="preserve"><value>処理できませんでした。更新して状態を確認してください。
 </value></data>
@@ -738,9 +764,11 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="NoRedo" xml:space="preserve"><value>やり直せる操作はありません</value></data>
   <data name="NoUndo" xml:space="preserve"><value>元に戻せる操作はありません</value></data>
   <data name="UndoMoveHelp" xml:space="preserve"><value>移動した項目を元の場所に戻します。</value></data>
+  <data name="UndoDeleteHelp" xml:space="preserve"><value>ごみ箱に移動した項目を元の場所に戻します。</value></data>
   <data name="UndoCopyHelp" xml:space="preserve"><value>直前のコピーで作成した項目を削除します。コピー元は残ります。</value></data>
   <data name="Redo" xml:space="preserve"><value>やり直す</value></data>
   <data name="PortableDeleteHelp" xml:space="preserve"><value>スマートフォンの項目はごみ箱に入りません。フォルダーの内容も削除され、元に戻せません。</value></data>
+  <data name="RecycleDisabledDeleteHelp" xml:space="preserve"><value>ごみ箱を無効にしたドライブの項目が含まれています。その項目は完全に削除され、元に戻せません。削除しますか？</value></data>
   <data name="PortableDeleteCompleted" xml:space="preserve"><value>削除が完了しました</value></data>
   <data name="PartialDeleteWarning" xml:space="preserve"><value>一部が削除済みの場合があります。</value></data>
   <data name="PartialCopyWarning" xml:space="preserve"><value>一部がコピー済みの場合があります。</value></data>
@@ -753,6 +781,12 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
 </value></data>
   <data name="OpenFilesConfirm" xml:space="preserve"><value>{0}個のファイルを開きますか？</value></data>
   <data name="DeleteItemsConfirm" xml:space="preserve"><value>{0} 項目を完全に削除しますか？</value></data>
+  <data name="DeleteConfirmYes" xml:space="preserve"><value>はい</value></data>
+  <data name="DeleteFileTitle" xml:space="preserve"><value>ファイルの削除</value></data>
+  <data name="DeleteFolderTitle" xml:space="preserve"><value>フォルダーの削除</value></data>
+  <data name="DeleteSingleFileConfirm" xml:space="preserve"><value>このファイルを完全に削除しますか？</value></data>
+  <data name="DeleteSingleFolderConfirm" xml:space="preserve"><value>このフォルダーを完全に削除しますか？</value></data>
+  <data name="DeleteConfirmNo" xml:space="preserve"><value>いいえ</value></data>
   <data name="PreviewMetadata" xml:space="preserve"><value>{0}
 種類: {1}
 更新日時: {2}</value></data>
@@ -793,6 +827,22 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="SearchCsvHeader" xml:space="preserve"><value>名前,フルパス,種類,サイズ（バイト）,更新日時,一致対象,検索範囲,検索文字列,検索条件,検索状態</value></data>
   <data name="NewFolderName" xml:space="preserve"><value>新しいフォルダー</value></data>
   <data name="NewTextName" xml:space="preserve"><value>新しいテキスト文書</value></data>
+  <data name="ExcelWorkbook" xml:space="preserve"><value>Excel ブック</value></data>
+  <data name="WordDocument" xml:space="preserve"><value>Word 文書</value></data>
+  <data name="NewExcelName" xml:space="preserve"><value>新しい Excel ブック</value></data>
+  <data name="NewWordName" xml:space="preserve"><value>新しい Word 文書</value></data>
+  <data name="NewShellShortcut" xml:space="preserve"><value>ショートカット</value></data>
+  <data name="NewShortcutName" xml:space="preserve"><value>新しいショートカット</value></data>
+  <data name="CreateShortcut" xml:space="preserve"><value>ショートカットを作成</value></data>
+  <data name="ShortcutTarget" xml:space="preserve"><value>リンク先のパス</value></data>
+  <data name="ShortcutBrowseFile" xml:space="preserve"><value>ファイルを参照…</value></data>
+  <data name="ShortcutBrowseFolder" xml:space="preserve"><value>フォルダーを参照…</value></data>
+  <data name="PowerPointPresentation" xml:space="preserve"><value>PowerPoint プレゼンテーション</value></data>
+  <data name="NewPowerPointName" xml:space="preserve"><value>新しい PowerPoint プレゼンテーション</value></data>
+  <data name="NewItemOrder" xml:space="preserve"><value>新規作成メニューの表示順</value></data>
+  <data name="NewItemReset" xml:space="preserve"><value>新規作成の表示順を初期状態に戻す</value></data>
+  <data name="NewItemMoveUp" xml:space="preserve"><value>{0} を上に移動</value></data>
+  <data name="NewItemMoveDown" xml:space="preserve"><value>{0} を下に移動</value></data>
   <data name="MissingSearchToolsList" xml:space="preserve"><value>未設定の検索ツール: {0}</value></data>
   <data name="HistoryParent" xml:space="preserve"><value>訪問先の親フォルダー</value></data>
   <data name="HistoryZoxide" xml:space="preserve"><value>zoxideの履歴</value></data>
@@ -915,4 +965,26 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="ErrorExtractionExit" xml:space="preserve"><value>抽出ツール終了コード: {0}</value></data>
   <data name="ErrorOperationItem" xml:space="preserve"><value>処理できなかった項目: {0} (0x{1})</value></data>
   <data name="AddSelectedFavorite" xml:space="preserve"><value>選択したフォルダーをお気に入りに追加</value></data>
+  <data name="WaitingCount" xml:space="preserve"><value>待機中 {0}件</value></data>
+  <data name="OperationCanceling" xml:space="preserve"><value>中止中…</value></data>
+  <data name="StopOperation" xml:space="preserve"><value>中止</value></data>
+  <data name="OperationConfirmation" xml:space="preserve"><value>確認待ち</value></data>
+  <data name="OperationConfirmationCount" xml:space="preserve"><value>確認待ち {0}件</value></data>
+  <data name="OperationSkip" xml:space="preserve"><value>スキップ</value></data>
+  <data name="OperationReplace" xml:space="preserve"><value>置き換える</value></data>
+  <data name="OperationRecycle" xml:space="preserve"><value>ごみ箱へ移動</value></data>
+  <data name="CopyConflictPrompt" xml:space="preserve"><value>コピー先に同名のファイルが {0} 件あります。上書きしたファイルは、取り消し操作で上書き前の状態に戻せません。</value></data>
+  <data name="CopyUnsupportedConflict" xml:space="preserve"><value>フォルダーまたはリンクとの同名競合のためコピーをスキップしました: {0}</value></data>
+  <data name="PermanentDeletePrompt" xml:space="preserve"><value>{0} 件を完全に削除しますか？ごみ箱からは復元できません。</value></data>
+  <data name="RecycleDeletePrompt" xml:space="preserve"><value>{0} 件を Windows のごみ箱へ移動しますか？</value></data>
+  <data name="MoveConflictPrompt" xml:space="preserve"><value>移動先に同名の項目が {0} 件あります。上書きしたファイルは、取り消し操作で上書き前の状態に戻せません。同名フォルダーは結合されます。種類の異なる項目やリンクとの衝突はスキップできます。</value></data>
+  <data name="RenameExtensionPrompt" xml:space="preserve"><value>ファイルの拡張子を変更しますか？変更後は、関連付けられたアプリで開けなくなることがあります。</value></data>
+  <data name="EmptyRecycleBinPrompt" xml:space="preserve"><value>ごみ箱のすべての項目を完全に削除しますか？削除後は復元できません。</value></data>
+  <data name="OperationPermanentDeleteTitle" xml:space="preserve"><value>完全に削除しますか？</value></data>
+  <data name="OperationConflictTitle" xml:space="preserve"><value>同名の項目があります</value></data>
+  <data name="OperationExtensionTitle" xml:space="preserve"><value>拡張子を変更しますか？</value></data>
+  <data name="OperationBeforeRename" xml:space="preserve"><value>変更前</value></data>
+  <data name="OperationAfterRename" xml:space="preserve"><value>変更後</value></data>
+  <data name="OperationIncomingFile" xml:space="preserve"><value>コピー・移動元</value></data>
+  <data name="OperationExistingFile" xml:space="preserve"><value>既存の項目</value></data>
 </root>

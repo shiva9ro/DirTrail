@@ -57,6 +57,20 @@ internal static class SearchProcess
         return match.Success && int.TryParse(match.Groups[1].Value, out int count) ? count : null;
     }
 
+    internal static System.Text.RegularExpressions.Regex CreatePattern(string query, bool ignoreCase) =>
+        new(query, System.Text.RegularExpressions.RegexOptions.CultureInvariant |
+            (ignoreCase ? System.Text.RegularExpressions.RegexOptions.IgnoreCase : System.Text.RegularExpressions.RegexOptions.None),
+            TimeSpan.FromMilliseconds(250));
+
+    internal static async Task<bool> MatchTextAsync(string text, string query, bool ignoreCase,
+        System.Text.RegularExpressions.Regex? pattern, CancellationToken token)
+    {
+        using var reader = new StringReader(text);
+        return pattern is null
+            ? await ContainsAsync(reader, query, ignoreCase, token).ConfigureAwait(false)
+            : await RegexContainsAsync(reader, pattern, token).ConfigureAwait(false);
+    }
+
     // Keeps only the overlap needed to match a literal split across stdout chunks.
     internal static async Task<bool> ContainsAsync(TextReader reader, string query, bool ignoreCase, CancellationToken token)
     {
@@ -104,7 +118,7 @@ internal static class SearchProcess
     }
 
     public static async Task<bool> MatchAsync(string executable, string[] arguments, string query,
-        bool ignoreCase, bool ripgrep, int seconds, CancellationToken token, Action<string>? pathMatch = null, System.Text.RegularExpressions.Regex? pattern = null, bool allowNoMatchExit = false, Action<int>? filesSearched = null)
+        bool ignoreCase, bool ripgrep, int seconds, CancellationToken token, Action<string>? pathMatch = null, System.Text.RegularExpressions.Regex? pattern = null, bool allowNoMatchExit = false, Action<int>? filesSearched = null, Action<bool>? fileCompleted = null, Action<int>? exited = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (seconds > 0) timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600)));
@@ -156,17 +170,39 @@ internal static class SearchProcess
                 {
                     var buffer = new char[4096];
                     var path = new StringBuilder();
+                    var countText = new StringBuilder();
+                    string? countedPath = null;
                     int length;
                     while ((length = await process.StandardOutput.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
                     {
                         for (int i = 0; i < length; i++)
                         {
                             ct.ThrowIfCancellationRequested();
-                            if (buffer[i] == '\0') { if (path.Length > 0) pathMatch(path.ToString()); path.Clear(); }
+                            if (fileCompleted is not null && countedPath is not null)
+                            {
+                                if (buffer[i] == '\n')
+                                {
+                                    if (!int.TryParse(countText.ToString().TrimEnd('\r'), out int matches) || matches is < 0 or > 1)
+                                        throw new IOException("検索ツールの件数出力が不正です。");
+                                    fileCompleted(matches != 0);
+                                    if (matches != 0) pathMatch(countedPath);
+                                    countedPath = null;
+                                    countText.Clear();
+                                }
+                                else if (countText.Length < 16) countText.Append(buffer[i]);
+                                else throw new IOException("検索ツールの件数出力が長すぎます。");
+                            }
+                            else if (buffer[i] == '\0')
+                            {
+                                if (fileCompleted is not null) countedPath = path.ToString();
+                                else if (path.Length > 0) pathMatch(path.ToString());
+                                path.Clear();
+                            }
                             else if (path.Length < 32768) path.Append(buffer[i]);
                             else throw new IOException("検索ツールの出力パスが長すぎます。");
                         }
                     }
+                    if (countedPath is not null) throw new IOException("検索ツールの件数出力が途中で終了しました。");
                     if (filesSearched is not null && ParseRipgrepFilesSearched(path.ToString()) is int count)
                         filesSearched(count);
                 }
@@ -201,9 +237,17 @@ internal static class SearchProcess
             Stop();
             timeout.Cancel();
             try { await errors.ConfigureAwait(false); } catch (OperationCanceledException) { } catch (IOException) { }
-            // Never wait indefinitely for a process blocked in a network driver.
-            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
-            catch (TimeoutException) { }
+            if (exited is not null)
+            {
+                // The coordinator retains the search budget until this process exits.
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                exited(process.ExitCode);
+            }
+            else
+            {
+                try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
+                catch (TimeoutException) { }
+            }
         }
     }
 }

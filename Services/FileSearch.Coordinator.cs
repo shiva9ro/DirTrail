@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -12,12 +13,14 @@ using DirTrail.Models;
 namespace DirTrail.Services;
 
 internal sealed record SearchProgress(int Directories, int Files, int ContentTotal, int ContentCompleted,
-    int FailedFiles, bool EnumerationComplete, string TextStatus = "対象なし");
+    int FailedFiles, bool EnumerationComplete, string TextStatus = "対象なし", int TextCandidates = 0, int TextCompleted = 0, int TextSearched = -1);
 
 internal enum SearchMode { Names, Contents, Both }
+internal enum SearchTarget { All, Files, Folders }
 internal sealed record SearchOptions
 {
     public SearchMode Mode { get; init; }
+    public SearchTarget Target { get; init; }
     public bool UseRegex { get; init; }
     public const string DefaultContentExcludedExtensions = "jpg;jpeg;jpe;jfif;png;gif;bmp;tif;tiff;webp;heic;heif;avif;ico;mp4;m4v;mkv;avi;mov;wmv;mpeg;mpg;webm;mp3;wav;flac;aac;m4a;ogg;wma;exe;dll;sys;pdb;zip;7z;rar;gz;bz2;xz;tar;iso;msi;msix;msixbundle;appx;appxbundle";
     public string ContentExcludedExtensions { get; init; } = DefaultContentExcludedExtensions;
@@ -25,12 +28,14 @@ internal sealed record SearchOptions
     public int MaxResults { get; init; } = 1000;
     public bool Recursive { get; init; } = true;
     public bool IgnoreCase { get; init; } = true;
-    public int Parallelism { get; init; } = 4;
-    public int EnumerationParallelism { get; init; } = 2;
+    public const int MaxEnumerationParallelism = 12;
+    public int Parallelism { get; init; } = MaxEnumerationParallelism;
+    public int RipgrepThreads { get; init; } = 4;
+    public int PdfWorkerProcesses { get; init; } = 6;
+    public int PdfWorkerParallelism { get; init; } = 2;
+    public int EnumerationParallelism { get; init; } = MaxEnumerationParallelism;
     public int TimeoutSeconds { get; init; } = 30;
     public string Ripgrep { get; init; } = "";
-    public string Office { get; init; } = "";
-    public string Pdf { get; init; } = "";
 }
 
 internal static partial class FileSearch
@@ -49,12 +54,18 @@ internal static partial class FileSearch
             public void Dispose()
             {
                 long end = Stopwatch.GetTimestamp();
-                lock (owner.gate)
-                {
-                    owner.count++; owner.ticks += end - start;
-                    owner.maxTicks = Math.Max(owner.maxTicks, end - start);
-                    owner.lastTicks = Math.Max(owner.lastTicks, end);
-                }
+                owner.Record(end - start, end);
+            }
+        }
+        internal void RecordMilliseconds(double value) =>
+            Record((long)(value * Stopwatch.Frequency / 1000), Stopwatch.GetTimestamp());
+        private void Record(long duration, long end)
+        {
+            lock (gate)
+            {
+                count++; ticks += duration;
+                maxTicks = Math.Max(maxTicks, duration);
+                lastTicks = Math.Max(lastTicks, end);
             }
         }
         internal string Describe(long origin)
@@ -76,10 +87,8 @@ internal static partial class FileSearch
         }
     }
 
-    // Separate from normal folder navigation. A stuck SMB enumeration retains its slot;
-    // cancelling/restarting searches cannot create an unbounded number of blocked threads.
-    private static readonly SemaphoreSlim EnumerationGate = new(8);
-    private static readonly SemaphoreSlim WorkerGate = new(8);
+    // Hold through cleanup, even when the cancelled caller has already returned to the UI.
+    private static readonly SemaphoreSlim SearchGate = new(1, 1);
     private static readonly HashSet<string> OfficeExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".doc", ".docx", ".xls", ".xlsx", ".xlsm", ".ppt", ".pptx" };
     private static readonly HashSet<string> DeferredExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -87,13 +96,12 @@ internal static partial class FileSearch
 
     internal static string[] RequiredTools(SearchOptions options)
     {
-        if (options.Mode == SearchMode.Names) return Array.Empty<string>();
+        if (options.Target == SearchTarget.Folders || options.Mode == SearchMode.Names) return Array.Empty<string>();
         var extensions = ParseExtensions(options.Extensions);
         var excluded = ParseExtensions(options.ContentExcludedExtensions);
-        if (extensions.Count == 0) return new[] { "rg", "office-oxide", "pdftotext" };
-        return extensions.Where(ext => !excluded.Contains(ext) && !DeferredExtensions.Contains(ext))
-            .Select(ext => OfficeExtensions.Contains(ext) ? "office-oxide" : ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "pdftotext" : "rg")
-            .Distinct().ToArray();
+        return extensions.Count == 0 || extensions.Any(ext => !excluded.Contains(ext) && !DeferredExtensions.Contains(ext)
+            && !OfficeExtensions.Contains(ext) && !ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            ? new[] { "rg" } : Array.Empty<string>();
     }
 
     public static async Task<SearchReport> SearchAsync(string root, string query, SearchOptions options,
@@ -103,11 +111,18 @@ internal static partial class FileSearch
         if (string.IsNullOrEmpty(query) || query.Length > 4096) throw new ArgumentException("検索文字列は1～4,096文字で指定してください。");
         if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("検索先は絶対パスで指定してください。");
         if (options.MaxResults < 1 || options.MaxResults > 100000) throw new ArgumentException("検索上限は1～100,000件で指定してください。");
+        if (options.Target == SearchTarget.Folders)
+            options = options with { Mode = SearchMode.Names, Extensions = "", ContentExcludedExtensions = "" };
         ParseExtensions(options.Extensions);
         ParseExtensions(options.ContentExcludedExtensions);
         if (options.UseRegex) CreatePattern(query, options.IgnoreCase);
         // All filesystem/tool resolution and process creation runs away from the dispatcher.
-        Task<SearchReport> work = Task.Run(() => RunAsync(root, query, options, publish, token, progress), CancellationToken.None);
+        Task<SearchReport> work = Task.Run(async () =>
+        {
+            await SearchGate.WaitAsync(token).ConfigureAwait(false);
+            try { return await RunAsync(root, query, options, publish, token, progress).ConfigureAwait(false); }
+            finally { SearchGate.Release(); }
+        }, CancellationToken.None);
         try { return await work.WaitAsync(token).ConfigureAwait(false); }
         catch (OperationCanceledException)
         {
@@ -129,36 +144,74 @@ internal static partial class FileSearch
         long timingOrigin = Stopwatch.GetTimestamp();
         string searchId = Guid.NewGuid().ToString("N");
         var timings = new Dictionary<string, SearchTiming>();
-        foreach (string stage in new[] { "resolve", "enumerationIncludingQueue", "queueWrite", "enumerationGate", "contentGate", "globalContentGate", "rg", "office", "pdf", "publish" })
+        foreach (string stage in new[] { "resolve", "enumerationIncludingQueue", "directoryNext", "entryAttributes", "fileMetadata", "queueWrite", "enumerationGate", "contentGate", "phase1", "rg", "office", "officeWorkerStart", "officeExtract", "officeMatch", "pdf", "pdfWorkerStart", "pdfRoundTrip", "pdfExtract", "pdfMatch", "publish" })
             timings.Add(stage, new SearchTiming());
         long enumerationEndMs = -1;
-        AppLog.Write("search", $"started searchId={searchId} root={root} network={IsNetworkLocation(root)} mode={options.Mode} recursive={options.Recursive} regex={options.UseRegex} ignoreCase={options.IgnoreCase} extensions={options.Extensions} maxResults={options.MaxResults} queryLength={query.Length} enumerationParallelism={Math.Clamp(options.EnumerationParallelism, 1, 8)} contentParallelism={Math.Clamp(options.Parallelism, 1, 8)} timeoutSeconds={options.TimeoutSeconds}");
         var results = new Dictionary<string, SearchResult>(StringComparer.OrdinalIgnoreCase);
         var changes = new List<SearchResult>();
         object sync = new();
         bool limited = false;
-        int skipped = 0, failed = 0, scanned = 0, processStarts = 0, excludedFiles = 0;
+        int queuedPdfStarts = 0, officeWorkerStarts = 0;
+        int skipped = 0, failed = 0, scanned = 0, processStarts = 0, excludedFiles = 0, unsupportedFiles = 0;
         int directories = 0, files = 0, contentTotal = 0, contentCompleted = 0;
         bool enumerationComplete = false;
         string textStatus = "対象なし";
         int textCandidates = 0;
         int rgFilesSearched = -1;
-        int parallelism = Math.Clamp(options.Parallelism, 1, 8);
-        using var contentSlots = new SemaphoreSlim(parallelism);
+        int rgFilesCompleted = 0;
+        const int totalSlots = SearchOptions.MaxEnumerationParallelism;
+        int parallelism = Math.Clamp(options.Parallelism, 1, totalSlots);
+        bool mayExtractDocuments = options.Mode != SearchMode.Names && (extensions.Count == 0 || extensions.Any(ext => !excludedContent.Contains(ext) &&
+            (OfficeExtensions.Contains(ext) || ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase))));
+        bool needsRg = options.Mode != SearchMode.Names && (extensions.Count == 0 || extensions.Any(ext =>
+            !OfficeExtensions.Contains(ext) && !DeferredExtensions.Contains(ext) && !ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+            && !excludedContent.Contains(ext)));
         var unavailable = new HashSet<string>();
-        string? rg, office, pdf;
+        string? rg;
         using (timings["resolve"].Measure())
+            rg = needsRg ? SearchTools.Resolve("rg", options.Ripgrep) : null;
+        if (needsRg)
         {
-            rg = options.Mode == SearchMode.Names ? null : SearchTools.Resolve("rg", options.Ripgrep);
-            office = options.Mode == SearchMode.Names ? null : SearchTools.Resolve("office-oxide", options.Office);
-            pdf = options.Mode == SearchMode.Names ? null : SearchTools.Resolve("pdftotext", options.Pdf);
+            textStatus = rg is null ? "未設定" : "待機中";
+            if (rg is null) unavailable.Add("rg");
+        }
+        int rgThreads = rg is null ? 0 : Math.Clamp(options.RipgrepThreads, 1, totalSlots - 1);
+        int initialPhase1Slots = Math.Min(parallelism, totalSlots - rgThreads);
+        int enumerationParallelism = Math.Clamp(options.EnumerationParallelism, 1,
+            mayExtractDocuments && initialPhase1Slots > 1 ? initialPhase1Slots - 1 : initialPhase1Slots);
+        int pdfLanes = Math.Min(parallelism, Math.Clamp(options.PdfWorkerParallelism, 1, 8));
+        int pdfProcesses = Math.Min((parallelism + pdfLanes - 1) / pdfLanes, Math.Clamp(options.PdfWorkerProcesses, 1, 8));
+        AppLog.Write("search", $"started searchId={searchId} root={root} network={IsNetworkLocation(root)} mode={options.Mode} target={options.Target} recursive={options.Recursive} regex={options.UseRegex} ignoreCase={options.IgnoreCase} extensions={options.Extensions} maxResults={options.MaxResults} queryLength={query.Length} enumerationParallelism={enumerationParallelism} contentParallelism={parallelism} timeoutSeconds={options.TimeoutSeconds}");
+        var pdfWorkers = new PdfSearchWorkers(pdfProcesses, pdfLanes, timings);
+        using var pdfCancellation = ct.Register(() => _ = Task.Run(pdfWorkers.Stop));
+        using var currentProcess = Process.GetCurrentProcess();
+        var initialCpu = currentProcess.TotalProcessorTime;
+        long parentWorkingSet = currentProcess.WorkingSet64;
+        long parentPeakWorkingSet = parentWorkingSet, combinedPeakWorkingSet = parentWorkingSet;
+        using var phase1Slots = new SemaphoreSlim(initialPhase1Slots, parallelism);
+        int activePhase1 = 0, peakPhase1 = 0;
+        int? rgExitCode = null;
+        async Task AcquirePhase1Async(string stage, CancellationToken cancellation)
+        {
+            using (timings[stage].Measure())
+                await phase1Slots.WaitAsync(cancellation).ConfigureAwait(false);
+            int active = Interlocked.Increment(ref activePhase1);
+            int peak;
+            do { peak = Volatile.Read(ref peakPhase1); }
+            while (active > peak && Interlocked.CompareExchange(ref peakPhase1, active, peak) != peak);
+        }
+        void ReleasePhase1()
+        {
+            Interlocked.Decrement(ref activePhase1);
+            phase1Slots.Release();
         }
         Channel<FileItem> MakeQueue() => Channel.CreateBounded<FileItem>(new BoundedChannelOptions(256)
             { SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
         var pdfQueue = MakeQueue(); var officeQueue = MakeQueue();
         void ReportProgress() => progress?.Invoke(new(Volatile.Read(ref directories), Volatile.Read(ref files),
             Volatile.Read(ref contentTotal), Volatile.Read(ref contentCompleted), Volatile.Read(ref failed),
-            Volatile.Read(ref enumerationComplete), Volatile.Read(ref textStatus)));
+            Volatile.Read(ref enumerationComplete), Volatile.Read(ref textStatus),
+            Volatile.Read(ref textCandidates), Volatile.Read(ref rgFilesCompleted), Volatile.Read(ref rgFilesSearched)));
         void Add(FileItem item, bool name, bool content)
         {
             lock (sync)
@@ -198,18 +251,27 @@ internal static partial class FileSearch
                     {
                         await ready.WaitAsync(finished.Token).ConfigureAwait(false);
                         if (!pending.TryDequeue(out var directory)) continue;
-                        using (timings["enumerationGate"].Measure())
-                            await EnumerationGate.WaitAsync(finished.Token).ConfigureAwait(false);
-                        using var directoryTiming = timings["enumerationIncludingQueue"].Measure();
+                        bool holdsSlot = false;
                         try
                         {
-                            foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", new EnumerationOptions
-                                { IgnoreInaccessible = false, AttributesToSkip = FileAttributes.System }))
+                            await AcquirePhase1Async("enumerationGate", finished.Token).ConfigureAwait(false);
+                            holdsSlot = true;
+                            using var directoryTiming = timings["enumerationIncludingQueue"].Measure();
+                            using var entries = new DirectoryInfo(directory).EnumerateFileSystemInfos("*", new EnumerationOptions
+                                { IgnoreInaccessible = false, AttributesToSkip = FileAttributes.System }).GetEnumerator();
+                            while (true)
                             {
+                                FileSystemInfo entry;
+                                using (timings["directoryNext"].Measure())
+                                {
+                                    if (!entries.MoveNext()) break;
+                                    entry = entries.Current;
+                                }
                                 ct.ThrowIfCancellationRequested();
                                 try
                                 {
-                                    var attr = entry.Attributes;
+                                    FileAttributes attr;
+                                    using (timings["entryAttributes"].Measure()) attr = entry.Attributes;
                                     bool folder = (attr & FileAttributes.Directory) != 0;
                                     if (folder && options.Recursive && (attr & FileAttributes.ReparsePoint) == 0)
                                     {
@@ -217,25 +279,46 @@ internal static partial class FileSearch
                                         pending.Enqueue(entry.FullName); ready.Release();
                                     }
                                     if (!folder) Interlocked.Increment(ref files);
+                                    if ((folder && options.Target == SearchTarget.Files) ||
+                                        (!folder && options.Target == SearchTarget.Folders)) continue;
                                     if (extensions.Count > 0 && (folder || !extensions.Contains(Path.GetExtension(entry.Name)))) continue;
                                     bool nameMatched = options.Mode != SearchMode.Contents && (pattern is not null ? pattern.IsMatch(entry.Name) : entry.Name.Contains(query,
                                         options.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
                                     string extension = Path.GetExtension(entry.Name);
+                                    if (!folder && options.Mode != SearchMode.Names && DeferredExtensions.Contains(extension))
+                                        Interlocked.Increment(ref unsupportedFiles);
                                     bool extract = !folder && options.Mode != SearchMode.Names && !DeferredExtensions.Contains(extension);
                                     if (extract && excludedContent.Contains(extension)) { Interlocked.Increment(ref excludedFiles); extract = false; }
                                     if (extract && !OfficeExtensions.Contains(extension) && !extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
                                     { Interlocked.Increment(ref textCandidates); extract = false; }
                                     // UNC metadata can require extra SMB requests. Only read it for a visible hit or an extracted document.
                                     if (!nameMatched && !extract) continue;
+                                    DateTime modified;
+                                    long size;
+                                    using (timings["fileMetadata"].Measure())
+                                    {
+                                        modified = entry.LastWriteTime;
+                                        size = entry is FileInfo f ? f.Length : 0;
+                                    }
                                     var item = new FileItem { FullPath = entry.FullName, Name = entry.Name, IsDirectory = folder,
-                                        Attributes = attr, Modified = entry.LastWriteTime, Size = entry is FileInfo f ? f.Length : 0 };
+                                        Attributes = attr, Modified = modified, Size = size };
                                     if (nameMatched) Add(item, true, false);
                                     if (extract)
                                     {
-                                        var destination = Tool(item) == "office-oxide" ? officeQueue : pdfQueue;
+                                        var destination = OfficeExtensions.Contains(extension) ? officeQueue : pdfQueue;
                                         Interlocked.Increment(ref contentTotal);
                                         using (timings["queueWrite"].Measure())
-                                            await destination.Writer.WriteAsync(item, ct).ConfigureAwait(false);
+                                        {
+                                            if (!destination.Writer.TryWrite(item))
+                                            {
+                                                // A full queue needs a document consumer to take a slot.
+                                                ReleasePhase1();
+                                                holdsSlot = false;
+                                                await destination.Writer.WriteAsync(item, ct).ConfigureAwait(false);
+                                                await AcquirePhase1Async("enumerationGate", finished.Token).ConfigureAwait(false);
+                                                holdsSlot = true;
+                                            }
+                                        }
                                     }
                                 }
                                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -248,7 +331,7 @@ internal static partial class FileSearch
                         finally
                         {
                             // A synchronous SMB call keeps its slot until it actually returns.
-                            EnumerationGate.Release();
+                            if (holdsSlot) ReleasePhase1();
                             if (Interlocked.Decrement(ref outstanding) == 0) finished.Cancel();
                         }
                     }
@@ -258,7 +341,7 @@ internal static partial class FileSearch
             }
             try
             {
-                await Task.WhenAll(Enumerable.Range(0, Math.Clamp(options.EnumerationParallelism, 1, 8))
+                await Task.WhenAll(Enumerable.Range(0, enumerationParallelism)
                     .Select(_ => Task.Run(WalkAsync))).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 Volatile.Write(ref enumerationComplete, true);
@@ -269,92 +352,215 @@ internal static partial class FileSearch
                 pdfQueue.Writer.TryComplete(); officeQueue.Writer.TryComplete();
             }
         }
-        string Tool(FileItem item)
+        async Task SearchOneAsync(FileItem item, int pdfWorker)
         {
             string ext = Path.GetExtension(item.Name);
-            return OfficeExtensions.Contains(ext) ? "office-oxide" : ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "pdftotext" : "rg";
-        }
-        async Task SearchOneAsync(FileItem item)
-        {
-            string ext = Path.GetExtension(item.Name);
-            if (DeferredExtensions.Contains(ext)) return;
-            string tool = Tool(item);
-            string? executable = tool == "office-oxide" ? office : tool == "pdftotext" ? pdf : rg;
-            if (executable is null) { lock (sync) unavailable.Add(tool); Interlocked.Increment(ref failed); Interlocked.Increment(ref scanned); return; }
+            const string tool = "pdf";
             try
             {
-                string[] arguments = tool == "office-oxide" ? new[] { "text", item.FullPath }
-                    : new[] { "-enc", "UTF-8", item.FullPath, "-" };
-                Interlocked.Increment(ref processStarts);
-                using var processTiming = timings[tool == "office-oxide" ? "office" : "pdf"].Measure();
-                if (await SearchProcess.MatchAsync(executable, arguments, query, options.IgnoreCase, false,
-                    options.TimeoutSeconds, ct, pattern: pattern).ConfigureAwait(false)) Add(item, false, true);
+                using var measurement = timings[tool].Measure();
+                bool matched = await pdfWorkers.MatchAsync(pdfWorker, item.FullPath, query, options, ct).ConfigureAwait(false);
+                if (matched) Add(item, false, true);
             }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
             {
                 Interlocked.Increment(ref failed);
-                AppLog.Write("search", $"file failed tool={tool} extension={ext} type={ex.GetType().Name} hresult={ex.HResult:X8} path={item.FullPath}");
+                AppLog.Write("search", $"file failed tool={tool} extension={ext} type={ex.GetType().Name} hresult={ex.HResult:X8} path={item.FullPath} error={ex.GetBaseException().Message}");
             }
             finally { Interlocked.Increment(ref scanned); }
         }
-        async Task SearchTextAsync()
+        async Task RunQueuedDocumentsAsync(ChannelReader<FileItem> documents, int lanes, string tool)
         {
-            if (options.Mode == SearchMode.Names || (extensions.Count > 0 && extensions.All(ext =>
-                OfficeExtensions.Contains(ext) || DeferredExtensions.Contains(ext) || ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || excludedContent.Contains(ext)))) return;
-            if (rg is null) { lock (sync) unavailable.Add("rg"); Volatile.Write(ref textStatus, "未設定"); return; }
-            Volatile.Write(ref textStatus, "待機中");
+            if (!await documents.WaitToReadAsync(ct).ConfigureAwait(false)) return;
+
+            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "DirTrail.PdfWorker.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true,
+                StandardInputEncoding = new System.Text.UTF8Encoding(false), StandardOutputEncoding = System.Text.Encoding.UTF8
+            };
+            start.ArgumentList.Add(lanes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            start.ArgumentList.Add(tool + "-queue");
+            Process process;
+            using (timings[tool + "WorkerStart"].Measure())
+                process = Process.Start(start) ?? throw new IOException($"{tool} worker could not start.");
+            using var child = process;
+            Interlocked.Increment(ref processStarts);
+            if (tool == "office") Interlocked.Increment(ref officeWorkerStarts);
+            else Interlocked.Increment(ref queuedPdfStarts);
+            using var measurement = timings[tool].Measure();
+            using var stopChild = ct.Register(() =>
+            {
+                try { if (!child.HasExited) child.Kill(); }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+            });
+            using var feedStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var feedToken = feedStop.Token;
+            // Keep jobs available to the child without buffering the entire search.
+            using var credits = new SemaphoreSlim(lanes * 4);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var pending = new ConcurrentDictionary<long, FileItem>();
+            var deadlineLock = new object();
+            void UpdateDeadline()
+            {
+                // An idle worker waiting for enumeration has no work to time out.
+                if (options.TimeoutSeconds > 0)
+                    timeout.CancelAfter(pending.IsEmpty ? Timeout.InfiniteTimeSpan :
+                        TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 3600)));
+            }
+
+            long next = 0;
+            async Task FeedAsync()
+            {
+                var input = child.StandardInput;
+                input.AutoFlush = false;
+                await input.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(
+                    new PdfSearchProtocol.DocumentQuery(query, options.IgnoreCase, options.UseRegex))).ConfigureAwait(false);
+                while (await documents.WaitToReadAsync(feedToken).ConfigureAwait(false))
+                {
+                    await credits.WaitAsync(feedToken).ConfigureAwait(false);
+                    do
+                    {
+                        if (!documents.TryRead(out var item))
+                        {
+                            credits.Release();
+                            break;
+                        }
+                        long id = ++next;
+                        lock (deadlineLock)
+                        {
+                            bool wasEmpty = pending.IsEmpty;
+                            pending.TryAdd(id, item);
+                            if (wasEmpty) UpdateDeadline();
+                        }
+                        await input.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(
+                            new PdfSearchProtocol.DocumentPath(id, item.FullPath))).ConfigureAwait(false);
+                    } while (credits.Wait(0));
+                    await input.FlushAsync(feedToken).ConfigureAwait(false);
+                }
+                await input.FlushAsync(feedToken).ConfigureAwait(false);
+                await input.WriteLineAsync(string.Empty).ConfigureAwait(false);
+                await input.FlushAsync(feedToken).ConfigureAwait(false);
+            }
+            async Task ReceiveAsync()
+            {
+                while (true)
+                {
+                    string? line = await child.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+                    if (line is null) break;
+                    var batch = System.Text.Json.JsonSerializer.Deserialize<PdfSearchProtocol.Response[]>(line)
+                        ?? throw new IOException("Invalid Office worker response.");
+                    foreach (var response in batch)
+                    {
+                        if (!pending.TryRemove(response.Id, out var item))
+                            throw new IOException("Unknown Office worker response.");
+                        timings[tool + "Extract"].RecordMilliseconds(response.ExtractMs);
+                        timings[tool + "Match"].RecordMilliseconds(response.MatchMs);
+                        if (response.Error is not null)
+                        {
+                            Interlocked.Increment(ref failed);
+                            AppLog.Write("search", $"file failed tool={tool} path={item.FullPath} error={response.Error}");
+                        }
+                        else if (response.Matched) Add(item, false, true);
+                        Interlocked.Increment(ref scanned);
+                        Interlocked.Increment(ref contentCompleted);
+                    }
+                    lock (deadlineLock) UpdateDeadline();
+                    credits.Release(batch.Length);
+                }
+            }
+            var feed = FeedAsync();
+            var receive = ReceiveAsync();
             try
             {
-                using (timings["contentGate"].Measure())
-                    await contentSlots.WaitAsync(ct).ConfigureAwait(false);
-                try
+                var first = await Task.WhenAny(feed, receive).ConfigureAwait(false);
+                await first.ConfigureAwait(false);
+                if (first == receive && (!pending.IsEmpty || !documents.Completion.IsCompleted))
+                    throw new IOException("Document worker ended before input completed.");
+                await Task.WhenAll(feed, receive).ConfigureAwait(false);
+                await child.WaitForExitAsync(ct).ConfigureAwait(false);
+                if (child.ExitCode != 0 || !pending.IsEmpty)
+                    throw new IOException("Document worker ended before all documents were processed.");
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is OperationCanceledException or IOException or InvalidOperationException or Win32Exception or System.Text.Json.JsonException)
+            {
+                AppLog.Write("search", $"worker failed tool={tool} error={ex.Message}");
+                if (tool == "pdf") throw;
+            }
+            finally
+            {
+                feedStop.Cancel();
+                if (!child.HasExited) child.Kill();
+                try { await Task.WhenAll(feed, receive).ConfigureAwait(false); }
+                catch (Exception) { }
+                await child.WaitForExitAsync().ConfigureAwait(false);
+            }
+            ct.ThrowIfCancellationRequested();
+            if (!pending.IsEmpty)
+            {
+                Interlocked.Add(ref failed, pending.Count);
+                Interlocked.Add(ref scanned, pending.Count);
+                Interlocked.Add(ref contentCompleted, pending.Count);
+            }
+            // Drain jobs that cannot be dispatched after the worker has failed.
+            if (tool == "office")
+            {
+                await foreach (var _ in documents.ReadAllAsync(ct).ConfigureAwait(false))
                 {
-                    using (timings["globalContentGate"].Measure())
-                        await WorkerGate.WaitAsync(ct).ConfigureAwait(false);
+                    Interlocked.Increment(ref failed);
+                    Interlocked.Increment(ref scanned);
+                    Interlocked.Increment(ref contentCompleted);
+                }
+            }
+        }
+        async Task SearchTextAsync()
+        {
+            if (rg is null) return;
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                Volatile.Write(ref textStatus, "検索中");
+                var args = new List<string> { "--no-config", "--hidden", "--no-ignore", "--no-follow",
+                    "--no-binary", "--encoding", "auto", "--count", "--include-zero", "--max-count", "1", "--stats", "--null", "--color", "never", "--threads", rgThreads.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+                if (options.UseRegex) { args.Add("--engine"); args.Add("auto"); }
+                else args.Add("--fixed-strings");
+                if (options.IgnoreCase) args.Add("--ignore-case");
+                if (!options.Recursive) { args.Add("--max-depth"); args.Add("1"); }
+                // File types filter files only; globs would also prune folders named e.g. archive.pdf.
+                string ExtensionGlob(string ext) => "*" + string.Concat(ext.Select(c => char.IsLetter(c)
+                    ? $"[{char.ToLowerInvariant(c)}{char.ToUpperInvariant(c)}]" : c.ToString()));
+                if (extensions.Count > 0)
+                {
+                    foreach (string ext in extensions) { args.Add("--type-add"); args.Add("dirtrailinclude:" + ExtensionGlob(ext)); }
+                    args.Add("--type"); args.Add("dirtrailinclude");
+                }
+                foreach (string ext in excludedContent.Concat(OfficeExtensions).Concat(DeferredExtensions).Append(".pdf").Distinct(StringComparer.OrdinalIgnoreCase))
+                { args.Add("--type-add"); args.Add("dirtrailexclude:" + ExtensionGlob(ext)); }
+                args.Add("--type-not"); args.Add("dirtrailexclude");
+                args.Add("--"); args.Add(query); args.Add(root);
+                var loggedArgs = args.ToArray();
+                loggedArgs[^2] = "<query>";
+                AppLog.Write("search", $"text started searchId={searchId} threads={rgThreads} args={System.Text.Json.JsonSerializer.Serialize(loggedArgs)}");
+                Interlocked.Increment(ref processStarts);
+                using var processTiming = timings["rg"].Measure();
+                // The timeout setting is per extracted document, not for a complete directory search.
+                await SearchProcess.MatchAsync(rg, args.ToArray(), query, options.IgnoreCase, true, 0, ct, path =>
+                {
                     try
                     {
-                        Volatile.Write(ref textStatus, "検索中");
-                        var args = new List<string> { "--no-config", "--hidden", "--no-ignore", "--no-follow",
-                            "--no-binary", "--encoding", "auto", "--files-with-matches", "--stats", "--null", "--color", "never", "--threads", parallelism.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-                        if (options.UseRegex) { args.Add("--engine"); args.Add("auto"); }
-                        else args.Add("--fixed-strings");
-                        if (options.IgnoreCase) args.Add("--ignore-case");
-                        if (!options.Recursive) { args.Add("--max-depth"); args.Add("1"); }
-                        // File types filter files only; globs would also prune folders named e.g. archive.pdf.
-                        string ExtensionGlob(string ext) => "*" + string.Concat(ext.Select(c => char.IsLetter(c)
-                            ? $"[{char.ToLowerInvariant(c)}{char.ToUpperInvariant(c)}]" : c.ToString()));
-                        if (extensions.Count > 0)
-                        {
-                            foreach (string ext in extensions) { args.Add("--type-add"); args.Add("dirtrailinclude:" + ExtensionGlob(ext)); }
-                            args.Add("--type"); args.Add("dirtrailinclude");
-                        }
-                        foreach (string ext in excludedContent.Concat(OfficeExtensions).Concat(DeferredExtensions).Append(".pdf").Distinct(StringComparer.OrdinalIgnoreCase))
-                        { args.Add("--type-add"); args.Add("dirtrailexclude:" + ExtensionGlob(ext)); }
-                        args.Add("--type-not"); args.Add("dirtrailexclude");
-                        args.Add("--"); args.Add(query); args.Add(root);
-                        AppLog.Write("search", $"text started searchId={searchId} threads={parallelism}");
-                        Interlocked.Increment(ref processStarts);
-                        using var processTiming = timings["rg"].Measure();
-                        // The timeout setting is per extracted document, not for a complete directory search.
-                        await SearchProcess.MatchAsync(rg, args.ToArray(), query, options.IgnoreCase, true, 0, ct, path =>
-                        {
-                            try
-                            {
-                                var info = new FileInfo(path);
-                                if ((info.Attributes & FileAttributes.System) != 0) return;
-                                Add(new FileItem { FullPath = info.FullName, Name = info.Name, IsDirectory = false,
-                                    Attributes = info.Attributes, Modified = info.LastWriteTime, Size = info.Length }, false, true);
-                            }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                            { Interlocked.Increment(ref failed); AppLog.Write("search", $"text match metadata failed type={ex.GetType().Name} path={path}"); }
-                        }, filesSearched: count => Volatile.Write(ref rgFilesSearched, count)).ConfigureAwait(false);
-                        AppLog.Write("search", $"text files-searched searchId={searchId} dotNetCandidates={textCandidates} rgFilesSearched={rgFilesSearched}");
-                        Volatile.Write(ref textStatus, "完了");
+                        var info = new FileInfo(path);
+                        if ((info.Attributes & FileAttributes.System) != 0) return;
+                        Add(new FileItem { FullPath = info.FullName, Name = info.Name, IsDirectory = false,
+                            Attributes = info.Attributes, Modified = info.LastWriteTime, Size = info.Length }, false, true);
                     }
-                    finally { WorkerGate.Release(); }
-                }
-                finally { contentSlots.Release(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    { Interlocked.Increment(ref failed); AppLog.Write("search", $"text match metadata failed type={ex.GetType().Name} path={path}"); }
+                }, filesSearched: count => Volatile.Write(ref rgFilesSearched, count),
+                    fileCompleted: _ => Interlocked.Increment(ref rgFilesCompleted),
+                    exited: code => rgExitCode = code).ConfigureAwait(false);
+                AppLog.Write("search", $"text files-searched searchId={searchId} dotNetCandidatesSoFar={Volatile.Read(ref textCandidates)} rgFilesCompleted={rgFilesCompleted} rgFilesSearched={rgFilesSearched}");
+                Volatile.Write(ref textStatus, "完了");
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
@@ -365,44 +571,102 @@ internal static partial class FileSearch
             }
             catch { stop.Cancel(); throw; }
         }
-        async Task WorkerAsync(Channel<FileItem> source)
+        async Task WorkerAsync(Channel<FileItem> source, int pdfWorker)
         {
             try
             {
                 while (await source.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
                 {
-                    using (timings["contentGate"].Measure())
-                        await contentSlots.WaitAsync(ct).ConfigureAwait(false);
+                    await AcquirePhase1Async("contentGate", ct).ConfigureAwait(false);
                     try
                     {
-                        using (timings["globalContentGate"].Measure())
-                            await WorkerGate.WaitAsync(ct).ConfigureAwait(false);
-                        try
+                        if (source.Reader.TryRead(out var item))
                         {
-                            if (source.Reader.TryRead(out var item))
-                            {
-                                try { await SearchOneAsync(item).ConfigureAwait(false); }
-                                finally { Interlocked.Increment(ref contentCompleted); }
-                            }
+                            try { await SearchOneAsync(item, pdfWorker).ConfigureAwait(false); }
+                            finally { Interlocked.Increment(ref contentCompleted); }
                         }
-                        finally { WorkerGate.Release(); }
                     }
-                    finally { contentSlots.Release(); }
+                    finally { ReleasePhase1(); }
                 }
             }
             catch { stop.Cancel(); throw; }
         }
-        Task producer = Task.Run(EnumerateAsync);
-        Task textSearch = SearchTextAsync();
-        Task workers = Task.WhenAll(new[] { pdfQueue, officeQueue }
-            .SelectMany(queue => Enumerable.Range(0, parallelism).Select(_ => WorkerAsync(queue))));
-        Task all = Task.WhenAll(producer, workers, textSearch);
+        long phase1StartMs = -1, phase1EndMs = -1, phase2StartMs = -1, phase2EndMs = -1;
+        async Task RunDocumentSearchAsync()
+        {
+            phase1StartMs = timer.ElapsedMilliseconds;
+            AppLog.Write("search", $"phase=1 started searchId={searchId} workerLimit={parallelism}");
+            using (timings["phase1"].Measure())
+            {
+                Task producer = Task.Run(EnumerateAsync);
+                IEnumerable<Task> pdfTasks =
+#if PDF_QUEUE_BENCHMARK
+                    Enumerable.Range(0, pdfProcesses)
+                        .Select(worker => Task.Run(async () =>
+                        {
+                            try
+                            {
+                                // Leave one worker group of CPU capacity for enumeration.
+                                if (pdfProcesses > 1 && worker == pdfProcesses - 1)
+                                    await producer.WaitAsync(ct).ConfigureAwait(false);
+                                await RunQueuedDocumentsAsync(pdfQueue.Reader, pdfLanes, "pdf").ConfigureAwait(false);
+                            }
+                            catch { stop.Cancel(); throw; }
+                        }));
+#else
+                    Enumerable.Range(0, Math.Min(parallelism, pdfProcesses * pdfLanes))
+                        .Select(worker => Task.Run(() => WorkerAsync(pdfQueue, worker)));
+#endif
+                Task workers = mayExtractDocuments
+                    ? Task.WhenAll(Enumerable.Range(0, Math.Min(parallelism, pdfProcesses * pdfLanes))
+                        .Select(worker => Task.Run(() => WorkerAsync(pdfQueue, worker)))
+                        .Append(Task.Run(async () =>
+                        {
+                            try { await RunQueuedDocumentsAsync(officeQueue.Reader, initialPhase1Slots, "office").ConfigureAwait(false); }
+                            catch { stop.Cancel(); throw; }
+                        })))
+                    : Task.CompletedTask;
+                try { await Task.WhenAll(producer, workers).ConfigureAwait(false); }
+                finally
+                {
+                    SampleMemory();
+                    pdfWorkers.Dispose();
+                    phase1EndMs = timer.ElapsedMilliseconds;
+                    AppLog.Write("search", $"phase=1 ended searchId={searchId} elapsedMs={phase1EndMs - phase1StartMs} files={files} documents={contentCompleted}/{contentTotal} peakWorkers={peakPhase1} cancelled={ct.IsCancellationRequested}");
+                }
+            }
+        }
+        int? discoveredDocumentsRemainingAtRgEnd = null;
+        async Task RunRipgrepAsync()
+        {
+            ct.ThrowIfCancellationRequested();
+            phase2StartMs = timer.ElapsedMilliseconds;
+            try { await SearchTextAsync().ConfigureAwait(false); }
+            finally
+            {
+                phase2EndMs = timer.ElapsedMilliseconds;
+                discoveredDocumentsRemainingAtRgEnd = Math.Max(0, Volatile.Read(ref contentTotal) - Volatile.Read(ref contentCompleted));
+                if (!ct.IsCancellationRequested && parallelism > initialPhase1Slots)
+                    phase1Slots.Release(parallelism - initialPhase1Slots);
+                AppLog.Write("search", $"phase=2 ended searchId={searchId} elapsedMs={phase2EndMs - phase2StartMs} exitCode={rgExitCode} cancelled={ct.IsCancellationRequested}");
+            }
+        }
+        Task documentSearch = RunDocumentSearchAsync();
+        Task all = rg is null ? documentSearch : Task.WhenAll(documentSearch, Task.Run(RunRipgrepAsync));
         long lastProgress = -1000;
+        void SampleMemory()
+        {
+            currentProcess.Refresh();
+            long workingSet = currentProcess.WorkingSet64;
+            parentPeakWorkingSet = Math.Max(parentPeakWorkingSet, workingSet);
+            combinedPeakWorkingSet = Math.Max(combinedPeakWorkingSet, workingSet + pdfWorkers.SampleWorkingSet());
+        }
         try
         {
             while (!all.IsCompleted)
             {
                 await Task.WhenAny(all, Task.Delay(100, ct)).ConfigureAwait(false);
+                SampleMemory();
                 Flush();
                 if (timer.ElapsedMilliseconds - lastProgress >= 1000) { ReportProgress(); lastProgress = timer.ElapsedMilliseconds; }
                 if (ct.IsCancellationRequested) break;
@@ -418,19 +682,36 @@ internal static partial class FileSearch
         }
         finally
         {
+            SampleMemory();
             stop.Cancel();
+            if (!all.IsCompleted)
+            {
+                try { await all.ConfigureAwait(false); }
+                catch (Exception) { } // The original exception still propagates.
+            }
+            processStarts += pdfWorkers.Starts;
+            currentProcess.Refresh();
             Flush();
             ReportProgress();
-            AppLog.Write("search", $"completed strategy=rg-directory elapsedMs={timer.ElapsedMilliseconds} hits={results.Count} scanned={scanned} directories={directories} files={files} contentCompleted={contentCompleted}/{contentTotal} processStarts={processStarts} enumerationParallelism={Math.Clamp(options.EnumerationParallelism, 1, 8)} contentParallelism={parallelism} failed={failed} skippedDirectories={skipped} cancelled={token.IsCancellationRequested} limited={limited} searchId={searchId} enumerationEndMs={enumerationEndMs} excludedContentFiles={excludedFiles} textCandidates={textCandidates} textStatus={textStatus}");
+            AppLog.Write("search", $"completed strategy=rg-directory elapsedMs={timer.ElapsedMilliseconds} hits={results.Count} scanned={scanned} directories={directories} files={files} contentCompleted={contentCompleted}/{contentTotal} processStarts={processStarts} enumerationParallelism={enumerationParallelism} contentParallelism={parallelism} failed={failed} skippedDirectories={skipped} cancelled={token.IsCancellationRequested} limited={limited} searchId={searchId} enumerationEndMs={enumerationEndMs} excludedContentFiles={excludedFiles} textCandidates={textCandidates} textStatus={textStatus}");
             // One record per run makes UNC parallelism comparisons possible without combining rotated log files.
             // Stage cumulative durations overlap; elapsedMs and enumerationEndMs are wall-clock measurements.
             AppLog.Write("search-benchmark", System.Text.Json.JsonSerializer.Serialize(new {
                 searchId, root, network = IsNetworkLocation(root), mode = options.Mode.ToString(),
                 options.Recursive, options.UseRegex, options.IgnoreCase, options.Extensions,
-                queryLength = query.Length, enumerationParallelism = Math.Clamp(options.EnumerationParallelism, 1, 8),
-                contentParallelism = parallelism, elapsedMs = timer.ElapsedMilliseconds, enumerationEndMs,
+                queryLength = query.Length, enumerationParallelism,
+                contentParallelism = parallelism, initialPhase1Slots, phase1PeakWorkers = peakPhase1,
+                discoveredDocumentsRemainingAtRgEnd,
+                phase1StartMs, phase1EndMs, phase2StartMs, phase2EndMs, rgThreads, rgExitCode,
+                elapsedMs = timer.ElapsedMilliseconds, enumerationEndMs,
                 directories, files, hits = results.Count, scanned, contentTotal, contentCompleted,
-                processStarts, failed, skippedDirectories = skipped, excludedFiles, textCandidates, rgFilesSearched, textStatus,
+                processStarts, pdfWorkerStarts = pdfWorkers.Starts + queuedPdfStarts, pdfProcesses, pdfLanes, officeWorkerStarts,
+                pdfCpuMs = pdfWorkers.CpuMs, pdfSumPeakWorkingSetBytes = pdfWorkers.SumPeakWorkingSetBytes,
+                parentCpuMs = (currentProcess.TotalProcessorTime - initialCpu).TotalMilliseconds,
+                parentSampledPeakWorkingSetBytes = parentPeakWorkingSet,
+                parentLifetimePeakWorkingSetBytes = currentProcess.PeakWorkingSet64,
+                parentAndPdfSampledPeakWorkingSetBytes = combinedPeakWorkingSet,
+                failed, skippedDirectories = skipped, excludedFiles, textCandidates, rgFilesCompleted, rgFilesSearched, textStatus,
                 limited, cancelled = token.IsCancellationRequested,
                 stages = timings.ToDictionary(pair => pair.Key, pair => pair.Value.Snapshot(timingOrigin))
             }));
@@ -439,6 +720,10 @@ internal static partial class FileSearch
         }
         token.ThrowIfCancellationRequested();
         string warning = unavailable.Count > 0 ? "未設定の検索ツール: " + string.Join("、", unavailable) : failed > 0 ? "一部のファイルを検索できませんでした" : "";
-        return new(results.Values.ToArray(), limited, skipped, warning, scanned, failed) { MissingTools = unavailable.ToArray() };
+        return new(results.Values.ToArray(), limited, skipped, warning, scanned, failed)
+        {
+            MissingTools = unavailable.ToArray(), FilesFound = files, TextCandidates = textCandidates,
+            DocumentCandidates = contentTotal, ExcludedContentFiles = excludedFiles, UnsupportedContentFiles = unsupportedFiles
+        };
     }
 }

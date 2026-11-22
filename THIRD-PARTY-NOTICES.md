@@ -29,13 +29,28 @@ Filesフォークと共通のD&D処理3ファイルには、フォーク側で20
 
 特にServices/MultiRenamePlan.csのトークン仕様・展開は、Waydirのmulti_rename_dialog.dartの_applyFindReplace / _expandTokensを参考にしています。独自のタイムアウト・衝突検証を加えています。FilesのMPL対象ファイルに、このMIT本文を適用するものではありません。
 
+## Office・PDF検索用ライブラリ
+
+| NuGet | 同梱ネイティブDLL | ライセンスと通知 |
+|---|---|---|
+| [OfficeOxide 0.1.15](https://www.nuget.org/packages/OfficeOxide/0.1.15) | `office_oxide.dll` | [MIT](licenses/office-oxide/LICENSE-MIT) / [Apache-2.0](licenses/office-oxide/LICENSE-APACHE) / [NOTICE](licenses/office-oxide/NOTICE) |
+| [PdfOxide 0.3.78](https://www.nuget.org/packages/PdfOxide/0.3.78) | `pdf_oxide.dll` | [MIT](licenses/pdf-oxide/LICENSE-MIT) / [Apache-2.0](licenses/pdf-oxide/LICENSE-APACHE) / [NOTICE](licenses/pdf-oxide/NOTICE) |
+
+ライセンス文とNOTICEはNuGetのリポジトリーコミットに対応する公式crateから収録しています。ネイティブDLL内の第三者コンポーネントは各上流の依存関係を参照してください。NuGetパッケージにはDLLごとの依存コンポーネント一覧（SBOM）は含まれていません。
+
+PdfOxideのWindows x64・ARM64 DLLに埋め込まれているDejaVu Sans / DejaVu Sans Boldの[ライセンス](licenses/pdf-oxide/LICENSE-DejaVu)も収録しています。
+
+## コピー用ライブラリ
+
+- [RoboSharp 1.6.3](https://www.nuget.org/packages/RoboSharp/1.6.3) の [MITライセンス](licenses/robosharp/LICENSE-MIT)
+- 推移依存の [Microsoft.Management.Infrastructure 3.0.0](https://www.nuget.org/packages/Microsoft.Management.Infrastructure/3.0.0) の [ライセンス](licenses/robosharp/LICENSE-Microsoft.Management.Infrastructure)
+
 ## 外部ツール
 現在のソースツリーには以下の実行ファイルを同梱していません。利用者が用意したツールを別プロセスとして呼び出します。
 
 - [ripgrep](https://github.com/BurntSushi/ripgrep): MIT OR Unlicense。
 - [Office Oxide](https://github.com/yfedoseev/office_oxide): ローカルのoffice_oxide / office_oxide_cli 0.1.15はMIT OR Apache-2.0。
 - [zoxide](https://github.com/ajeetdsouza/zoxide/blob/main/LICENSE): MIT。独自修正版を配布する場合は、その変更・依存物も確認する。
-- pdftotext: 採用する配布元・版に従う。Poppler版を同梱する際は、本体・依存DLL・データの条件と対応ソースの提供方法を別途確認する。再配布確認は未完了。
 
 外部プロセスであることだけを理由に、ツール自体の再配布条件を免除されたとは扱いません。
 

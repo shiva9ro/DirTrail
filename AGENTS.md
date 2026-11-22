@@ -28,7 +28,7 @@ project, or added as project dependencies without explicit approval.
 
 ## Technical requirements
 
-- C# and .NET 10
+- C# and .NET 11
 - WinUI 3 / Windows App SDK
 - Windows ARM64 compatibility
 - Modern, responsive dark-themed UI

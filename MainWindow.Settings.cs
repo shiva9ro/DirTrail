@@ -58,6 +58,7 @@ public sealed partial class MainWindow
         LeftPane.OfficePreviewToolPath = RightPane.OfficePreviewToolPath = _preferences.OfficeOxidePath;
         LeftPane.PinnedLegacyVerbs = RightPane.PinnedLegacyVerbs = _preferences.PinnedLegacyVerbs;
         LeftPane.ContextMenuCommands = RightPane.ContextMenuCommands = _preferences.ContextMenuCommands;
+        LeftPane.NewItemOrder = RightPane.NewItemOrder = _preferences.NewItemOrder;
         LeftPane.HiddenModernCommands = RightPane.HiddenModernCommands = _preferences.HiddenModernCommands;
         LeftPane.ModernCommandOrder = RightPane.ModernCommandOrder = _preferences.ModernCommandOrder;
         LeftPane.ShowLegacyShellMenu = RightPane.ShowLegacyShellMenu = _preferences.ShowLegacyShellMenu;
@@ -185,14 +186,18 @@ public sealed partial class MainWindow
             UpdateStarts();
             var executable = new TextBox { Header = UiText.Get("ToolRg"), Text = _preferences.RipgrepPath };
             var officePath = new TextBox { Header = UiText.Get("ToolOffice"), Text = _preferences.OfficeOxidePath };
-            var pdfPath = new TextBox { Header = UiText.Get("ToolPdf"), Text = _preferences.PdfToTextPath };
             var contentExclusions = new TextBox { Header = UiText.Get("SearchExcluded"), Text = _preferences.ContentSearchExcludedExtensions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
             var resetContentExclusions = new Button { Content = UiText.Get("SearchExcludedReset") };
             resetContentExclusions.Click += (_, _) => contentExclusions.Text = SearchOptions.DefaultContentExcludedExtensions;
-            var localEnumeration = new NumberBox { Header = UiText.Get("LocalEnumParallel"), Minimum = 1, Maximum = 8, Value = _preferences.LocalEnumerationParallelism };
-            var networkEnumeration = new NumberBox { Header = UiText.Get("NetworkEnumParallel"), Minimum = 1, Maximum = 8, Value = _preferences.NetworkEnumerationParallelism };
-            var localWorkers = new NumberBox { Header = UiText.Get("LocalContentParallel"), Minimum = 1, Maximum = 8, Value = _preferences.LocalSearchParallelism };
-            var networkWorkers = new NumberBox { Header = UiText.Get("NetworkContentParallel"), Minimum = 1, Maximum = 8, Value = _preferences.NetworkSearchParallelism };
+            var localEnumeration = new NumberBox { Header = UiText.Get("LocalEnumParallel"), Minimum = 1, Maximum = SearchOptions.MaxEnumerationParallelism, Value = _preferences.LocalFolderDiscoveryParallelism };
+            var networkEnumeration = new NumberBox { Header = UiText.Get("NetworkEnumParallel"), Minimum = 1, Maximum = SearchOptions.MaxEnumerationParallelism, Value = _preferences.NetworkFolderDiscoveryParallelism };
+            var networkSearchAllocation = new ComboBox
+            {
+                Header = UiText.Get("NetworkSearchAllocation"),
+                ItemsSource = new[] { UiText.Get("NetworkSearchAllocationDefault"), UiText.Get("NetworkSearchAllocationRipgrep") },
+                SelectedIndex = _preferences.NetworkSearchPreferRipgrep ? 1 : 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
             var searchTimeout = new NumberBox { Header = UiText.Get("SearchTimeout"), Minimum = 1, Maximum = 3600, Value = _preferences.SearchTimeoutSeconds };
             var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var zoxide = new CheckBox { Content = UiText.Get("ZoxideCandidates"), IsChecked = _preferences.ZoxideEnabled };
@@ -298,15 +303,13 @@ public sealed partial class MainWindow
             AddToolStatus(toolsPanel, executable, () => FileSearch.FindRipgrep(), userTools: true);
             toolsPanel.Children.Add(officePath);
             AddToolStatus(toolsPanel, officePath, () => SearchTools.Resolve("office-oxide", ""), userTools: true);
-            toolsPanel.Children.Add(pdfPath);
-            AddToolStatus(toolsPanel, pdfPath, () => SearchTools.Resolve("pdftotext", ""), userTools: true);
             searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchSettingsHelp"), TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchParallelHelp"), TextWrapping = TextWrapping.Wrap });
+            searchPanel.Children.Add(localEnumeration); searchPanel.Children.Add(networkEnumeration);
+            searchPanel.Children.Add(networkSearchAllocation); searchPanel.Children.Add(searchTimeout);
             searchPanel.Children.Add(contentExclusions);
             searchPanel.Children.Add(resetContentExclusions);
             searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchExcludeHelp"), TextWrapping = TextWrapping.Wrap });
-            searchPanel.Children.Add(localEnumeration); searchPanel.Children.Add(networkEnumeration);
-            searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchParallelHelp"), TextWrapping = TextWrapping.Wrap });
-            searchPanel.Children.Add(localWorkers); searchPanel.Children.Add(networkWorkers); searchPanel.Children.Add(searchTimeout);
             historyPanel.Children.Add(recordHistory); historyPanel.Children.Add(historyLimit); historyPanel.Children.Add(excludedHistory);
             historyPanel.Children.Add(new TextBlock { Text = UiText.Get("HistoryRetentionHelp"), TextWrapping = TextWrapping.Wrap });
             var clearHistory = new Button { Content = UiText.Get("ClearHistory") };
@@ -355,6 +358,42 @@ public sealed partial class MainWindow
             var resetMenu = new Button { Content = UiText.Get("MenuReset") };
             resetMenu.Click += (_, _) => FillMenuRows(ContextMenuLayout.Parse(ContextMenuLayout.DefaultOrder));
             panel.Children.Add(resetMenu);
+            panel.Children.Add(new TextBlock { Text = UiText.Get("NewItemOrder"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            var newItemRows = new StackPanel { Spacing = 4 };
+            void FillNewItemRows(string? order)
+            {
+                newItemRows.Children.Clear();
+                foreach (string id in NewItemMenuLayout.Parse(order))
+                {
+                    var item = NewItemMenuLayout.Items.First(entry => entry.Id == id);
+                    string label = UiText.Get(item.Label);
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Tag = id };
+                    row.Children.Add(new TextBlock { Text = label, Width = 310, VerticalAlignment = VerticalAlignment.Center });
+                    void AddMoveButton(string glyph, string nameKey, int offset)
+                    {
+                        var button = new Button { Content = glyph };
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, UiText.Format(nameKey, label));
+                        button.Click += (_, _) =>
+                        {
+                            int index = newItemRows.Children.IndexOf(row);
+                            int next = index + offset;
+                            if (next < 0 || next >= newItemRows.Children.Count) return;
+                            newItemRows.Children.RemoveAt(index);
+                            newItemRows.Children.Insert(next, row);
+                            button.Focus(FocusState.Programmatic);
+                        };
+                        row.Children.Add(button);
+                    }
+                    AddMoveButton("↑", "NewItemMoveUp", -1);
+                    AddMoveButton("↓", "NewItemMoveDown", 1);
+                    newItemRows.Children.Add(row);
+                }
+            }
+            FillNewItemRows(_preferences.NewItemOrder);
+            panel.Children.Add(newItemRows);
+            var resetNewItems = new Button { Content = UiText.Get("NewItemReset") };
+            resetNewItems.Click += (_, _) => FillNewItemRows(null);
+            panel.Children.Add(resetNewItems);
             panel = extensionPanel;
 
             await ExplorerCommands.ResolveSavedTitlesAsync(
@@ -611,7 +650,10 @@ public sealed partial class MainWindow
                 if (category.SelectedIndex < 0) return;
                 if (pages[category.SelectedIndex] == integrationPanel) RefreshIntegration();
                 heading.Text = displayLabels[category.SelectedIndex];
-                pageHost.Content = pages[category.SelectedIndex];
+                var page = pages[category.SelectedIndex];
+                pageHost.HorizontalScrollMode = page == searchPanel ? ScrollMode.Disabled : ScrollMode.Enabled;
+                pageHost.HorizontalScrollBarVisibility = page == searchPanel ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+                pageHost.Content = page;
                 pageHost.ChangeView(0, 0, null);
             };
             category.SelectedIndex = Math.Max(0, Array.IndexOf(labels, initialCategory));
@@ -662,10 +704,10 @@ public sealed partial class MainWindow
                         return Path.GetFullPath(value);
                     }
                     string rg = executable.Text.Trim().Trim('"');
-                    string office = officePath.Text.Trim().Trim('"'), pdf = pdfPath.Text.Trim().Trim('"');
-                    if (office.Length > 0 && !Path.IsPathFullyQualified(office) || pdf.Length > 0 && !Path.IsPathFullyQualified(pdf))
+                    string office = officePath.Text.Trim().Trim('"');
+                    if (office.Length > 0 && !Path.IsPathFullyQualified(office))
                         throw new ArgumentException(UiText.Get("SearchPathInvalid"));
-                    if (!double.IsFinite(localWorkers.Value) || !double.IsFinite(networkWorkers.Value) || !double.IsFinite(searchTimeout.Value))
+                    if (!double.IsFinite(searchTimeout.Value))
                         throw new ArgumentException(UiText.Get("SearchNumbersInvalid"));
                     string zo = zoxidePath.Text.Trim().Trim('"');
                     if (zo.Length > 0 && !Path.IsPathFullyQualified(zo))
@@ -693,15 +735,17 @@ public sealed partial class MainWindow
                         LeftStart = NormalizeStart(left.Text), RightStart = NormalizeStart(right.Text),
                         ContentSearchExcludedExtensions = contentExclusions.Text.Trim(),
                         RipgrepPath = rg,
-                        OfficeOxidePath = office, PdfToTextPath = pdf,
-                        LocalEnumerationParallelism = double.IsFinite(localEnumeration.Value) ? (int)Math.Clamp(localEnumeration.Value, 1, 8) : 4,
-                        NetworkEnumerationParallelism = double.IsFinite(networkEnumeration.Value) ? (int)Math.Clamp(networkEnumeration.Value, 1, 8) : 2,
-                        LocalSearchParallelism = (int)Math.Clamp(localWorkers.Value, 1, 8), NetworkSearchParallelism = (int)Math.Clamp(networkWorkers.Value, 1, 8),
+                        OfficeOxidePath = office,
+                        LocalFolderDiscoveryParallelism = double.IsFinite(localEnumeration.Value) ? (int)Math.Clamp(localEnumeration.Value, 1, SearchOptions.MaxEnumerationParallelism) : SearchOptions.MaxEnumerationParallelism,
+                        NetworkFolderDiscoveryParallelism = double.IsFinite(networkEnumeration.Value) ? (int)Math.Clamp(networkEnumeration.Value, 1, SearchOptions.MaxEnumerationParallelism) : SearchOptions.MaxEnumerationParallelism,
+                        NetworkSearchPreferRipgrep = networkSearchAllocation.SelectedIndex == 1,
                         SearchTimeoutSeconds = (int)Math.Clamp(searchTimeout.Value, 1, 3600),
                         ZoxideEnabled = zoxide.IsChecked == true, ZoxideRecordVisits = record.IsChecked == true, ZoxidePath = zo };
                     next = next with { ShowLegacyShellMenu = legacy.IsChecked == true, ShowModernShellMenu = modern.IsChecked == true,
                         ContextMenuCommands = string.Join(",", menuRows.Children.OfType<StackPanel>()
                             .Where(row => ((CheckBox)row.Children[0]).IsChecked == true).Select(row => (string)row.Tag)) };
+                    var newItemOrder = newItemRows.Children.OfType<StackPanel>().Select(row => (string)row.Tag);
+                    next = next with { NewItemOrder = newItemOrder.SequenceEqual(NewItemMenuLayout.Parse(null)) ? "" : string.Join(",", newItemOrder) };
                     var shownIds = modernRows.Children.OfType<StackPanel>().Select(row => (string)row.Tag).ToArray();
                     foreach (var row in modernRows.Children.OfType<StackPanel>())
                         if (((CheckBox)row.Children[0]).IsChecked == true) hiddenModern.Remove((string)row.Tag); else hiddenModern.Add((string)row.Tag);

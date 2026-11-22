@@ -27,6 +27,7 @@ internal static class DownloadDateGroups
 
     public static int Bucket(DateTime value, DateTime today)
     {
+        if (value == default) return 9999;
         var date = value.Date;
         if (date > today) return 0;
         if (date == today) return 1;

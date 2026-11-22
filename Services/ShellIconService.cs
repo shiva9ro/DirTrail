@@ -29,13 +29,16 @@ internal static class ShellIconService
         Path.GetExtension(item.Name).ToLowerInvariant() is ".exe" or ".bat" or ".cmd" or ".ahk" or
         ".lnk" or ".url" or ".ico" or ".cur" or ".ani" or ".scr" or ".msc" or ".appref-ms");
 
-    internal static string TypeKey(FileItem item, int size) => $"{(item.IsDirectory ? "folder" : Path.GetExtension(item.Name).ToLowerInvariant())}|{size}";
+    private static string TypeKey(string extension, bool folder, int size) => $"{(folder ? "folder" : extension.ToLowerInvariant())}|{size}";
+    internal static string TypeKey(FileItem item, int size) => TypeKey(item.Extension, item.IsDirectory, size);
 
     public static Task<byte[]?> GetTypeAsync(FileItem item, int size, CancellationToken token, bool retryFailed = false)
+        => GetTypeAsync(item.Extension, item.IsDirectory, size, token, retryFailed);
+
+    internal static Task<byte[]?> GetTypeAsync(string extension, bool folder, int size, CancellationToken token, bool retryFailed = false)
     {
-        string extension = Path.GetExtension(item.Name);
-        bool folder = item.IsDirectory;
-        return Types.GetAsync(TypeKey(item, size), () => ExtractAsync(folder ? "folder" : "file" + extension, folder, size, true), token, retryFailed);
+        string key = TypeKey(extension, folder, size);
+        return Types.GetAsync(key, () => ExtractAsync(folder ? "folder" : "file" + extension, folder, size, true), token, retryFailed);
     }
 
     public static Task<byte[]?> GetIndividualAsync(FileItem item, int size, CancellationToken token, bool retryFailed = false)

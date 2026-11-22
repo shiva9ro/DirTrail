@@ -55,6 +55,7 @@ internal static partial class UiText
         "移動" => Get("Move"),
         "削除" => Get("Delete"),
         "名前の変更" => Get("Rename"),
+        "新規作成" => Get("New"),
         "端末内の名前変更" => Get("DeviceRename"),
         "端末から完全削除" => Get("DeviceDelete"),
         "端末へコピー" => Get("DeviceCopyTo"),

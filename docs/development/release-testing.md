@@ -2,7 +2,7 @@
 
 ## 自動試験（xUnit）
 
-Windowsで.NET 8以降のSDK、.NET 8ランタイム、PowerShell 7を使います。初回はNuGetへの接続が必要です。リポジトリのルートから実行します。
+Windowsで.NET 11 SDK、PowerShell 7を使います。初回はNuGetへの接続が必要です。リポジトリのルートから実行します。
 
 ```powershell
 dotnet test ./tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release

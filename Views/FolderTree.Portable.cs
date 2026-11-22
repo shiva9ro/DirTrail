@@ -19,6 +19,7 @@ public sealed partial class FolderTree
             watcher.Added += (_, device) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_portableWatcher != watcher) return;
+                if (PortableLocation.IsMountedVolumeDevice(device.Id)) return;
                 SetPortableNode(device.Id, device.Name);
             });
             watcher.Removed += (_, device) => DispatcherQueue.TryEnqueue(() =>

@@ -30,6 +30,23 @@ namespace DirTrail.Tests
             Assert.Contains(parallel.Results, x => x.Path.EndsWith("needle-empty") && x.IsDirectory);
         }
         [Fact]
+        public async Task TargetFiltersResultsWithoutPruningDescendants()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var folders = await FileSearch.SearchAsync(root, "needle",
+                new SearchOptions { Target = SearchTarget.Folders, Mode = SearchMode.Both, Extensions = "pdf" },
+                null, timeout.Token);
+            Assert.Equal(17, folders.Results.Count);
+            Assert.All(folders.Results, row => Assert.True(row.IsDirectory));
+
+            var files = await FileSearch.SearchAsync(root, "needle",
+                new SearchOptions { Target = SearchTarget.Files },
+                null, timeout.Token);
+            Assert.Equal(16, files.Results.Count);
+            Assert.All(files.Results, row => Assert.False(row.IsDirectory));
+        }
+
+        [Fact]
         public async Task NoHitsStillReportsProgressAndCompletion()
         {
             var snapshots = new List<SearchProgress>();
@@ -43,17 +60,31 @@ namespace DirTrail.Tests
             Assert.Equal(0, snapshots[^1].ContentTotal);
         }
         [Fact]
-        public async Task MissingToolCompletesAllQueuedFilesWithoutHanging()
+        public async Task BrokenPdfsCompleteAllQueuedFilesWithoutHanging()
         {
             SearchProgress? last = null;
             var report = await FileSearch.SearchAsync(root, "x", new SearchOptions {
-                Mode = SearchMode.Contents, Extensions = "pdf", EnumerationParallelism = 4, Parallelism = 1,
-                Pdf = Path.Combine(root, "missing.exe") }, null, CancellationToken.None, value => last = value);
+                Mode = SearchMode.Contents, Extensions = "pdf", EnumerationParallelism = 4, Parallelism = 8
+                }, null, CancellationToken.None, value => last = value);
             Assert.Equal(16, report.FailedFiles);
             Assert.NotNull(last);
             Assert.True(last.EnumerationComplete);
             Assert.Equal(16, last.ContentTotal);
             Assert.Equal(last.ContentTotal, last.ContentCompleted);
+        }
+        [Fact]
+        public async Task FinalSummarySeparatesTextExcludedAndUnsupportedFiles()
+        {
+            File.WriteAllText(Path.Combine(root, "macro.docm"), "ignored");
+            var report = await FileSearch.SearchAsync(root, "absent-query", new SearchOptions
+            {
+                Mode = SearchMode.Contents, ContentExcludedExtensions = "pdf"
+            }, null, CancellationToken.None);
+            Assert.Equal(33, report.FilesFound);
+            Assert.Equal(16, report.TextCandidates);
+            Assert.Equal(16, report.ExcludedContentFiles);
+            Assert.Equal(1, report.UnsupportedContentFiles);
+            Assert.Equal(0, report.DocumentCandidates);
         }
         [Fact]
         public async Task ResultLimitAndCancellationDoNotBlockNextSearch()
@@ -84,6 +115,24 @@ namespace DirTrail.Tests
             Assert.Equal(4572, SearchProcess.ParseRipgrepFilesSearched("C:\\hit.txt\0\n1 files contained matches\n4572 files searched\n"));
             Assert.Equal(0, SearchProcess.ParseRipgrepFilesSearched("\n0 files searched\n"));
             Assert.Null(SearchProcess.ParseRipgrepFilesSearched("C:\\hit.txt\0"));
+        }
+        [Fact]
+        public async Task RipgrepCountReportsMatchingAndNonmatchingFiles()
+        {
+            string? rg = SearchTools.Resolve("rg", "");
+            if (rg is null) return;
+            string[] matches = Array.Empty<string>();
+            int completed = 0, searched = -1;
+            await SearchProcess.MatchAsync(rg,
+                ["--no-config", "--no-ignore", "--count", "--include-zero", "--max-count", "1", "--stats", "--null", "--with-filename", "--fixed-strings", "--", "text", root],
+                "text", false, true, 0, CancellationToken.None,
+                pathMatch: path => matches = [.. matches, path],
+                filesSearched: count => searched = count,
+                fileCompleted: _ => completed++);
+            Assert.Equal(32, completed);
+            Assert.Equal(32, searched);
+            Assert.Equal(16, matches.Length);
+            Assert.All(matches, path => Assert.EndsWith("needle.txt", path));
         }
         [Fact]
         public void RipgrepFailuresCountDistinctPathsAcrossChunksAndBeyondLogLimit()

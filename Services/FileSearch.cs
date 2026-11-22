@@ -19,6 +19,11 @@ internal sealed record SearchResult(string Path, bool IsDirectory)
 internal sealed record SearchReport(IReadOnlyList<SearchResult> Results, bool Limited, int SkippedDirectories, string Warning = "", int ScannedFiles = 0, int FailedFiles = 0)
 {
     public string[] MissingTools { get; init; } = Array.Empty<string>();
+    public int FilesFound { get; init; }
+    public int TextCandidates { get; init; }
+    public int DocumentCandidates { get; init; }
+    public int ExcludedContentFiles { get; init; }
+    public int UnsupportedContentFiles { get; init; }
 }
 
 internal static partial class FileSearch
@@ -26,9 +31,7 @@ internal static partial class FileSearch
     public const int Limit = 1000;
 
     public static System.Text.RegularExpressions.Regex CreatePattern(string query, bool ignoreCase) =>
-        new(query, System.Text.RegularExpressions.RegexOptions.CultureInvariant |
-            (ignoreCase ? System.Text.RegularExpressions.RegexOptions.IgnoreCase : System.Text.RegularExpressions.RegexOptions.None),
-            TimeSpan.FromMilliseconds(250));
+        SearchProcess.CreatePattern(query, ignoreCase);
 
     public static HashSet<string> ParseExtensions(string value)
     {

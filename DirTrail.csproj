@@ -1,13 +1,18 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Remove="PdfWorker/**/*.cs" />
+    <None Remove="PdfWorker/**/*" />
+    <PackageReference Include="OfficeOxide" Version="0.1.15" />
+    <PackageReference Include="RoboSharp" Version="1.6.3" />
     <Compile Remove="tests/**/*.cs" />
     <EmbeddedResource Remove="tests/**/*" />
+    <EmbeddedResource Include="Assets/BlankPresentation.pptx" LogicalName="DirTrail.BlankPresentation.pptx" />
     <Content Remove="tests/**/*" />
     <None Remove="tests/**/*" />
   </ItemGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>DirTrail</RootNamespace>
     <AssemblyName>DirTrail</AssemblyName>
@@ -21,7 +26,12 @@
          An explicit /p:WindowsPackageType value overrides either default. -->
     <WindowsPackageType Condition="'$(WindowsPackageType)' == '' and '$(BuildingInsideVisualStudio)' == 'true'">MSIX</WindowsPackageType>
     <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <!-- Resolve only the native NuGet assets for each architecture in the MSIX bundle. -->
+    <RuntimeIdentifier Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
     <AppxBundle Condition="'$(WindowsPackageType)' == 'MSIX'">Always</AppxBundle>
+    <SelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' != ''">true</WindowsAppSDKSelfContained>
     <AppxBundlePlatforms Condition="'$(WindowsPackageType)' == 'MSIX'">x64|ARM64</AppxBundlePlatforms>
     <DefaultLanguage>ja-JP</DefaultLanguage>
     <UseWinUI>true</UseWinUI>
@@ -30,9 +40,17 @@
     <Nullable>enable</Nullable>
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**</DefaultItemExcludes>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="PdfWorker/DirTrail.PdfWorker.csproj">
+      <AdditionalProperties Condition="'$(WindowsPackageType)' == 'MSIX' and '$(SelfContained)' == 'true'">SelfContained=true;RuntimeIdentifier=$(RuntimeIdentifier)</AdditionalProperties>
+      <!-- Framework probing strips the RID and SelfContained before inspecting executable references. -->
+      <SkipGetTargetFrameworkProperties Condition="'$(WindowsPackageType)' == 'MSIX' and '$(SelfContained)' == 'true'">true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+  </ItemGroup>
 
   <ItemGroup>
     <Content Include="Assets\DirTrail.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="THIRD-PARTY-NOTICES.md;licenses\office-oxide\*;licenses\pdf-oxide\*;licenses\robosharp\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\DirTrail.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />
@@ -85,10 +103,23 @@
   <PropertyGroup>
     <SearchToolArchitecture Condition="'$(Platform)' == 'ARM64' or '$(RuntimeIdentifier)' == 'win-arm64'">arm64</SearchToolArchitecture>
     <SearchToolArchitecture Condition="'$(SearchToolArchitecture)' == '' and ('$(Platform)' == 'x64' or '$(RuntimeIdentifier)' == 'win-x64')">x64</SearchToolArchitecture>
+    <BundleRipgrep Condition="'$(BundleRipgrep)' == '' and '$(WindowsPackageType)' == 'MSIX' and '$(SearchToolArchitecture)' != ''">true</BundleRipgrep>
+    <RipgrepVersion>15.2.0</RipgrepVersion>
+    <RipgrepCache>artifacts\ripgrep\$(RipgrepVersion)\$(SearchToolArchitecture)</RipgrepCache>
   </PropertyGroup>
   <ItemGroup Condition="'$(SearchToolArchitecture)' != ''">
     <Content Include="Tools\$(SearchToolArchitecture)\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="'$(BundleRipgrep)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Content Include="$(RipgrepCache)\rg.exe;$(RipgrepCache)\COPYING;$(RipgrepCache)\LICENSE-MIT;$(RipgrepCache)\UNLICENSE"
+             Link="Tools\$(SearchToolArchitecture)\ripgrep\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrepareBundledRipgrep" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BundleRipgrep)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="pwsh -NoProfile -File &quot;scripts\Get-Ripgrep.ps1&quot; -Architecture $(SearchToolArchitecture) -Version $(RipgrepVersion) -OutputDirectory &quot;$(RipgrepCache)&quot;" />
+  </Target>
 
   <!-- Publish Properties -->
   <PropertyGroup>
@@ -114,6 +145,9 @@
     <Copy SourceFiles="$(MSBuildProjectDirectory)\scripts\Install-DirTrail.cmd;$(MSBuildProjectDirectory)\scripts\Install-DirTrail.ps1"
           DestinationFolder="$(AppxPackageTestDir)"
           SkipUnchangedFiles="true" />
+    <Exec Condition="'$(DesignTimeBuild)' != 'true' and '$(WindowsPackageType)' == 'MSIX' and '$(AppxBundle)' == 'Always' and '$(UapAppxPackageBuildMode)' != 'StoreUpload'"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)\scripts\package.ps1&quot; -Format Store -StorePackageName shiva9ro.DirTrail -StorePublisher CN=32799EBA-19DE-4986-BBF5-4B791EF5E5C2 -StorePublisherDisplayName shiva9ro" />
   </Target>
   <PropertyGroup>
     <BuildPackagedShellCommand Condition="'$(BuildPackagedShellCommand)' == '' and '$(WindowsPackageType)' == 'MSIX'">true</BuildPackagedShellCommand>

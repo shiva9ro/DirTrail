@@ -1,3 +1,4 @@
+using System;
 using DirTrail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,13 +10,22 @@ public sealed partial class MainWindow
 {
     private bool _dualPane = true;
     private void PaneMode_Click(object sender, RoutedEventArgs e) => TogglePaneMode();
+    private void LeftPane_CloseRequested(object? sender, EventArgs e) => ClosePane(keepLeft: false);
+    private void RightPane_CloseRequested(object? sender, EventArgs e) => ClosePane(keepLeft: true);
+
+    private void ClosePane(bool keepLeft)
+    {
+        if (_dualPane) TogglePaneMode(keepLeft);
+    }
+
     private void PaneMode_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     { args.Handled = true; TogglePaneMode(); }
-    private void TogglePaneMode()
+    private void TogglePaneMode(bool? keepLeft = null)
     {
         if (!_sessionReady || _dialogOpen || _nativeDropRunning || _localDragSource is not null ||
             LeftPane.IsOperationBusy || RightPane.IsOperationBusy) return;
         Services.AppLog.Write("pane-mode", $"begin dual={_dualPane} leftActive={_leftActive}");
+        if (keepLeft is bool left && left != _leftActive) Activate(left);
         _dualPane = !_dualPane;
         ApplyPaneMode();
         Services.AppLog.Write("pane-mode", "layout-applied");
@@ -34,6 +44,8 @@ public sealed partial class MainWindow
         PaneLayout.ColumnDefinitions[3].Width = new GridLength(_dualPane ? 8 : 0);
         LeftPane.OtherPane = _dualPane ? RightPane : null;
         RightPane.OtherPane = _dualPane ? LeftPane : null;
+        LeftPane.SetClosePaneButton(_dualPane, UiText.Get("CloseLeftPane"));
+        RightPane.SetClosePaneButton(_dualPane, UiText.Get("CloseRightPane"));
         PaneModeCommand.Label = _dualPane ? DirTrail.Services.UiText.Get("OnePane") : DirTrail.Services.UiText.Get("TwoPanes");
         ToolTipService.SetToolTip(PaneModeCommand, PaneModeCommand.Label + " (Ctrl+Shift+S)");
 

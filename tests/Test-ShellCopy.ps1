@@ -1,5 +1,7 @@
+param([string]$OutputDirectory = (Join-Path $env:USERPROFILE 'Downloads'))
+
 $ErrorActionPreference = 'Stop'
-$source = (@('ShellCopyService.cs', 'ShellCopyService.History.cs', 'OperationCenter.cs') | ForEach-Object {
+$source = (@('ShellCopyService.cs', 'ShellCopyService.History.cs', 'NewItemService.cs', 'BlankOfficeDocument.cs', 'OperationCenter.cs') | ForEach-Object {
     "namespace DirTrail.Services {`n" + (Get-Content -LiteralPath (Join-Path $PSScriptRoot "../Services/$_") -Raw).Replace('namespace DirTrail.Services;', '') + "`n}"
 }) -join "`n"
 $checks = @'
@@ -22,6 +24,14 @@ public static class ShellCopyChecks
             File.ReadAllText(Path.Combine(destination, "folder", "nested.txt")) != "nested contents")
             throw new Exception("Copied contents differ.");
         if (!File.Exists(file) || !Directory.Exists(folder)) throw new Exception("Source was removed.");
+        string deepFolder = Path.Combine(source, new string('a', 110), new string('b', 110));
+        Directory.CreateDirectory(deepFolder);
+        string longFile = Path.Combine(deepFolder, "long-path.txt");
+        File.WriteAllText(longFile, "long path copy test");
+        if (!ShellCopyService.CopyAsync(new[] { longFile }, destination, IntPtr.Zero).GetAwaiter().GetResult() ||
+            File.ReadAllText(Path.Combine(destination, "long-path.txt")) != "long path copy test" ||
+            !File.Exists(longFile))
+            throw new Exception("Long path copy failed.");
         if (!ShellCopyService.CopyAsync(new[] { file }, source, IntPtr.Zero).GetAwaiter().GetResult() ||
             Directory.GetFiles(source).Length != 2 || File.ReadAllText(file) != "native Shell copy test")
             throw new Exception("Same-folder copy did not create a separate duplicate.");
@@ -73,7 +83,7 @@ public static class ShellCopyChecks
     }
 }
 '@
-Add-Type -TypeDefinition ("#nullable enable`n" + $source + "`nnamespace DirTrail.Services { using System; using System.IO; internal static class AppLog { public static void Write(string category, string message, Exception? error = null) {} }" + $checks + '}')
-$testRoot = Join-Path $env:USERPROFILE ('Downloads/DirTrail-ShellCopyTest-' + [Guid]::NewGuid().ToString('N'))
+Add-Type -TypeDefinition ("#nullable enable`n" + $source + "`nnamespace DirTrail.Services { using System; using System.IO; internal static class AppLog { public static string DirectoryPath => Path.GetTempPath(); public static bool DetailedLogging => false; public static void Write(string category, string message, Exception? error = null) {} }" + $checks + '}')
+$testRoot = Join-Path $OutputDirectory ('DirTrail-ShellCopyTest-' + [Guid]::NewGuid().ToString('N'))
 [DirTrail.Services.ShellCopyChecks]::Run($testRoot)
 Write-Output "PASS: native Shell copy/move/rename, Unicode, folder recursion, same-parent move, invalid names, self-transfer rejection, copy/delete preflight. Files retained at $testRoot"

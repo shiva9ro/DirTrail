@@ -30,9 +30,9 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 
 ## 動作環境・制限
 
-Windows専用、C# / .NET 8 / WinUI 3で開発しています。配布用MSIXBundleはx64・ARM64を対象とします。プロジェクトのWindows最小バージョン指定は全環境での動作保証ではありません。
+Windows専用、C# / .NET 11 / WinUI 3で開発しています。配布用MSIXBundleはx64・ARM64を対象とします。プロジェクトのWindows最小バージョン指定は全環境での動作保証ではありません。
 
-内容検索には対象に応じてripgrep、Office Oxide、pdftotextが必要です。外部ツールのバイナリはこのリポジトリに同梱していません。通常のフォルダー閲覧・ファイル名検索には不要です。名前の検索は.NET標準APIでフォルダーを列挙して照合し、Windows Searchのインデックスは使いません。
+Office・PDFの内容検索には配布物に含まれるOfficeOxide・PdfOxideを使います。TXT・CSVなどの内容検索にはripgrepが必要です。名前の検索は.NET標準APIでフォルダーを列挙して照合し、Windows Searchのインデックスは使いません。
 
 スマートフォンはロック解除とファイル転送の許可が必要です。MTPはドライブ文字付きのファイルシステムとは異なり、端末・ドライバーにより速度や対応操作が異なります。Officeプレビューは文字表示で、文書のレイアウトを再現しません。
 

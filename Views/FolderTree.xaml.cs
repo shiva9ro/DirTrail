@@ -96,6 +96,7 @@ public sealed partial class FolderTree : UserControl
 
     public event EventHandler<string>? NavigateRequested;
     public event EventHandler? RecycleBinRequested;
+    internal Func<bool>? IsRecycleBinOpen { get; set; }
 
     public FolderTree()
     {
@@ -436,7 +437,7 @@ public sealed partial class FolderTree : UserControl
         {
             // Invoke also works when the visible ancestor is already selected.
             // Automatic selection and arrow-key expansion must not navigate.
-            if (SamePath(path, _activePath))
+            if (IsRecycleBinOpen?.Invoke() != true && SamePath(path, _activePath))
             {
                 Trace("NavigateSkippedSamePath", path);
                 return;

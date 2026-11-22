@@ -4,9 +4,13 @@
 
 DirTrail.slnxを開き、プロジェクトの「パッケージ化と公開」から「アプリ パッケージの作成」を使用します。署名証明書を選び、Release、x64とARM64、バンドル生成を確認してください。
 
+配布方法は「サイドロード」を選び、バンドル生成を「常に」に設定します。「作成」を押すと、Visual Studioが企業向けの署名済みBundleを生成し、サイドロード用の出力を準備した後、Store提出用の未署名Bundleを続けて生成します。企業向けは従来の `AppPackages`、Store提出用は `artifacts/DirTrail-Store-*/release` に出力されます。Store用にPowerShell 7とWindows SDKのMakeAppxが必要です。
+
 署名証明書のSubjectはPackage.appxmanifestのPublisher（現在CN=shiva9ro）と一致させます。プロジェクトに保存された証明書の拇印は開発環境固有です。別の開発環境では使用する証明書に変更してください。署名には秘密鍵付き証明書が必要で、cerだけでは署名できません。秘密鍵・PFX・パスワードをGitに含めないでください。
 
 自己署名版を別PCに導入する場合、そのPCで公開証明書を信頼登録する必要があります。組織の端末では管理方針に従ってください。
+
+会社向けのサイドロード版は .NET 11 と Windows App Runtime を同梱します。Store提出版も本体とPDFワーカー用の .NET 11 を同梱し、Windows App Runtime は Store が解決するMSIXのフレームワーク依存関係として宣言します。
 
 ## スクリプトで作成する
 
@@ -16,7 +20,24 @@ PowerShell 7、.NET SDK、Windows SDKのMakeAppx・SignToolが必要です。リ
 
 出力先はartifacts/DirTrail-バージョン-日時-識別子/releaseです。x64・ARM64のZIPと、両アーキテクチャのMSIXBundleを作成します。ZIPだけなら「-Format Zip」、Bundleだけなら「-Format Msix」を指定します。証明書を指定しない場合、Bundleは未署名となり、通常のインストールには使えません。
 
-ZIPはフォルダー全体を展開して使用します。EXEだけを取り出さないでください。外部検索ツールは別途用意します。同梱する場合はCPU構成と再配布条件を確認してください。
+ZIPはフォルダー全体を展開して使用します。.NET 11 と Windows App Runtime は同梱されています。
+
+ZIPとMSIXBundleには、x64・ARM64それぞれの公式ripgrepとライセンスを同梱します。初回の配布ビルドはGitHub Releasesへの接続が必要です。ビルド時に固定バージョンのZIPを取得してSHA-256を検証し、`artifacts/ripgrep` にキャッシュします。
+
+## Microsoft Storeへの提出用Bundle
+
+Visual Studioで両方を生成するときは、プロジェクトに設定済みのDirTrailの製品IDを使います。Store用だけを生成するときは、Partner Centerの製品IDページにあるパッケージ名、発行元ID、発行元表示名を指定し、リポジトリのルートで実行します。
+
+```powershell
+./scripts/package.ps1 -Format Store `
+    -StorePackageName '<Partner CenterのName>' `
+    -StorePublisher '<Partner CenterのPublisher>' `
+    -StorePublisherDisplayName '<Partner CenterのPublisherDisplayName>'
+```
+
+x64・ARM64を含む未署名の `DirTrail-Store-<バージョン>-unsigned.msixbundle` が `artifacts/DirTrail-Store-*/release` に出力されます。そのBundleをPartner Centerの「パッケージ」にアップロードします。公開時にStoreが署名します。
+
+既定では `Package.appxmanifest` のバージョンの末尾を `.0` にして使います。更新申請では前回提出時より大きいバージョンを `-Version` で指定できます。企業向けのパッケージIDと証明書は従来の設定を使います。
 
 ## 更新・配布前の確認
 
@@ -36,7 +57,7 @@ Visual Studioで作成したMSIXBundleには実機利用の実績があります
 
 Visual Studioのサイドロード用パッケージ生成時、標準のAdd-AppDevPackage.ps1が出力されるフォルダーへInstall-DirTrail.cmdを自動コピーします。原本はscripts/Install-DirTrail.cmdです。通常のdotnet runや非パッケージビルドではコピーしません。
 
-AppPackages/DirTrail_<バージョン>_Testフォルダー全体をZIPにして渡し、受け取った側はすべて展開してInstall-DirTrail.cmdをダブルクリックします。MSIXBundle、CER、Add-AppDevPackage.ps1、Add-AppDevPackage.resources、Dependencies（生成されている場合）を一緒に保持してください。PFXや秘密鍵は配布しません。
+AppPackages/DirTrail_<バージョン>_Testフォルダー全体をZIPにして渡し、受け取った側はすべて展開してInstall-DirTrail.cmdをダブルクリックします。MSIXBundle、Install-DirTrail.cmd、Install-DirTrail.ps1、Dependencies（生成されている場合）を一緒に保持してください。PFXや秘密鍵は配布しません。
 
 CMDはWindows標準のWindows PowerShellからSDK生成のスクリプトを呼びます。PowerShell 7の追加導入は不要です。標準スクリプトが署名とCERの一致確認、必要な証明書登録、依存パッケージと本体のインストールを行います。初回は確認や管理者承認が必要です。CMDを「管理者として実行」せず、利用するユーザーで通常起動してください。証明書登録のみ標準スクリプトが昇格します。
 
@@ -44,9 +65,9 @@ CMDはWindows標準のWindows PowerShellからSDK生成のスクリプトを呼�
 
 同じ証明書が信頼済みで依存関係が揃っていれば、次回はMSIXBundle単体のダブルクリックでも更新できます。古いApp Installer等で開けない場合にもCMDから導入できます。
 
-この自動コピーはVisual Studio/SDKのサイドロード出力用です。独自のscripts/package.ps1は標準PS1を生成しないため対象外です。標準PS1は証明書の導入が必要な場合に使用します。既存のInstall-DirTrailCertificate.cmdは証明書だけを登録する用途として残しています。
+この自動コピーはVisual Studio/SDKのサイドロード出力用です。独自のscripts/package.ps1は別の配布手順です。Install-DirTrailCertificate.cmdは証明書だけを登録する用途です。
 
-導入用CMDはInstall-DirTrail.ps1とセットです。標準PS1への証明書登録は管理者子プロセスで-Forceを指定して行い、Y/N入力を省きます。署名とCERの一致・登録後の署名信頼を確認してから、元の利用者で本体を導入します。Windowsの管理者承認は残り、成功時はコンソールを自動で閉じ、失敗・キャンセル時だけCMDでキー入力を待ちます。
+署名証明書が未登録の場合、Install-DirTrail.ps1はMSIXBundleの署名者の拇印を配布用証明書の拇印と照合します。管理者承認後、子プロセスで同じ拇印を確認し、署名から取り出した公開証明書をローカルコンピューターの「信頼されたユーザー」に登録します。元の利用者権限で署名を再検証し、本体を導入します。配布用証明書を更新するときは、DirTrail.csprojとInstall-DirTrail.ps1の拇印を両方更新してください。失敗・キャンセル時はCMDでキー入力を待ちます。
 
 導入成功後は、現在のユーザーに登録されたDirTrailを起動します。失敗・キャンセル時は起動しません。起動要求だけが失敗した場合は導入成功・起動失敗と案内し、終了コード2を返してコンソールを残します。スタートメニューから起動できます。
 

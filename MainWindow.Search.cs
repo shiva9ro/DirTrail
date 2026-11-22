@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     private Window? _searchWindow;
     private Action? _updateSearchLocation;
     // In-memory only: closing a search or locating a file must not discard its results.
-    private sealed record SearchSnapshot(string Root, string Query, int Mode, bool Recursive,
+    private sealed record SearchSnapshot(string Root, string Query, bool Contents, SearchTarget Target, bool Recursive,
         bool IgnoreCase, string Status, SearchResult[] Results, string[] Selected, double Offset, bool Regex, string Extensions, int MaxResults, string ResultQuery, string ResultConditions, string ResultOutcome);
     private SearchSnapshot? _searchSnapshot;
 
@@ -103,7 +103,7 @@ public sealed partial class MainWindow
 
     private async void Search_Click(object sender, RoutedEventArgs e)
     {
-        if (ActivePane.IsPortableLocation) { ActivePane.FocusFilter(); return; }
+        if (ActivePane.IsPortableLocation || ActivePane.IsRecycleBinOpen) { ActivePane.FocusFilter(); return; }
         if (_searchWindow is { } existing)
         {
             if (existing.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter &&
@@ -134,18 +134,26 @@ public sealed partial class MainWindow
             var saved = SavedConditions();
             var contents = new CheckBox { Content = UiText.Get("SearchContents"), IsChecked = saved.Contents };
             ToolTipService.SetToolTip(contents, UiText.Get("SearchContentsTip"));
-            int SelectedMode() => contents.IsChecked == true ? (int)SearchMode.Both : (int)SearchMode.Names;
+            var target = new RadioButtons { Header = UiText.Get("SearchTarget"), MaxColumns = 3 };
+            foreach (string key in new[] { "All", "SearchTargetFiles", "SearchTargetFolders" })
+                target.Items.Add(UiText.Get(key));
+            void RestoreTarget(SearchTarget value) => target.SelectedIndex = Enum.IsDefined(value) ? (int)value : 0;
+            RestoreTarget(restoreResults ? retained!.Target : saved.Target);
+            SearchTarget SelectedTarget() => (SearchTarget)target.SelectedIndex;
+            bool FoldersOnly() => SelectedTarget() == SearchTarget.Folders;
+            SearchMode SelectedMode() => !FoldersOnly() && contents.IsChecked == true ? SearchMode.Both : SearchMode.Names;
             var recursive = new CheckBox { Content = UiText.Get("SearchRecursive"), IsChecked = saved.Recursive };
             var ignoreCase = new CheckBox { Content = UiText.Get("SearchIgnoreCase"), IsChecked = saved.IgnoreCase };
             if (restoreResults && retained is not null)
             {
-                contents.IsChecked = retained.Mode != (int)SearchMode.Names;
+                contents.IsChecked = retained.Contents;
                 recursive.IsChecked = retained.Recursive;
                 ignoreCase.IsChecked = retained.IgnoreCase;
             }
             var regex = new CheckBox { Content = UiText.Get("SearchRegex"), IsChecked = restoreResults ? retained!.Regex : saved.Regex };
             ToolTipService.SetToolTip(regex, UiText.Get("SearchRegexTip"));
-            var extensions = new TextBox { Header = UiText.Get("SearchExtensions"), PlaceholderText = "pdf;docx;xlsx", Text = restoreResults ? retained!.Extensions : saved.Extensions };
+            var extensions = new TextBox { Header = UiText.Get("SearchExtensions"), Text = restoreResults ? retained!.Extensions : saved.Extensions };
+            string EffectiveExtensions() => FoldersOnly() ? "" : extensions.Text;
             var types = new ComboBox { Header = UiText.Get("SearchTypes"), HorizontalAlignment = HorizontalAlignment.Stretch };
             foreach (string label in new[] { UiText.Get("All"), "PDF", "Office", UiText.Get("TextCsv"), UiText.Get("Custom") }) types.Items.Add(label);
             types.SelectedIndex = extensions.Text.Length == 0 ? 0 : 4;
@@ -160,9 +168,42 @@ public sealed partial class MainWindow
             extensions.TextChanged += (_, _) => { if (!preset) types.SelectedIndex = extensions.Text.Length == 0 ? 0 : 4; };
             var limit = new NumberBox { Header = UiText.Get("SearchLimit"), Minimum = 1, Maximum = 100000, Value = restoreResults ? retained!.MaxResults : saved.MaxResults,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+            var fields = new Grid();
+            for (int i = 0; i < 3; i++)
+            {
+                fields.ColumnDefinitions.Add(new ColumnDefinition());
+                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            FrameworkElement[] searchFields = [types, extensions, limit];
+            foreach (var field in searchFields)
+            {
+                field.HorizontalAlignment = HorizontalAlignment.Stretch;
+                fields.Children.Add(field);
+            }
+            void ArrangeSearchFields(bool wide)
+            {
+                fields.ColumnSpacing = wide ? 12 : 0;
+                fields.RowSpacing = wide ? 0 : 8;
+                fields.ColumnDefinitions[0].Width = wide ? new GridLength(168) : new GridLength(1, GridUnitType.Star);
+                fields.ColumnDefinitions[1].Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                fields.ColumnDefinitions[2].Width = new GridLength(wide ? 160 : 0);
+                for (int i = 0; i < searchFields.Length; i++)
+                {
+                    Grid.SetColumn(searchFields[i], wide ? i : 0);
+                    Grid.SetRow(searchFields[i], wide ? 0 : i);
+                }
+            }
+            ArrangeSearchFields(false);
+            fields.SizeChanged += (_, args) =>
+            {
+                const double horizontalMinWidth = 600;
+                if ((args.PreviousSize.Width >= horizontalMinWidth) != (args.NewSize.Width >= horizontalMinWidth))
+                    ArrangeSearchFields(args.NewSize.Width >= horizontalMinWidth);
+            };
+            regex.HorizontalAlignment = HorizontalAlignment.Left;
             var advanced = new StackPanel { Spacing = 8 };
-            foreach (var control in new UIElement[] { regex, types, extensions, limit }) advanced.Children.Add(control);
-            var advancedOptions = new Expander { Header = UiText.Get("SearchOptions"), Content = advanced, HorizontalAlignment = HorizontalAlignment.Stretch };
+            advanced.Children.Add(regex);
+            advanced.Children.Add(fields);
             string resultQuery = restoreResults ? retained!.ResultQuery : "";
             string resultConditions = restoreResults ? retained!.ResultConditions : "";
             string resultOutcome = restoreResults ? retained!.ResultOutcome : UiText.Get("NotSearched");
@@ -180,20 +221,7 @@ public sealed partial class MainWindow
             }
             var rowIndices = rows.Select((row, index) => (row.Path, index)).ToDictionary(x => x.Path, x => x.index, StringComparer.OrdinalIgnoreCase);
             var list = new ListView { SelectionMode = ListViewSelectionMode.Extended, ItemsSource = rows };
-            list.ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
-                <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-                  <StackPanel Spacing="3" Padding="0,6">
-                    <TextBlock Text="{Binding Item.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Path}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                    <StackPanel Orientation="Horizontal" Spacing="14">
-                      <TextBlock Text="{Binding Item.Type}" FontSize="12"/>
-                      <TextBlock Text="{Binding SizeText}" FontSize="12"/>
-                      <TextBlock Text="{Binding Item.ModifiedText}" FontSize="12"/>
-                      <TextBlock Text="{Binding Converter={StaticResource SearchMatchConverter}}" FontSize="12"/>
-                    </StackPanel>
-                  </StackPanel>
-                </DataTemplate>
-                """);
+            list.ItemTemplate = (DataTemplate)Application.Current.Resources["SearchResultTemplate"];
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             buttons.Children.Add(start); buttons.Children.Add(stop); buttons.Children.Add(fresh);
             var toolNotice = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
@@ -204,14 +232,10 @@ public sealed partial class MainWindow
                 var missing = new System.Collections.Generic.List<string>();
                 try
                 {
-                    var required = FileSearch.RequiredTools(new SearchOptions { Mode = (SearchMode)SelectedMode(), Extensions = extensions.Text,
+                    var required = FileSearch.RequiredTools(new SearchOptions { Mode = SelectedMode(), Target = SelectedTarget(), Extensions = EffectiveExtensions(),
                         ContentExcludedExtensions = _preferences.ContentSearchExcludedExtensions });
-                    foreach (string tool in required)
-                    {
-                        string path = tool == "rg" ? _preferences.RipgrepPath : tool == "office-oxide" ? _preferences.OfficeOxidePath : _preferences.PdfToTextPath;
-                        if (SearchTools.Resolve(tool, path) is null)
-                            missing.Add(tool == "rg" ? UiText.Get("TextRg") : tool == "office-oxide" ? "Office（office-oxide）" : "PDF（pdftotext）");
-                    }
+                    if (required.Length > 0 && SearchTools.Resolve("rg", _preferences.RipgrepPath) is null)
+                        missing.Add(UiText.Get("TextRg"));
                 }
                 catch (ArgumentException) { } // Invalid extensions are explained when Search is pressed.
                 toolNotice.Text = missing.Count == 0 ? "" : UiText.Get("MissingSearchTools") + string.Join("、", missing) + UiText.Get("MissingSearchToolsSuffix");
@@ -221,9 +245,15 @@ public sealed partial class MainWindow
             extensions.LostFocus += (_, _) => UpdateToolNotice();
             contents.Checked += (_, _) => UpdateToolNotice();
             contents.Unchecked += (_, _) => UpdateToolNotice();
-            UpdateToolNotice();
+            void UpdateTargetControls()
+            {
+                contents.IsEnabled = types.IsEnabled = extensions.IsEnabled = running is null && !FoldersOnly();
+                UpdateToolNotice();
+            }
+            target.SelectionChanged += (_, _) => UpdateTargetControls();
+            UpdateTargetControls();
             var controls = new StackPanel { Spacing = 8 };
-            foreach (var child in new UIElement[] { scope, query, contents, recursive, ignoreCase, advancedOptions, toolNotice, toolSettings }) controls.Children.Add(child);
+            foreach (var child in new UIElement[] { scope, query, target, contents, recursive, ignoreCase, advanced, toolNotice, toolSettings }) controls.Children.Add(child);
             var panel = new Grid { RowSpacing = 12 };
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -307,7 +337,7 @@ public sealed partial class MainWindow
 
             void RememberConditions()
             {
-                var conditions = new SearchConditions { Contents = contents.IsChecked == true, Recursive = recursive.IsChecked == true,
+                var conditions = new SearchConditions { Target = SelectedTarget(), Contents = contents.IsChecked == true, Recursive = recursive.IsChecked == true,
                     IgnoreCase = ignoreCase.IsChecked == true, Regex = regex.IsChecked == true, Extensions = extensions.Text,
                     MaxResults = double.IsFinite(limit.Value) && limit.Value >= 1 && limit.Value <= 100000 && limit.Value == Math.Truncate(limit.Value) ? (int)limit.Value : 1000 };
                 _preferences = network ? _preferences with { NetworkSearchConditions = conditions } : _preferences with { LocalSearchConditions = conditions };
@@ -327,7 +357,8 @@ public sealed partial class MainWindow
                 regex.IsChecked = saved.Regex;
                 extensions.Text = saved.Extensions;
                 limit.Value = saved.MaxResults;
-                UpdateToolNotice();
+                RestoreTarget(saved.Target);
+                UpdateTargetControls();
                 rows.Clear(); rowIndices.Clear();
                 resultQuery = resultConditions = ""; resultOutcome = UiText.Get("NotSearched");
                 status.Text = UiText.Get("SearchHelp");
@@ -389,7 +420,7 @@ public sealed partial class MainWindow
                 { status.Text = UiText.Get("SearchLimitInvalid"); return; }
                 try
                 {
-                    FileSearch.ParseExtensions(extensions.Text);
+                    FileSearch.ParseExtensions(EffectiveExtensions());
                     if (regex.IsChecked == true) FileSearch.CreatePattern(query.Text, ignoreCase.IsChecked == true);
                 }
                 catch (ArgumentException ex) { status.Text = UiText.Get("SearchConditionsInvalid") + UiText.ErrorMessage(ex.Message); return; }
@@ -397,11 +428,12 @@ public sealed partial class MainWindow
                 using var cancellation = new CancellationTokenSource();
                 running = cancellation;
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
-                toolSettings.IsEnabled = advancedOptions.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = contents.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = false;
+                toolSettings.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = target.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = false;
+                regex.IsEnabled = limit.IsEnabled = contents.IsEnabled = types.IsEnabled = extensions.IsEnabled = false;
                 stop.IsEnabled = true;
                 rows.Clear(); rowIndices.Clear();
                 resultQuery = query.Text;
-                resultConditions = UiText.Format("SearchConditionsSummary", regex.IsChecked == true ? UiText.Get("RegexLine") : UiText.Get("Contains"), contents.IsChecked == true, recursive.IsChecked == true, ignoreCase.IsChecked == true, extensions.Text, limit.Value);
+                resultConditions = UiText.Format("SearchConditionsSummary", regex.IsChecked == true ? UiText.Get("RegexLine") : UiText.Get("Contains"), SelectedMode() == SearchMode.Both, recursive.IsChecked == true, ignoreCase.IsChecked == true, EffectiveExtensions(), limit.Value, (string)target.SelectedItem);
                 status.Text = UiText.Get("SearchingEllipsis"); resultOutcome = UiText.Get("Searching");
                 RememberConditions();
                 bool accepting = true;
@@ -412,11 +444,20 @@ public sealed partial class MainWindow
                     if (closed || !accepting) { progressTimer.Stop(); return; }
                     var progress = System.Threading.Volatile.Read(ref latestProgress);
                     string detail = progress is null ? UiText.Get("Preparing") : UiText.Format("SearchEnumerated", progress.Directories, progress.Files);
-                    if (progress is not null && SelectedMode() != 0)
+                    if (progress is not null && SelectedMode() != SearchMode.Names)
                         detail += progress.EnumerationComplete
                             ? UiText.Format("SearchContentProgress", progress.ContentCompleted, progress.ContentTotal)
                             : UiText.Format("SearchContentDiscovering", progress.ContentCompleted);
-                    if (progress is not null && SelectedMode() != 0) detail += UiText.Format("SearchTextProgress", UiText.StateLabel(progress.TextStatus));
+                    if (progress is not null && SelectedMode() != SearchMode.Names)
+                    {
+                        detail += UiText.Format("SearchTextProgress", UiText.StateLabel(progress.TextStatus));
+                        if (progress.TextStatus == "完了" && progress.TextSearched >= 0)
+                            detail += UiText.Format("SearchTextCountFinal", progress.TextSearched);
+                        else if (progress.TextCandidates > 0 || progress.TextCompleted > 0)
+                            detail += progress.EnumerationComplete
+                                ? UiText.Format("SearchTextCount", progress.TextCompleted, progress.TextCandidates)
+                                : UiText.Format("SearchTextCountDiscovering", progress.TextCompleted);
+                    }
                     status.Text = UiText.Format("SearchElapsed", rows.Count, (int)elapsed.Elapsed.TotalSeconds) + detail;
                     if (progress?.FailedFiles > 0) status.Text += UiText.Format("SearchUnchecked", progress.FailedFiles);
                 };
@@ -432,11 +473,11 @@ public sealed partial class MainWindow
                 }
                 try
                 {
-                    var options = new SearchOptions { UseRegex = regex.IsChecked == true, Extensions = extensions.Text, MaxResults = (int)limit.Value, Mode = (SearchMode)SelectedMode(), Recursive = recursive.IsChecked == true,
-                        IgnoreCase = ignoreCase.IsChecked == true, Ripgrep = _preferences.RipgrepPath, Office = _preferences.OfficeOxidePath, Pdf = _preferences.PdfToTextPath,
+                    var options = new SearchOptions { UseRegex = regex.IsChecked == true, Extensions = EffectiveExtensions(), MaxResults = (int)limit.Value, Mode = SelectedMode(), Target = SelectedTarget(), Recursive = recursive.IsChecked == true,
+                        IgnoreCase = ignoreCase.IsChecked == true, Ripgrep = _preferences.RipgrepPath,
                         ContentExcludedExtensions = _preferences.ContentSearchExcludedExtensions,
-                        EnumerationParallelism = network ? _preferences.NetworkEnumerationParallelism : _preferences.LocalEnumerationParallelism,
-                        Parallelism = network ? _preferences.NetworkSearchParallelism : _preferences.LocalSearchParallelism,
+                        EnumerationParallelism = network ? _preferences.NetworkFolderDiscoveryParallelism : _preferences.LocalFolderDiscoveryParallelism,
+                        RipgrepThreads = network && _preferences.NetworkSearchPreferRipgrep ? 8 : 4,
                         TimeoutSeconds = _preferences.SearchTimeoutSeconds };
                     var report = await FileSearch.SearchAsync(root, query.Text, options, batch => DispatcherQueue.TryEnqueue(() =>
                     {
@@ -448,7 +489,11 @@ public sealed partial class MainWindow
                     Apply(report.Results);
                     status.Text = UiText.Format("SearchCompleted", rows.Count, elapsed.Elapsed.TotalSeconds)
                         + (report.Limited ? UiText.Format("SearchLimited", options.MaxResults) : "")
-                        + (report.FailedFiles > 0 ? UiText.Format("SearchFailedFiles", report.FailedFiles) : "")
+                        + "\n" + (options.Mode == SearchMode.Names
+                            ? UiText.Format("SearchSummaryFiles", report.FilesFound)
+                            : UiText.Format("SearchSummaryCounts", report.FilesFound, report.TextCandidates,
+                                report.DocumentCandidates, report.ExcludedContentFiles, report.UnsupportedContentFiles))
+                        + (report.FailedFiles > 0 ? "\n" + UiText.Format("SearchFailedFiles", report.FailedFiles) : "")
                         + (report.SkippedDirectories > 0 ? UiText.Format("SearchSkippedFolders", report.SkippedDirectories) : "")
                         + (report.MissingTools.Length > 0 ? "\n" + UiText.Format("MissingSearchToolsList", string.Join(", ", report.MissingTools)) : "");
                     resultOutcome = status.Text;
@@ -459,7 +504,13 @@ public sealed partial class MainWindow
                 {
                     accepting = false; running = null;
                     progressTimer.Stop(); searchProgressBar.Visibility = Visibility.Collapsed;
-                    if (!closed) { toolSettings.IsEnabled = advancedOptions.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = contents.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = true; stop.IsEnabled = false; }
+                    if (!closed)
+                    {
+                        toolSettings.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = target.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = true;
+                        regex.IsEnabled = limit.IsEnabled = true;
+                        stop.IsEnabled = false;
+                        UpdateTargetControls();
+                    }
                 }
             }
             start.Click += async (_, _) => await RunAsync();
@@ -472,7 +523,7 @@ public sealed partial class MainWindow
                 closed = true;
                 string summary = running is null ? status.Text : UiText.Format("SearchClosed", rows.Count);
                 if (running is not null) resultOutcome = summary;
-                _searchSnapshot = new SearchSnapshot(root, query.Text, SelectedMode(),
+                _searchSnapshot = new SearchSnapshot(root, query.Text, contents.IsChecked == true, SelectedTarget(),
                     recursive.IsChecked == true, ignoreCase.IsChecked == true, summary, rows.ToArray(),
                     list.SelectedItems.Cast<SearchResult>().Select(x => x.Path).ToArray(),
                     SearchScroller(list)?.VerticalOffset ?? 0, regex.IsChecked == true, extensions.Text,

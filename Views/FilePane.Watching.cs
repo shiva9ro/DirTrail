@@ -31,7 +31,7 @@ public sealed partial class FilePane
         {
             if (!_watchDirty) { _watchTimer.Stop(); return; }
             if (_inlineEditor is not null || IsNativeLeftButtonDown || _nativeSourceRunning) return;
-            if (_copyInProgress || _navigationCancellation is not null || _selectionOrigin is not null || _dragRead is not null) return;
+            if (IsRecycleBinOpen || _copyInProgress || _navigationCancellation is not null || _selectionOrigin is not null || _dragRead is not null) return;
             _watchDirty = false; _watchTimer.Stop();
             await LoadDirectoryAsync(_currentPath, NavigationKind.Refresh, background: true);
         };

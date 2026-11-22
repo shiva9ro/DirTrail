@@ -1,12 +1,13 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using DirTrail.Models;
 using DirTrail.Services;
 using Microsoft.UI.Xaml.Controls;
 namespace DirTrail.Views;
 public sealed partial class FilePane
 {
-    private async Task DeletePortableAsync(string[] paths)
+    private async Task DeletePortableAsync(string[] paths, FileItem[] entries)
     {
         if (_copyInProgress || paths.Length == 0 || !System.Linq.Enumerable.All(paths, PortableLocation.CanModify)) return;
         _copyInProgress = true;
@@ -14,13 +15,12 @@ public sealed partial class FilePane
         string parent = _currentPath;
         try
         {
-            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = UiText.Format("DeleteItemsConfirm", paths.Length),
-                Content = UiText.Get("PortableDeleteHelp"),
-                PrimaryButtonText = UiText.Get("Delete"), CloseButtonText = UiText.Get("CancelDialog"), DefaultButton = ContentDialogButton.Close };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            string question = entries.Length == 1
+                ? UiText.Get(entries[0].IsDirectory ? "DeleteSingleFolderConfirm" : "DeleteSingleFileConfirm")
+                : UiText.Format("DeleteItemsConfirm", entries.Length);
+            if (!await ConfirmDeletionAsync(entries, question + "\n" + UiText.Get("PortableDeleteHelp"))) return;
             attempted = true;
             await PortableDeviceService.DeleteAsync(paths, CancellationToken.None);
-            SetCopyStatus(UiText.Get("PortableDeleteCompleted"), "", InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
@@ -40,7 +40,6 @@ public sealed partial class FilePane
         try
         {
             await PortableDeviceService.CopyPathsAsync(paths, destination, CancellationToken.None);
-            SetCopyStatus(UiText.Get("CopyFinished"), destination, InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {

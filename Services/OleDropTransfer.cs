@@ -38,7 +38,7 @@ internal sealed class OleDropTransfer : IDisposable
         try
         {
             Guid iid = typeof(IDataObjectAsyncCapability).GUID;
-            int hr = Marshal.QueryInterface(unknown, ref iid, out pointer);
+            int hr = Marshal.QueryInterface(unknown, in iid, out pointer);
             AppLog.Write("native-drop", $"Async QueryInterface iid={iid} hr=0x{hr:X8}");
             if (hr < 0) return null;
             var capability = (IDataObjectAsyncCapability)data;

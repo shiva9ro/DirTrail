@@ -1,5 +1,7 @@
 ﻿# Certificate installation is elevated separately; app installation stays with the caller.
 $ErrorActionPreference = 'Stop'
+# Keep this in sync with PackageCertificateThumbprint in DirTrail.csproj.
+$publisherThumbprint = '40A7B8F73905B722506AEB1273E888A6BBCCA5A9'
 function Get-DirTrailDependencies {
     param([string]$Root, [string]$Architecture)
     $folders = switch ($Architecture.ToUpperInvariant()) {
@@ -20,7 +22,6 @@ function Get-DirTrailDependencies {
     }
 }
 try {
-    $standard = Join-Path $PSScriptRoot 'Add-AppDevPackage.ps1'
     $bundles = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.msixbundle' -File)
     if ($bundles.Count -ne 1) { throw 'Exactly one MSIXBundle is required.' }
     $signature = Get-AuthenticodeSignature -LiteralPath $bundles[0].FullName
@@ -28,27 +29,41 @@ try {
         throw ('Package signature rejected: ' + $signature.Status)
     }
     if ($signature.Status -ne 'Valid') {
-        if (-not (Test-Path -LiteralPath $standard)) { throw 'Certificate setup requires Add-AppDevPackage.ps1. Extract the complete distribution ZIP first.' }
-        $certs = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cer' -File)
-        if ($certs.Count -ne 1) { throw 'Exactly one matching CER is required.' }
-        $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certs[0].FullName)
-        try {
-            if ($certificate.Thumbprint -ne $signature.SignerCertificate.Thumbprint) {
-                throw 'The CER does not match the package signer.'
-            }
-        } finally { $certificate.Dispose() }
+        if ($signature.SignerCertificate.Thumbprint -ne $publisherThumbprint) {
+            throw 'The package signer does not match the DirTrail distribution certificate.'
+        }
         Write-Host 'Approve the Windows administrator prompt to trust the DirTrail publisher.'
-        # Encode paths to preserve spaces, apostrophes and Japanese characters across elevation.
-        $scriptLiteral = "'" + $standard.Replace("'", "''") + "'"
-        $certLiteral = "'" + $certs[0].FullName.Replace("'", "''") + "'"
-        $payload = '$ErrorActionPreference = ''Stop''; try { & ' + $scriptLiteral +
-            ' -CertificatePath ' + $certLiteral + ' -Force -SkipLoggingTelemetry; exit 0 } catch { exit 1 }'
+        # Pass the public certificate bytes so the elevated process never reopens a distribution file.
+        $certificateData = [Convert]::ToBase64String($signature.SignerCertificate.RawData)
+        $payload = @'
+$ErrorActionPreference = 'Stop'
+try {
+    $bytes = [Convert]::FromBase64String('CERTIFICATE_DATA')
+    $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($bytes)
+    try {
+        if ($certificate.Thumbprint -ne 'PUBLISHER_THUMBPRINT') {
+            throw 'The certificate does not match the DirTrail publisher.'
+        }
+        $store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople', 'LocalMachine')
+        try {
+            $store.Open('ReadWrite, OpenExistingOnly')
+            $store.Add($certificate)
+        } finally { $store.Dispose() }
+    } finally { $certificate.Dispose() }
+    exit 0
+} catch {
+    exit 1
+}
+'@
+        $payload = $payload.Replace('CERTIFICATE_DATA', $certificateData).Replace('PUBLISHER_THUMBPRINT', $publisherThumbprint)
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($payload))
         $child = Start-Process -FilePath "$PSHOME\powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList @(
-            '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand',$encoded) -Wait -PassThru
+            '-NoProfile','-NonInteractive','-EncodedCommand',$encoded) -Wait -PassThru
         if ($child.ExitCode -ne 0) { throw ('Certificate registration failed: ' + $child.ExitCode) }
         $signature = Get-AuthenticodeSignature -LiteralPath $bundles[0].FullName
-        if ($signature.Status -ne 'Valid') { throw ('Package is still not trusted: ' + $signature.Status) }
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $publisherThumbprint) {
+            throw ('The package could not be verified with the DirTrail distribution certificate: ' + $signature.Status)
+        }
     }
     # Let Windows validate deployment policy; the SDK's developer-license precheck is obsolete.
     $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }

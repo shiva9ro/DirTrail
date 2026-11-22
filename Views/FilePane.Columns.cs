@@ -1,5 +1,6 @@
 using DirTrail.Services;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Microsoft.UI.Xaml;
@@ -15,18 +16,22 @@ public sealed partial class FilePane
     internal static (string Key, string Title)[] DetailColumns => _detailColumns ??= new (string Key, string Title)[]
     {
         ("Name", DirTrail.Services.UiText.Get("Name")), ("Modified", DirTrail.Services.UiText.Get("Modified")), ("Type", DirTrail.Services.UiText.Get("Type")), ("Size", DirTrail.Services.UiText.Get("Size")),
-        ("Created", DirTrail.Services.UiText.Get("Created")), ("Extension", DirTrail.Services.UiText.Get("Extension")), ("Attributes", DirTrail.Services.UiText.Get("Attributes"))
+        ("Created", UiText.Get("Created")), ("Extension", UiText.Get("Extension")), ("Attributes", UiText.Get("Attributes")),
+        ("OriginalLocation", UiText.Get("RecycleOriginalLocation")), ("Deleted", UiText.Get("RecycleDeletedDate"))
     };
-    private static readonly double[] DefaultColumnWidths = { 4, 2.6, 1.2, 1.2, 2.6, 1.2, 1.2 };
+    internal IEnumerable<(string Key, string Title)> AvailableDetailColumns =>
+        DetailColumns.Where(column => IsRecycleBinOpen || column.Key is not ("OriginalLocation" or "Deleted"));
+    private static readonly double[] DefaultColumnWidths = { 4, 2.6, 1.2, 1.2, 2.6, 1.2, 1.2, 3.2, 2.6 };
     private double[] _columnWidths = (double[])DefaultColumnWidths.Clone();
-    private bool[] _visibleColumns = { true, true, true, true, false, false, false };
+    private bool[] _visibleColumns = { true, true, true, true, false, false, false, false, false };
     private string ColumnWidthSettings => string.Join(",", _columnWidths.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
     private string VisibleColumnSettings => string.Join(",", DetailColumns.Where((_, i) => _visibleColumns[i]).Select(c => c.Key));
 
     private void RestoreVisibleColumns(string? value)
     {
         var keys = (value ?? "Name,Modified,Type,Size").Split(',').ToHashSet(StringComparer.Ordinal);
-        _visibleColumns = DetailColumns.Select(c => c.Key == "Name" || keys.Contains(c.Key)).ToArray();
+        _visibleColumns = DetailColumns.Select(c => c.Key == "Name" ||
+            (IsRecycleBinOpen || c.Key is not ("OriginalLocation" or "Deleted")) && keys.Contains(c.Key)).ToArray();
         UpdateColumnWidths();
     }
     private void RestoreColumnWidths(string? value)
@@ -105,6 +110,7 @@ public sealed partial class FilePane
         for (int i = 0; i < DetailColumns.Length; i++)
         {
             int index = i;
+            if (!IsRecycleBinOpen && DetailColumns[i].Key is "OriginalLocation" or "Deleted") continue;
             var option = new ToggleMenuFlyoutItem { Text = DetailColumns[i].Title, IsChecked = _visibleColumns[i], IsEnabled = i != 0 };
             option.Click += (_, _) =>
             {

@@ -55,6 +55,16 @@ public sealed partial class FilePane : UserControl
     public event EventHandler<string>? FilesCopied;
 
     public event EventHandler? Activated;
+    internal event EventHandler? ClosePaneRequested;
+
+    internal void SetClosePaneButton(bool visible, string label)
+    {
+        ClosePaneButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(ClosePaneButton, label);
+        AutomationProperties.SetName(ClosePaneButton, label);
+    }
+
+    private void ClosePane_Click(object sender, RoutedEventArgs e) => ClosePaneRequested?.Invoke(this, EventArgs.Empty);
     public event EventHandler<string>? CurrentPathChanged;
     public event EventHandler<string>? LocationVisited;
 
@@ -81,7 +91,8 @@ public sealed partial class FilePane : UserControl
 
     public void SetActive(bool active)
     {
-        if (FileList.Resources.ThemeDictionaries["Dark"] is ResourceDictionary selectionResources)
+        if (Resources.ThemeDictionaries.TryGetValue("Dark", out var darkResources) &&
+            darkResources is ResourceDictionary selectionResources)
         {
             ((SolidColorBrush)selectionResources["ListViewItemBackgroundSelected"]).Color = active
                 ? Windows.UI.Color.FromArgb(255, 22, 61, 96) : Windows.UI.Color.FromArgb(255, 51, 51, 51);
@@ -109,7 +120,13 @@ public sealed partial class FilePane : UserControl
         if (AppLog.DetailedLogging)
             AppLog.Write("preview-detail", $"container pane={Name} recycle={args.InRecycleQueue} phase={args.Phase} item={(args.Item as FileItem)?.FullPath} root={args.ItemContainer.ContentTemplateRoot?.GetType().Name}");
         if (!args.InRecycleQueue && args.ItemContainer.ContentTemplateRoot is Grid { Name: "DetailsRow" } row)
+        {
             ApplyColumnWidths(row);
+            if (row.FindName("FolderSizeButton") is Button size && args.Item is FileItem rowItem)
+            {
+                size.IsHitTestVisible = size.IsTabStop = rowItem.RecycleEntry is null && rowItem.IsDirectory;
+            }
+        }
         if (args.ItemContainer.ContentTemplateRoot is FrameworkElement root && root.FindName("Preview") is FilePreview preview)
         {
             preview.Loaded -= Preview_Loaded;
@@ -124,7 +141,7 @@ public sealed partial class FilePane : UserControl
             else if (args.Item is FileItem item)
             {
                 _previews[preview] = item;
-                preview.SetItem(item, _viewMode >= 2, PreviewSize);
+                preview.SetItem(item, item.RecycleEntry is null && _viewMode >= 2, PreviewSize);
             }
         }
     }
@@ -134,7 +151,7 @@ public sealed partial class FilePane : UserControl
         if (sender is FilePreview { Item: { } item } preview)
         {
             _previews[preview] = item;
-            preview.SetItem(item, _viewMode >= 2, PreviewSize);
+            preview.SetItem(item, item.RecycleEntry is null && _viewMode >= 2, PreviewSize);
         }
     }
 
@@ -153,7 +170,7 @@ public sealed partial class FilePane : UserControl
         FileList.ItemTemplate = (DataTemplate)Resources[_viewMode == 0 ? "DetailsTemplate" : _viewMode == 1 ? "ListTemplate" : "TilesTemplate"];
         FileList.ItemsPanel = (ItemsPanelTemplate)Resources[_viewMode switch { 2 => "MediumTilesPanel", 3 => "LargeTilesPanel", 4 => "ExtraLargeTilesPanel", _ => "RowsPanel" }];
         ColumnHeaders.Visibility = _viewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, _viewMode >= 2, PreviewSize);
+        foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, pair.Value.RecycleEntry is null && _viewMode >= 2, PreviewSize);
         foreach (var item in selected) if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
         if (persist) SaveFolderViewSettings();
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
@@ -245,14 +262,15 @@ public sealed partial class FilePane : UserControl
         var deferral = e.GetDeferral();
         e.AcceptedOperation = DataPackageOperation.None;
         if (!CanReceiveCopy(e)) { deferral.Complete(); return; }
-        _copyInProgress = true;
         string destination = GetDropDestination(e); // Capture before any asynchronous work.
+        var read = _dragRead;
+        _dragVersion++; _dragPaths = Array.Empty<string>(); _dragRead = null;
         bool attempted = false;
         string[] movedParents = Array.Empty<string>();
         try
         {
             // Prefer the complete Shell path list; never concatenate duplicate formats.
-            var paths = await (_dragRead ?? FileDropData.ReadAsync(e.DataView));
+            var paths = await (read ?? FileDropData.ReadAsync(e.DataView));
             LogDragDrop($"Received count={paths.Count}");
             foreach (var path in paths)
                 LogDragDrop($"Received {path}");
@@ -261,15 +279,12 @@ public sealed partial class FilePane : UserControl
             if (effect == DataPackageOperation.None) return;
             bool move = effect == DataPackageOperation.Move;
             if (move) movedParents = paths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            SetCopyStatus(move ? UiText.Get("Moving") : UiText.Get("Copying"), "", InfoBarSeverity.Informational);
             attempted = true;
             LogDragDrop($"CopyStart count={paths.Count} destination={destination}");
             bool completed = move ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
                 : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
             e.AcceptedOperation = completed ? effect : DataPackageOperation.None;
             LogDragDrop($"CopyEnd completed={completed} destination={destination}");
-            SetCopyStatus(completed ? (move ? UiText.Get("MoveCompleted") : UiText.Get("CopyCompleted")) : UiText.Get("OperationCanceled"),
-                "", completed ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         }
         catch (Exception ex)
         {
@@ -278,8 +293,6 @@ public sealed partial class FilePane : UserControl
         }
         finally
         {
-            _copyInProgress = false;
-            _dragVersion++; _dragPaths = Array.Empty<string>(); _dragRead = null;
             deferral.Complete();
             if (attempted) FilesCopied?.Invoke(this, destination);
             if (attempted)
@@ -288,7 +301,7 @@ public sealed partial class FilePane : UserControl
     }
 
     private bool CanReceiveCopy(DragEventArgs e) =>
-        FileList.AllowDrop && !IsPortableLocation && !_copyInProgress && (e.AllowedOperations & (DataPackageOperation.Copy | DataPackageOperation.Move)) != 0 &&
+        FileList.AllowDrop && !IsRecycleBinOpen && !IsPortableLocation && !_copyInProgress && (e.AllowedOperations & (DataPackageOperation.Copy | DataPackageOperation.Move)) != 0 &&
         (e.DataView.Contains(StandardDataFormats.StorageItems) || e.DataView.Contains(FileDropData.Format));
 
     private string GetDropDestination(DragEventArgs e)
@@ -329,9 +342,27 @@ public sealed partial class FilePane : UserControl
 
     public async System.Threading.Tasks.Task RefreshAfterCopyAsync(string destination)
     {
+        if (IsRecycleBinOpen) return;
         if (!string.Equals(Path.TrimEndingDirectorySeparator(_currentPath), Path.TrimEndingDirectorySeparator(destination), StringComparison.OrdinalIgnoreCase)) return;
-        if (_navigationCancellation is not null) { _pendingRefresh = destination; return; }
+        bool trace = AppLog.DetailedLogging && !PortableLocation.IsPortable(destination);
+        if (_inlineEditor is not null)
+        {
+            if (trace) AppLog.Write("file-operation-refresh", $"pane={Name} phase=deferred reason=inline-edit path={destination}");
+            _watchDirty = true; _watchTimer.Start(); return;
+        }
+        if (_navigationCancellation is not null)
+        {
+            if (trace) AppLog.Write("file-operation-refresh", $"pane={Name} phase=deferred reason=navigation path={destination}");
+            _pendingRefresh = destination; return;
+        }
+        if (trace) AppLog.Write("file-operation-refresh", $"pane={Name} phase=begin path={destination}");
         await LoadDirectoryAsync(destination, NavigationKind.Refresh, background: true);
+        if (trace && string.Equals(Path.TrimEndingDirectorySeparator(_currentPath),
+            Path.TrimEndingDirectorySeparator(destination), StringComparison.OrdinalIgnoreCase))
+        {
+            var displayed = _items.Take(64).Select(item => new { item.Name, item.Size, item.Modified });
+            AppLog.Write("file-operation-refresh", $"pane={Name} phase=returned path={destination} listed={_directoryItems.Count} displayed={_items.Count} sample={System.Text.Json.JsonSerializer.Serialize(displayed)}");
+        }
     }
 
     private bool _nativeSourceRunning;
@@ -344,7 +375,7 @@ public sealed partial class FilePane : UserControl
 
     private void TryStartNativeDrag(PointerRoutedEventArgs e)
     {
-        if (IsPortableLocation) return;
+        if (IsPortableLocation || IsRecycleBinOpen) return;
         if (_nativeDragOrigin is not { } origin || _nativeDragItem is not { } container || _nativeSourceRunning) return;
         if (!IsNativeLeftButtonDown) { _nativeDragOrigin = null; _nativeDragItem = null; return; }
         var point = e.GetCurrentPoint(FileList).Position;
@@ -437,6 +468,7 @@ public sealed partial class FilePane : UserControl
     private void LoadDirectory(string path, bool addHistory = true)
     {
         if (_switchingTabs) return;
+        if (addHistory) CloseRecycleBin();
         _ = LoadDirectoryAsync(path, addHistory ? NavigationKind.Navigate : NavigationKind.Refresh);
     }
 
@@ -444,6 +476,11 @@ public sealed partial class FilePane : UserControl
         [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         TraceTab("read-request", detail: $"caller={caller} kind={kind} background={background} requested={path}");
+        if (IsRecycleBinOpen)
+        {
+            if (background) return false;
+            CloseRecycleBin();
+        }
         if (_backgroundSuspended) { TraceTab("read-rejected", detail: "reason=background-suspended"); return false; }
         using var measurement = !background && kind != NavigationKind.Refresh ? DirectoryBench.NavigationMeasurement.Begin("DirTrail", path) : null;
         if (!background)
@@ -703,16 +740,19 @@ public sealed partial class FilePane : UserControl
 
     public void GoBack()
     {
+        if (CloseRecycleBin()) { FocusFileList(); RefreshLocation(); return; }
         if (_switchingTabs) return;
         if (_history.BackTarget is { } path) _ = LoadDirectoryAsync(path, NavigationKind.Back);
     }
     public void GoForward()
     {
+        if (IsRecycleBinOpen) return;
         if (_switchingTabs) return;
         if (_history.ForwardTarget is { } path) _ = LoadDirectoryAsync(path, NavigationKind.Forward);
     }
     public void GoUp()
     {
+        if (CloseRecycleBin()) { FocusFileList(); RefreshLocation(); return; }
         if (_switchingTabs) return;
         if (IsPortableLocation) { if (PortableLocation.Parent(_currentPath) is { } parentLocation) NavigateTo(parentLocation); return; }
         if (NetworkShares.IsServer(_currentPath)) return;
@@ -722,13 +762,15 @@ public sealed partial class FilePane : UserControl
     }
     public void RefreshLocation()
     {
+        if (IsRecycleBinOpen) { _ = RunRecycleAsync(); return; }
         if (_pendingStartupPath is { } pending) { LoadDirectory(pending); return; }
         if (!string.IsNullOrEmpty(_currentPath)) { StopDirectoryWatching(); LoadDirectory(_currentPath, false); }
     }
-    public void FocusAddress() { AddressCrumbs.Visibility = Visibility.Collapsed; PathBox.Visibility = Visibility.Visible; PathBox.Focus(FocusState.Programmatic); PathBox.SelectAll(); }
+    public void FocusAddress() { if (IsRecycleBinOpen) { FocusFilter(); return; } AddressCrumbs.Visibility = Visibility.Collapsed; PathBox.Visibility = Visibility.Visible; PathBox.Focus(FocusState.Programmatic); PathBox.SelectAll(); }
     // Keep focus inside this pane while the grouped ListView replaces its item containers.
     // The active tab outlives the list containers and is already selected.
     private TabViewItem? _parkedFocusTab;
+    private bool _parkedTabSystemFocusVisuals;
     private int _focusRestoreVersion;
 
     private static bool IsWithinVisual(DependencyObject? element, DependencyObject ancestor)
@@ -767,42 +809,70 @@ public sealed partial class FilePane : UserControl
 
         if (AppLog.DetailedLogging)
             AppLog.Write("group-focus", $"stage=park-before pane={Name} focus={DescribeGroupFocusElement(focused)} target={DescribeGroupFocusElement(tab)}");
-        bool moved = tab.Focus(FocusState.Programmatic);
-        var actual = FocusManager.GetFocusedElement(scope.XamlRoot) as DependencyObject;
-        bool parked = moved && IsWithinVisual(actual, tab);
-        if (AppLog.DetailedLogging)
-            AppLog.Write("group-focus", $"stage=park-after pane={Name} intended=ActiveTab success={moved} parked={parked} actual={DescribeGroupFocusElement(actual)}");
-        if (!parked) return null;
+        if (_parkedFocusTab is { } previous) ReleaseParkedTab(previous);
         _parkedFocusTab = tab;
-        return tab;
+        _parkedTabSystemFocusVisuals = tab.UseSystemFocusVisuals;
+        bool parked = false;
+        try
+        {
+            tab.UseSystemFocusVisuals = false;
+            bool moved = tab.Focus(FocusState.Programmatic);
+            var actual = FocusManager.GetFocusedElement(scope.XamlRoot) as DependencyObject;
+            parked = moved && IsWithinVisual(actual, tab);
+            if (AppLog.DetailedLogging)
+                AppLog.Write("group-focus", $"stage=park-after pane={Name} intended=ActiveTab success={moved} parked={parked} actual={DescribeGroupFocusElement(actual)}");
+            return parked ? tab : null;
+        }
+        finally { if (!parked) ReleaseParkedTab(tab); }
+    }
+
+    private void ReleaseParkedTab(TabViewItem tab)
+    {
+        tab.UseSystemFocusVisuals = _parkedTabSystemFocusVisuals;
+        _parkedFocusTab = null;
     }
 
     private void RestoreListFocusAfterLayout(TabViewItem? tab)
     {
-        if (tab is null || XamlRoot is null) return;
+        if (tab is null) return;
         int version = ++_focusRestoreVersion;
         // Queue at low priority; update layout explicitly when the callback runs.
         bool queued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (version != _focusRestoreVersion || !ReferenceEquals(_parkedFocusTab, tab)) return;
-            _parkedFocusTab = null;
-            if (!ReferenceEquals(_activeTab, tab) || !ReferenceEquals(PaneTabs.SelectedItem, tab) || XamlRoot is null) return;
-            var current = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
-            // Do not steal focus back after a click, tab change, or keyboard action.
-            if (!IsWithinVisual(current, tab))
+            try
             {
-                if (AppLog.DetailedLogging) AppLog.Write("group-focus", $"stage=restore-skipped pane={Name} reason=focus-changed actual={DescribeGroupFocusElement(current)}");
-                return;
+                if (!ReferenceEquals(_activeTab, tab) || !ReferenceEquals(PaneTabs.SelectedItem, tab) || XamlRoot is null) return;
+                var current = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+                // Do not steal focus back after a click, tab change, or keyboard action.
+                if (!IsWithinVisual(current, tab))
+                {
+                    if (AppLog.DetailedLogging) AppLog.Write("group-focus", $"stage=restore-skipped pane={Name} reason=focus-changed actual={DescribeGroupFocusElement(current)}");
+                    return;
+                }
+                FileList.UpdateLayout();
+                bool restored = FileList.Focus(FocusState.Programmatic);
+                if (AppLog.DetailedLogging)
+                    AppLog.Write("group-focus", $"stage=restore-after pane={Name} success={restored} actual={DescribeGroupFocusElement(FocusManager.GetFocusedElement(XamlRoot))}");
             }
-            FileList.UpdateLayout();
-            bool restored = FileList.Focus(FocusState.Programmatic);
-            if (AppLog.DetailedLogging)
-                AppLog.Write("group-focus", $"stage=restore-after pane={Name} success={restored} actual={DescribeGroupFocusElement(FocusManager.GetFocusedElement(XamlRoot))}");
+            finally
+            {
+                if (version == _focusRestoreVersion && ReferenceEquals(_parkedFocusTab, tab))
+                    ReleaseParkedTab(tab);
+            }
         });
+        if (!queued && ReferenceEquals(_parkedFocusTab, tab)) ReleaseParkedTab(tab);
     }
 
-    public void FocusFileList() => FileList.Focus(FocusState.Programmatic);
-    public void FocusFilter() { FilterBox.Visibility = Visibility.Visible; FilterBox.Focus(FocusState.Programmatic); }
+    public void FocusFileList()
+    {
+        FileList.Focus(FocusState.Programmatic);
+    }
+    public void FocusFilter()
+    {
+        FilterBox.Visibility = Visibility.Visible;
+        FilterBox.Focus(FocusState.Programmatic);
+    }
     private void Filter_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (FilterBox.Text.Length > 0) FilterBox.Visibility = Visibility.Visible;
@@ -876,10 +946,12 @@ public sealed partial class FilePane : UserControl
 
         RefreshCutAppearance();
         string query = FilterBox.Text.Trim();
-        var eligible = _directoryItems.Where(item =>
+        var eligible = (IsRecycleBinOpen ? _recycleItems.AsEnumerable() : _directoryItems).Where(item =>
             (ShowHidden || (item.Attributes & System.IO.FileAttributes.Hidden) == 0) &&
             (ShowSystem || (item.Attributes & System.IO.FileAttributes.System) == 0)).ToArray();
-        var visible = eligible.Where(item => (!FilesOnly || !item.IsDirectory) && item.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var visible = eligible.Where(item => (!FilesOnly || !item.IsDirectory) &&
+            (item.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                IsRecycleBinOpen && item.OriginalLocation.Contains(query, StringComparison.OrdinalIgnoreCase)));
         IEnumerable<FileItem> directories = visible.Where(item => item.IsDirectory);
         IEnumerable<FileItem> files = visible.Where(item => !item.IsDirectory);
 
@@ -890,7 +962,7 @@ public sealed partial class FilePane : UserControl
             var today = DateTime.Today;
             var groups = sorted.GroupBy(item => DownloadDateGroups.Bucket(GroupDate(item), today));
             // Bucket 1 is today; larger keys are older. Only date sort changes group direction.
-            sorted = ((_sortColumn is "Modified" or "Created") && !_sortDescending
+            sorted = ((_sortColumn is "Modified" or "Created" or "Deleted") && !_sortDescending
                 ? groups.OrderByDescending(group => group.Key)
                 : groups.OrderBy(group => group.Key)).SelectMany(group => group).ToArray();
         }
@@ -934,8 +1006,12 @@ public sealed partial class FilePane : UserControl
                 : items.OrderBy(item => item.Type, StringComparer.CurrentCultureIgnoreCase)
                        .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
             "Size" => _sortDescending
-                ? items.OrderByDescending(item => item.IsDirectory ? item.FolderBytes ?? -1 : item.Size).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
-                : items.OrderBy(item => item.IsDirectory ? item.FolderBytes ?? -1 : item.Size).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+                ? items.OrderByDescending(item => item.RecycleEntry?.Size ?? (item.IsDirectory ? item.FolderBytes ?? -1 : item.Size)).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.RecycleEntry?.Size ?? (item.IsDirectory ? item.FolderBytes ?? -1 : item.Size)).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "OriginalLocation" => _sortDescending
+                ? items.OrderByDescending(item => item.OriginalLocation, StringComparer.CurrentCultureIgnoreCase)
+                : items.OrderBy(item => item.OriginalLocation, StringComparer.CurrentCultureIgnoreCase),
+            "Deleted" => _sortDescending ? items.OrderByDescending(item => item.Deleted) : items.OrderBy(item => item.Deleted),
             "Created" => _sortDescending
                 ? items.OrderByDescending(item => item.Created).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
                 : items.OrderBy(item => item.Created).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
@@ -963,7 +1039,7 @@ public sealed partial class FilePane : UserControl
 
     internal void SetSort(string column, bool descending, bool persist = true)
     {
-        if (column is not ("Name" or "Type" or "Size" or "Modified" or "Created" or "Extension" or "Attributes")) return;
+        if (!AvailableDetailColumns.Any(entry => entry.Key == column)) return;
         _sortColumn = column;
         _sortDescending = descending;
         UpdateSortHeaders();
@@ -975,7 +1051,7 @@ public sealed partial class FilePane : UserControl
 
     private async void SaveFolderViewSettings()
     {
-        if (IsPortableLocation || string.IsNullOrEmpty(_currentPath)) return;
+        if (IsRecycleBinOpen || IsPortableLocation || string.IsNullOrEmpty(_currentPath)) return;
         string path = _currentPath;
         var settings = new FolderViewSettings(_viewMode, _sortColumn, _sortDescending, ShowHidden, ShowSystem, new FolderViewSettings().ColumnWidths, GroupByCreated, VisibleColumnSettings);
         try { await FolderViewSettingsStore.Shared.SaveAsync(path, settings); }
@@ -1022,7 +1098,8 @@ public sealed partial class FilePane : UserControl
         if (node is ListViewItem { Content: FileItem item })
         {
             e.Handled = true;
-            await OpenEntriesAsync(new[] { item });
+            if (item.RecycleEntry is { } recycled) await OperateRecycleSelectionAsync(true, new[] { recycled });
+            else await OpenEntriesAsync(new[] { item });
         }
     }
 
