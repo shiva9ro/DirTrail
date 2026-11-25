@@ -32,10 +32,13 @@ public static partial class ShellCopyService
     private sealed record CopyJob(string Source, string Staging, bool Recursive,
         List<CopyFilePlan> Files, List<(string Source, string Staged)> Directories);
 
+    private static string CopyStagingPath(string target, Guid status)
+        => Path.Combine(target, $".DirTrail-copy-{status:N}");
+
     static partial void TryCopyFileSystemItems(string[] paths, string target, IntPtr owner, string? name,
         Guid status, ref bool? result)
     {
-        string staging = Path.Combine(target, $".DirTrail-copy-{Guid.NewGuid():N}");
+        string staging = CopyStagingPath(target, status);
         bool Cancelled() => OperationCenter.IsCancellationRequested(status);
 
         var jobs = new List<CopyJob>();

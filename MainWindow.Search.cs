@@ -43,22 +43,58 @@ public sealed partial class MainWindow
         _dialogOpen = true;
         using var locationCancellation = CancellationTokenSource.CreateLinkedTokenSource(_zoxideShutdown.Token);
         Task loading = Task.CompletedTask;
-        bool openToolSettings = false;
         try
         {
             string[] paths = zoxideOnly ? Array.Empty<string>() : await SharedTree.GetLocationCandidatesAsync();
             var query = new TextBox { PlaceholderText = zoxideOnly ? UiText.Get("ZoxideFilter") : UiText.Get("LocationFilter"), Text = initialQuery };
             var list = new ListView { Height = 320, SelectionMode = ListViewSelectionMode.Single };
             var status = new TextBlock { Text = zoxideOnly || _preferences.ZoxideEnabled ? UiText.Get("ZoxideLoading") : UiText.Get("FavoriteHistory"), TextWrapping = TextWrapping.Wrap };
-            var panel = new StackPanel { Spacing = 10, MinWidth = 440 };
-            panel.Children.Add(query); panel.Children.Add(status); panel.Children.Add(list);
+            var black = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DirTrailCanvasBackground"];
+            var panel = new Grid { RowSpacing = 10, Background = black };
+            panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            panel.Children.Add(query);
+            Grid.SetRow(status, 1); panel.Children.Add(status);
+            Grid.SetRow(list, 2); panel.Children.Add(list);
+            if (zoxideOnly)
+            {
+                list.ItemTemplate = (DataTemplate)Application.Current.Resources["ZoxideResultTemplate"];
+                list.ItemContainerStyle = new Style(typeof(ListViewItem));
+                list.ItemContainerStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            }
+            ZoxideCandidate[] scored = Array.Empty<ZoxideCandidate>();
+            bool scoredLoaded = false;
+            string? confirmedPath = null;
+            string? SelectedPath() => list.SelectedItem is ZoxideCandidate candidate ? candidate.Path : list.SelectedItem as string;
             var dialog = new ContentDialog { XamlRoot = WindowRoot.XamlRoot, Title = zoxideOnly ? UiText.Get("ZiTitle") : UiText.Get("OpenHistory"), Content = panel,
-                PrimaryButtonText = UiText.Get("Open"), CloseButtonText = UiText.Get("Close"), IsPrimaryButtonEnabled = false };
-            var configure = new Button { Content = UiText.Get("ConfigureTools"), Visibility = Visibility.Collapsed };
-            configure.Click += (_, _) => { openToolSettings = true; dialog.Hide(); };
-            panel.Children.Add(configure);
+                PrimaryButtonText = UiText.Get("Open"), CloseButtonText = UiText.Get("Close"), IsPrimaryButtonEnabled = false,
+                RequestedTheme = ElementTheme.Dark, Background = black };
+            dialog.Resources["ContentDialogTopOverlay"] = black;
+            var root = WindowRoot.XamlRoot;
+            void FitPicker()
+            {
+                panel.Width = Math.Max(1, Math.Min(1100, root.Size.Width - 96));
+                panel.Height = Math.Max(1, Math.Min(620, root.Size.Height - 200));
+                list.Height = double.NaN;
+                dialog.Resources["ContentDialogMaxWidth"] = panel.Width + 48;
+            }
+            FitPicker();
+            void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitPicker();
             void Filter()
             {
+                if (zoxideOnly)
+                {
+                    string? selectedPath = SelectedPath();
+                    string[] terms = query.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    var matches = scored.Where(candidate => terms.All(term => candidate.Path.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+                    list.ItemsSource = matches;
+                    int index = Array.FindIndex(matches, item => item.Path.Equals(selectedPath, StringComparison.OrdinalIgnoreCase));
+                    list.SelectedIndex = index >= 0 ? index : matches.Length > 0 ? 0 : -1;
+                    if (list.SelectedItem is { } selectedMatch) list.ScrollIntoView(selectedMatch);
+                    if (scoredLoaded) status.Text = $"{matches.Length} / {scored.Length}";
+                    return;
+                }
                 var selected = list.SelectedItem as string;
                 list.ItemsSource = paths.Where(p => FileSearch.MatchesLocation(p, query.Text)).Take(100).ToArray();
                 if (selected is not null && list.Items.Contains(selected)) list.SelectedItem = selected;
@@ -67,18 +103,26 @@ public sealed partial class MainWindow
             async Task LoadZoxideAsync()
             {
                 if (!zoxideOnly && !_preferences.ZoxideEnabled) return;
-                if (SearchTools.Resolve("zoxide", _preferences.ZoxidePath) is null)
+                if (SearchTools.ResolveBundled("zoxide", _preferences.ZoxidePath) is null)
                 {
                     status.Text = UiText.Get("ZoxideMissing");
-                    configure.Visibility = Visibility.Visible;
                     return;
                 }
                 try
                 {
-                    var extra = await new ZoxideService(ZoxideExecutable()).QueryAsync(locationCancellation.Token);
+                    var service = new ZoxideService(ZoxideExecutable());
+                    if (zoxideOnly)
+                    {
+                        scored = await service.QueryScoredAsync(locationCancellation.Token);
+                        if (locationCancellation.IsCancellationRequested) return;
+                        scoredLoaded = true;
+                        Filter();
+                        return;
+                    }
+                    var extra = await service.QueryAsync(locationCancellation.Token);
                     if (locationCancellation.IsCancellationRequested) return;
                     paths = paths.Concat(extra).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                    status.Text = zoxideOnly ? UiText.Format("ZoxideCount", extra.Length) : UiText.Format("LocationCount", extra.Length);
+                    status.Text = UiText.Format("LocationCount", extra.Length);
                     Filter();
                 }
                 catch (OperationCanceledException) { }
@@ -89,16 +133,46 @@ public sealed partial class MainWindow
                 }
             }
             query.TextChanged += (_, _) => Filter();
-            list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is string;
+            list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = SelectedPath() is not null;
+            void Confirm()
+            {
+                if (SelectedPath() is not { } path) return;
+                confirmedPath = path;
+                dialog.Hide();
+            }
+            query.PreviewKeyDown += (_, args) =>
+            {
+                if (list.Items.Count == 0) return;
+                switch (args.Key)
+                {
+                    case Windows.System.VirtualKey.Down:
+                    case Windows.System.VirtualKey.Up:
+                        int step = args.Key == Windows.System.VirtualKey.Down ? 1 : -1;
+                        list.SelectedIndex = (list.SelectedIndex + step + list.Items.Count) % list.Items.Count;
+                        list.ScrollIntoView(list.SelectedItem);
+                        args.Handled = true;
+                        break;
+                    case Windows.System.VirtualKey.Enter:
+                        args.Handled = true;
+                        Confirm();
+                        break;
+                }
+            };
+            list.DoubleTapped += (_, _) => Confirm();
             Filter();
             dialog.Opened += (_, _) => { query.Focus(FocusState.Programmatic); loading = LoadZoxideAsync(); };
             dialog.Closing += (_, _) => locationCancellation.Cancel();
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && list.SelectedItem is string path)
-                pane.NavigateTo(path);
+            root.Changed += RootChanged;
+            try
+            {
+                var result = await dialog.ShowAsync();
+                if ((confirmedPath ?? (result == ContentDialogResult.Primary ? SelectedPath() : null)) is { } path)
+                    pane.NavigateTo(path);
+            }
+            finally { root.Changed -= RootChanged; }
         }
         catch (Exception ex) { ReportError(UiText.Get("LocationLoadFailed"), ex); }
         finally { locationCancellation.Cancel(); await loading; _dialogOpen = false; }
-        if (openToolSettings) await ShowSettingsAsync("外部ツール");
     }
 
     private async void Search_Click(object sender, RoutedEventArgs e)
@@ -225,8 +299,6 @@ public sealed partial class MainWindow
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             buttons.Children.Add(start); buttons.Children.Add(stop); buttons.Children.Add(fresh);
             var toolNotice = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-            var toolSettings = new Button { Content = UiText.Get("ConfigureTools"), Visibility = Visibility.Collapsed };
-            toolSettings.Click += async (_, _) => { Activate(); await ShowSettingsAsync("外部ツール"); if (!closed) { window.Activate(); UpdateToolNotice(); } };
             void UpdateToolNotice()
             {
                 var missing = new System.Collections.Generic.List<string>();
@@ -234,12 +306,12 @@ public sealed partial class MainWindow
                 {
                     var required = FileSearch.RequiredTools(new SearchOptions { Mode = SelectedMode(), Target = SelectedTarget(), Extensions = EffectiveExtensions(),
                         ContentExcludedExtensions = _preferences.ContentSearchExcludedExtensions });
-                    if (required.Length > 0 && SearchTools.Resolve("rg", _preferences.RipgrepPath) is null)
+                    if (required.Length > 0 && SearchTools.ResolveBundled("rg", _preferences.RipgrepPath) is null)
                         missing.Add(UiText.Get("TextRg"));
                 }
                 catch (ArgumentException) { } // Invalid extensions are explained when Search is pressed.
                 toolNotice.Text = missing.Count == 0 ? "" : UiText.Get("MissingSearchTools") + string.Join("、", missing) + UiText.Get("MissingSearchToolsSuffix");
-                toolNotice.Visibility = toolSettings.Visibility = missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                toolNotice.Visibility = missing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             types.SelectionChanged += (_, _) => UpdateToolNotice();
             extensions.LostFocus += (_, _) => UpdateToolNotice();
@@ -252,8 +324,8 @@ public sealed partial class MainWindow
             }
             target.SelectionChanged += (_, _) => UpdateTargetControls();
             UpdateTargetControls();
-            var controls = new StackPanel { Spacing = 8 };
-            foreach (var child in new UIElement[] { scope, query, target, contents, recursive, ignoreCase, advanced, toolNotice, toolSettings }) controls.Children.Add(child);
+            var controls = new StackPanel { Spacing = 8, Padding = new Thickness(0, 0, 20, 0) };
+            foreach (var child in new UIElement[] { scope, query, target, contents, recursive, ignoreCase, advanced, toolNotice }) controls.Children.Add(child);
             var panel = new Grid { RowSpacing = 12 };
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -428,7 +500,7 @@ public sealed partial class MainWindow
                 using var cancellation = new CancellationTokenSource();
                 running = cancellation;
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
-                toolSettings.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = target.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = false;
+                export.IsEnabled = fresh.IsEnabled = start.IsEnabled = target.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = false;
                 regex.IsEnabled = limit.IsEnabled = contents.IsEnabled = types.IsEnabled = extensions.IsEnabled = false;
                 stop.IsEnabled = true;
                 rows.Clear(); rowIndices.Clear();
@@ -473,11 +545,13 @@ public sealed partial class MainWindow
                 }
                 try
                 {
+                    int parallelism = SearchOptions.NormalizeSearchParallelism(network ? _preferences.NetworkSearchParallelism : _preferences.LocalSearchParallelism);
+                    bool preferRipgrep = network ? _preferences.NetworkSearchPreferRipgrep : _preferences.LocalSearchPreferRipgrep;
                     var options = new SearchOptions { UseRegex = regex.IsChecked == true, Extensions = EffectiveExtensions(), MaxResults = (int)limit.Value, Mode = SelectedMode(), Target = SelectedTarget(), Recursive = recursive.IsChecked == true,
-                        IgnoreCase = ignoreCase.IsChecked == true, Ripgrep = _preferences.RipgrepPath,
+                        IgnoreCase = ignoreCase.IsChecked == true, Ripgrep = SearchTools.ResolveBundled("rg", _preferences.RipgrepPath) ?? "",
                         ContentExcludedExtensions = _preferences.ContentSearchExcludedExtensions,
-                        EnumerationParallelism = network ? _preferences.NetworkFolderDiscoveryParallelism : _preferences.LocalFolderDiscoveryParallelism,
-                        RipgrepThreads = network && _preferences.NetworkSearchPreferRipgrep ? 8 : 4,
+                        Parallelism = parallelism,
+                        RipgrepThreads = SearchOptions.GetRipgrepThreads(parallelism, preferRipgrep),
                         TimeoutSeconds = _preferences.SearchTimeoutSeconds };
                     var report = await FileSearch.SearchAsync(root, query.Text, options, batch => DispatcherQueue.TryEnqueue(() =>
                     {
@@ -506,7 +580,7 @@ public sealed partial class MainWindow
                     progressTimer.Stop(); searchProgressBar.Visibility = Visibility.Collapsed;
                     if (!closed)
                     {
-                        toolSettings.IsEnabled = export.IsEnabled = fresh.IsEnabled = start.IsEnabled = target.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = true;
+                        export.IsEnabled = fresh.IsEnabled = start.IsEnabled = target.IsEnabled = recursive.IsEnabled = ignoreCase.IsEnabled = query.IsEnabled = true;
                         regex.IsEnabled = limit.IsEnabled = true;
                         stop.IsEnabled = false;
                         UpdateTargetControls();

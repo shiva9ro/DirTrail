@@ -7,7 +7,6 @@
     <!-- Visual Studio also builds the worker directly as a solution project. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(BuildingInsideVisualStudio)' == 'true' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(BuildingInsideVisualStudio)' == 'true' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
-    <SelfContained Condition="'$(SelfContained)' == '' and '$(BuildingInsideVisualStudio)' == 'true' and '$(RuntimeIdentifier)' != ''">true</SelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>

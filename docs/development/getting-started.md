@@ -8,13 +8,19 @@ Windows、.NET 11 SDK、Windows SDK、WinUI 3のビルド環境が必要です�
 Visual StudioではDirTrail.slnxを開きます。slnx対応版とWinUI開発用コンポーネントが必要です。実際のSDK・NuGetパッケージの固定値はDirTrail.csprojを参照してください。
 
 ## 通常の開発
-コマンドラインでは非パッケージ版が既定です。
+画面や操作を手早く確認するときは、非パッケージ版をビルドして起動します。CPUは自動判定され、起動する場合の既定はDebugです。
 
 ```powershell
-dotnet run --project .\DirTrail.csproj --launch-profile "DirTrail (Unpackaged)" -p:Platform=ARM64
+./build.ps1 -Run
+./build.ps1 -Run -NoRestore
+./build.ps1 -Run -NoBuild
 ```
 
-x64ではPlatformをx64に変更します。ビルドだけなら次を使用できます。
+初回や依存関係を変更した後は `-NoRestore` を外します。起動済みのDirTrailに処理が転送される場合は、先に既存のDirTrailを終了してください。この経路ではMSIXの生成・署名・インストールを省略します。MSIXのコンテキストメニュー登録やStore配布時の動作はパッケージ版で確認します。
+
+`-NoBuild` は、同じ構成とCPU向けにビルド済みのアプリを起動します。ソースを変更した場合は通常の `-Run` でビルドし直してください。
+
+ビルドだけなら次を使用できます。
 
 ```powershell
 ./build.ps1 -Configuration Release -Platform x64

@@ -79,7 +79,7 @@ public sealed partial class FilePane
             if (_sortColumn == "Size") ApplySort(incremental: true);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("FolderSizeFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("FolderSizeFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally
         {
             if (_sizeCancellation == cancellation) CancelFolderSizes();

@@ -300,6 +300,10 @@
   <data name="ExternalTools" xml:space="preserve">
     <value>External tools</value>
   </data>
+  <data name="UserManual" xml:space="preserve"><value>User manual</value></data>
+  <data name="AppInformation" xml:space="preserve"><value>About</value></data>
+  <data name="AppVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="UserManualOpenFailed" xml:space="preserve"><value>The bundled user manual could not be opened.</value></data>
   <data name="Close" xml:space="preserve">
     <value>Close</value>
   </data>
@@ -335,7 +339,7 @@
   <data name="OpenHistory" xml:space="preserve"><value>Open a folder from history</value></data>
   <data name="Open" xml:space="preserve"><value>Open</value></data>
   <data name="ConfigureTools" xml:space="preserve"><value>Configure external tools</value></data>
-  <data name="ZoxideMissing" xml:space="preserve"><value>zoxide was not found. Configure it in External tools. History and favorites are still available.</value></data>
+  <data name="ZoxideMissing" xml:space="preserve"><value>zoxide is unavailable. History and favorites are still available.</value></data>
   <data name="LocationLoadFailed" xml:space="preserve"><value>Could not load location suggestions</value></data>
   <data name="SearchTitle" xml:space="preserve"><value>Search — DirTrail</value></data>
   <data name="SearchQuery" xml:space="preserve"><value>Search text (contains)</value></data>
@@ -447,14 +451,13 @@ Text: {0}</value></data>
   <data name="ToolOffice" xml:space="preserve"><value>Office Oxide (office-oxide.exe) — Office text preview</value></data>
   <data name="SearchExcluded" xml:space="preserve"><value>Extensions excluded from content search (separated by semicolons)</value></data>
   <data name="SearchExcludedReset" xml:space="preserve"><value>Reset excluded extensions</value></data>
-  <data name="LocalEnumParallel" xml:space="preserve"><value>Local folder discovery concurrency</value></data>
-  <data name="NetworkEnumParallel" xml:space="preserve"><value>Network folder discovery concurrency</value></data>
+  <data name="LocalSearchParallelism" xml:space="preserve"><value>Local search parallelism</value></data>
+  <data name="NetworkSearchParallelism" xml:space="preserve"><value>Network search parallelism</value></data>
+  <data name="LocalSearchAllocation" xml:space="preserve"><value>Initial full-text search allocation on local drives</value></data>
   <data name="NetworkSearchAllocation" xml:space="preserve"><value>Initial full-text search allocation on network shares</value></data>
-  <data name="NetworkSearchAllocationDefault" xml:space="preserve"><value>rg 4 + discovery and documents 8 (default)</value></data>
-  <data name="NetworkSearchAllocationRipgrep" xml:space="preserve"><value>rg 8 + discovery and documents 4</value></data>
+  <data name="SearchAllocationDocuments" xml:space="preserve"><value>More slots for documents (default)</value></data>
+  <data name="SearchAllocationText" xml:space="preserve"><value>More slots for text</value></data>
   <data name="SearchTimeout" xml:space="preserve"><value>Search timeout per file (seconds)</value></data>
-  <data name="ZoxideCandidates" xml:space="preserve"><value>Include zoxide suggestions in sidebar history (merge duplicates)</value></data>
-  <data name="ZoxideRecord" xml:space="preserve"><value>Also record visited folders in zoxide</value></data>
   <data name="ToolZoxide" xml:space="preserve"><value>zoxide (zoxide.exe) — Share visited locations</value></data>
   <data name="RecordVisits" xml:space="preserve"><value>Record visited folders</value></data>
   <data name="HistoryLimit" xml:space="preserve"><value>History limit (100–10,000)</value></data>
@@ -487,7 +490,6 @@ Text: {0}</value></data>
   <data name="ClearHistory" xml:space="preserve"><value>Clear DirTrail history…</value></data>
   <data name="ClearHistoryHelp" xml:space="preserve"><value>Clear all DirTrail history. zoxide history is kept.</value></data>
   <data name="ClearHistoryConfirm" xml:space="preserve"><value>Clear history</value></data>
-  <data name="ZoxideIntegration" xml:space="preserve"><value>zoxide integration</value></data>
   <data name="MenuOrder" xml:space="preserve"><value>Context menu items and order</value></data>
   <data name="MenuReset" xml:space="preserve"><value>Reset context menu</value></data>
   <data name="LogRetention" xml:space="preserve"><value>Log retention (1–90 days)</value></data>
@@ -524,9 +526,14 @@ Destination: </value></data>
   <data name="FolderAppHelp" xml:space="preserve"><value>The toolbar button opens the active pane's folder in the app selected here. You can configure one app.</value></data>
   <data name="FolderAppDetection" xml:space="preserve"><value>Leave blank to detect VS Code automatically. To use another app, specify its full executable path.</value></data>
   <data name="FolderAppArgs" xml:space="preserve"><value>Leave blank to pass the folder path as one argument. Otherwise include {folder}. VS Code's Code.exe and Visual Studio's devenv.exe normally work with blank arguments. Solutions are not detected automatically.</value></data>
-  <data name="SearchParallelHelp" xml:space="preserve"><value>After rg finishes, folder discovery and Office/PDF search share up to 12 slots. You can choose the initial allocation for network shares.</value></data>
+  <data name="SearchAllocationSummary" xml:space="preserve"><value>Text {0} / Folder discovery, Office and PDF {1}</value></data>
+  <data name="SearchParallelHelp" xml:space="preserve"><value>The search parallelism limit applies to name and full-text searches. Higher values can increase memory and network usage. The allocations below apply while rg is running.</value></data>
   <data name="HistoryRetentionHelp" xml:space="preserve"><value>Reducing the limit removes the oldest entries. The sidebar shows up to 100 entries; search uses all retained history. Exclusions apply to future visits and records sent to zoxide.</value></data>
-  <data name="ZoxideHelp" xml:space="preserve"><value>DirTrail and zoxide keep separate histories. Duplicate paths are merged for display. Existing history and visit counts are not synchronized. Recording visits and displaying suggestions can be enabled independently.</value></data>
+  <data name="ZoxideSharing" xml:space="preserve"><value>Jump to folders with z and share history with PowerShell</value></data>
+  <data name="ZoxideLegacyRead" xml:space="preserve"><value>Previous setting: show PowerShell locations only. Turn sharing on and then off to disable it.</value></data>
+  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>Previous setting: record DirTrail visits only. Turn sharing on and then off to disable it.</value></data>
+  <data name="ZoxideSharingTip" xml:space="preserve"><value>Enter zi in the address bar to see candidates. After opening another folder, use z followed by the folder name to return.</value></data>
+  <data name="ZoxideHelp" xml:space="preserve"><value>Folders visited in PowerShell appear in DirTrail history. Folder visits recorded by DirTrail are available to PowerShell. DirTrail sets this up when you open PowerShell from the app.</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-Zip appears in the Windows classic menu; apps such as Office PDF Binder appear in the Windows 11 menu.</value></data>
   <data name="LegacyUnknown" xml:space="preserve"><value>Classic menu item (name unavailable)</value></data>
   <data name="AddDynamicCommands" xml:space="preserve"><value>Add dynamic commands from selected files</value></data>
@@ -685,11 +692,10 @@ Could not confirm adding {0} folders:
   <data name="OperationRefreshError" xml:space="preserve"><value>Operation failed. Refresh to check the current state.
 </value></data>
   <data name="PreviewFailed" xml:space="preserve"><value>Could not preview this file.</value></data>
-  <data name="ZoxideExecutableMissing" xml:space="preserve"><value>zoxide.exe was not found. Specify its location in Settings.</value></data>
-  <data name="ZoxideConfiguredMissing" xml:space="preserve"><value>The configured zoxide.exe was not found.</value></data>
+  <data name="ZoxideExecutableMissing" xml:space="preserve"><value>zoxide was not found.</value></data>
   <data name="PowerShellFailed" xml:space="preserve"><value>Could not open PowerShell</value></data>
   <data name="FolderAppFailed" xml:space="preserve"><value>Could not open the external app</value></data>
-  <data name="ZoxideSetupRequired" xml:space="preserve"><value>zoxide was not found. Configure it in External tools.</value></data>
+  <data name="ZoxideSetupRequired" xml:space="preserve"><value>zoxide is unavailable, so history-based folder jumps are unavailable.</value></data>
   <data name="ZoxideNoMatch" xml:space="preserve"><value>No matching location in zoxide. Visit and record folders first.</value></data>
   <data name="ItemName" xml:space="preserve"><value>Item name</value></data>
   <data name="PreviousPage" xml:space="preserve"><value>Previous page</value></data>

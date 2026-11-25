@@ -92,12 +92,12 @@ public sealed partial class FilePane
             foreach (var change in plan.Where(p => p.Changed))
             {
                 if (!await ShellCopyService.RenameAsync(change.Source, change.Name, OwnerWindowHandle))
-                { SetCopyStatus(UiText.Get("MultiRenameCanceled"), UiText.Format("RenameCompletedCount", completed), InfoBarSeverity.Warning); return; }
+                { PaneStatus.Text = UiText.Get("MultiRenameCanceled") + " · " + UiText.Format("RenameCompletedCount", completed); return; }
                 completed++;
             }
-            SetCopyStatus(UiText.Get("MultiRenameCompleted"), UiText.Format("RenameCompletedCount", completed), InfoBarSeverity.Success);
+            PaneStatus.Text = UiText.Get("MultiRenameCompleted");
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("MultiRenameStopped"), UiText.Format("RenameErrorCount", completed, UiText.ErrorMessage(ex.Message)), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("MultiRenameStopped"), UiText.Format("RenameErrorCount", completed, UiText.ErrorMessage(ex.Message)), ex); }
         finally { _copyInProgress = false; NotifyChanges(sources.Select(s => s.Path).ToArray()); }
     }
 }

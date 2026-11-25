@@ -16,6 +16,40 @@ public sealed partial class MainWindow
     private static string[] ViewNames => _viewNames ??= new[] { Services.UiText.Get("Details"), Services.UiText.Get("List"), Services.UiText.Get("MediumIcons"), Services.UiText.Get("LargeIcons"), Services.UiText.Get("ExtraLargeIcons") };
     private bool _commandUpdateQueued;
     private bool _clipboardHasFiles;
+    private async void Manual_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_dialogOpen || WindowRoot.XamlRoot is null) return;
+        _dialogOpen = true;
+        try
+        {
+            if (!await TryOpenManualAsync())
+                await new ContentDialog
+                {
+                    XamlRoot = WindowRoot.XamlRoot,
+                    Title = UiText.Get("UserManual"),
+                    Content = UiText.Get("UserManualOpenFailed"),
+                    CloseButtonText = UiText.Get("Close")
+                }.ShowAsync();
+        }
+        finally { _dialogOpen = false; }
+    }
+
+    private static async Task<bool> TryOpenManualAsync()
+    {
+        try
+        {
+            var path = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "DirTrail-Manual.html");
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            return await Windows.System.Launcher.LaunchFileAsync(file);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("manual", "Could not open user manual", ex);
+            return false;
+        }
+    }
+
     private async void NewTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
     { args.Handled = true; await ActivePane.AddTabAsync(); }
     private async void CloseTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)

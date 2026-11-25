@@ -4,13 +4,13 @@
 
 DirTrail.slnxを開き、プロジェクトの「パッケージ化と公開」から「アプリ パッケージの作成」を使用します。署名証明書を選び、Release、x64とARM64、バンドル生成を確認してください。
 
-配布方法は「サイドロード」を選び、バンドル生成を「常に」に設定します。「作成」を押すと、Visual Studioが企業向けの署名済みBundleを生成し、サイドロード用の出力を準備した後、Store提出用の未署名Bundleを続けて生成します。企業向けは従来の `AppPackages`、Store提出用は `artifacts/DirTrail-Store-*/release` に出力されます。Store用にPowerShell 7とWindows SDKのMakeAppxが必要です。
+配布方法は「サイドロード」を選び、バンドル生成を「常に」に設定します。「作成」を押すと、Visual Studioがx64・ARM64を含む署名済みBundleを `AppPackages` に出力します。確認用の出力は署名済みバンドルです。Store提出用は、下記のコマンドで必要なときに生成します。
 
 署名証明書のSubjectはPackage.appxmanifestのPublisher（現在CN=shiva9ro）と一致させます。プロジェクトに保存された証明書の拇印は開発環境固有です。別の開発環境では使用する証明書に変更してください。署名には秘密鍵付き証明書が必要で、cerだけでは署名できません。秘密鍵・PFX・パスワードをGitに含めないでください。
 
 自己署名版を別PCに導入する場合、そのPCで公開証明書を信頼登録する必要があります。組織の端末では管理方針に従ってください。
 
-会社向けのサイドロード版は .NET 11 と Windows App Runtime を同梱します。Store提出版も本体とPDFワーカー用の .NET 11 を同梱し、Windows App Runtime は Store が解決するMSIXのフレームワーク依存関係として宣言します。
+Visual Studioで作る署名済みサイドロード版は、実行先に対象CPU用の .NET 11 ランタイムと Windows App Runtime が必要です。Windows App Runtime はMSIXのフレームワーク依存関係として解決します。配布スクリプトで作るサイドロード版は両ランタイムを同梱します。Store提出版は .NET 11 を同梱し、Windows App Runtime は Store が解決します。
 
 ## スクリプトで作成する
 
@@ -22,11 +22,11 @@ PowerShell 7、.NET SDK、Windows SDKのMakeAppx・SignToolが必要です。リ
 
 ZIPはフォルダー全体を展開して使用します。.NET 11 と Windows App Runtime は同梱されています。
 
-ZIPとMSIXBundleには、x64・ARM64それぞれの公式ripgrepとライセンスを同梱します。初回の配布ビルドはGitHub Releasesへの接続が必要です。ビルド時に固定バージョンのZIPを取得してSHA-256を検証し、`artifacts/ripgrep` にキャッシュします。
+ZIPとMSIXBundleには、x64・ARM64それぞれの公式ripgrepとライセンスを同梱します。初回の配布ビルドはGitHub Releasesへの接続が必要です。ビルド時に固定バージョンのZIPを取得してSHA-256を検証し、`artifacts/ripgrep` にキャッシュします。ARM64・x64 用の [UNC対応 zoxide](https://github.com/shiva9ro/zoxide/releases/tag/v0.10.0-pr1277) も、固定版のZIPをSHA-256で検証して同梱します。
 
 ## Microsoft Storeへの提出用Bundle
 
-Visual Studioで両方を生成するときは、プロジェクトに設定済みのDirTrailの製品IDを使います。Store用だけを生成するときは、Partner Centerの製品IDページにあるパッケージ名、発行元ID、発行元表示名を指定し、リポジトリのルートで実行します。
+Partner Centerの製品IDページにあるパッケージ名、発行元ID、発行元表示名を指定し、リポジトリのルートで実行します。PowerShell 7とWindows SDKのMakeAppxが必要です。
 
 ```powershell
 ./scripts/package.ps1 -Format Store `
@@ -53,24 +53,17 @@ Visual Studioで作成したMSIXBundleには実機利用の実績があります
 通常の開発は[ビルド・テスト](getting-started.md)を参照してください。
 
 
-## 知人・テスター向けの初回導入
+## 職場向け x64 配布 ZIP
 
-Visual Studioのサイドロード用パッケージ生成時、標準のAdd-AppDevPackage.ps1が出力されるフォルダーへInstall-DirTrail.cmdを自動コピーします。原本はscripts/Install-DirTrail.cmdです。通常のdotnet runや非パッケージビルドではコピーしません。
+Visual Studioで作成して動作確認した署名付きMSIXBundleと、Microsoftのx64ランタイムインストーラー2本を用意します。PowerShell 7で次を実行します。
 
-AppPackages/DirTrail_<バージョン>_Testフォルダー全体をZIPにして渡し、受け取った側はすべて展開してInstall-DirTrail.cmdをダブルクリックします。MSIXBundle、Install-DirTrail.cmd、Install-DirTrail.ps1、Dependencies（生成されている場合）を一緒に保持してください。PFXや秘密鍵は配布しません。
+```powershell
+./scripts/New-DirTrailWorkplaceZip.ps1 -BundlePath '<署名付きMSIXBundleのパス>' -RuntimeDirectory '<インストーラー2本を置いたフォルダー>'
+```
 
-CMDはWindows標準のWindows PowerShellからSDK生成のスクリプトを呼びます。PowerShell 7の追加導入は不要です。標準スクリプトが署名とCERの一致確認、必要な証明書登録、依存パッケージと本体のインストールを行います。初回は確認や管理者承認が必要です。CMDを「管理者として実行」せず、利用するユーザーで通常起動してください。証明書登録のみ標準スクリプトが昇格します。
+必要なファイルは `WindowsAppRuntimeInstall-x64.exe`（2.5系）と `dotnet-runtime-11.0.0-win-x64.exe` です。スクリプトは署名、バージョン、バンドルのx64対応を確認し、`artifacts` に職場向けZIPを作成します。
 
-実行前にコピーなどを完了してDirTrailを終了してください。標準スクリプトのAdd-AppxPackageは更新対象アプリを終了する指定を含みます。テレメトリー送信はSkipLoggingTelemetryで無効にしています。標準スクリプト自体は変更しません。
-
-同じ証明書が信頼済みで依存関係が揃っていれば、次回はMSIXBundle単体のダブルクリックでも更新できます。古いApp Installer等で開けない場合にもCMDから導入できます。
-
-この自動コピーはVisual Studio/SDKのサイドロード出力用です。独自のscripts/package.ps1は別の配布手順です。Install-DirTrailCertificate.cmdは証明書だけを登録する用途です。
-
-署名証明書が未登録の場合、Install-DirTrail.ps1はMSIXBundleの署名者の拇印を配布用証明書の拇印と照合します。管理者承認後、子プロセスで同じ拇印を確認し、署名から取り出した公開証明書をローカルコンピューターの「信頼されたユーザー」に登録します。元の利用者権限で署名を再検証し、本体を導入します。配布用証明書を更新するときは、DirTrail.csprojとInstall-DirTrail.ps1の拇印を両方更新してください。失敗・キャンセル時はCMDでキー入力を待ちます。
-
-導入成功後は、現在のユーザーに登録されたDirTrailを起動します。失敗・キャンセル時は起動しません。起動要求だけが失敗した場合は導入成功・起動失敗と案内し、終了コード2を返してコンソールを残します。スタートメニューから起動できます。
-
+利用者はZIPをすべて展開し、DirTrailで実行中の操作を終えてから `Install-DirTrail.cmd` をダブルクリックします。Windows標準のPowerShellで不足するランタイムとDirTrailを導入します。端末のポリシーにより管理者承認が必要です。初回の証明書登録もCMDから実行します。署名証明書を更新する場合は、DirTrail.csprojとInstall-DirTrail.ps1の拇印を更新します。
 
 ### Explorerの「DirTrailで開く」
 

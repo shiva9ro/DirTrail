@@ -7,6 +7,7 @@ param(
  [string]$TimestampUrl,
  [string]$OutputRoot,
  [switch]$NoRestore,
+ [switch]$BundleZoxide = $true,
  [string]$StorePackageName,
  [string]$StorePublisher,
  [string]$StorePublisherDisplayName
@@ -86,15 +87,21 @@ foreach($arch in @('arm64','x64')){
   '-p:WindowsPackageType=None','-p:PublishSingleFile=false','-p:PublishTrimmed=false',"-p:Version=$Version",
   "-p:AssemblyVersion=$Version","-p:FileVersion=$Version","-p:OutDir=$build\",'-o',$publish,'-v:minimal')
  if($Format -ne 'Zip'){$argsList+='-p:BuildPackagedShellCommand=true'}
+ $argsList+="-p:BundleZoxide=$($BundleZoxide.IsPresent.ToString().ToLowerInvariant())"
  if($NoRestore){$argsList+='--no-restore'}
  Run 'dotnet' $argsList
  foreach($file in @('rg.exe','COPYING','LICENSE-MIT','UNLICENSE')){
   if(!(Test-Path -LiteralPath (Join-Path $publish "Tools\$arch\ripgrep\$file"))){throw "Missing ripgrep deployment file ($arch): $file"}
  }
+ if($BundleZoxide){
+  foreach($file in @('zoxide.exe','LICENSE','SOURCE.txt')){
+   if(!(Test-Path -LiteralPath (Join-Path $publish "Tools\$arch\zoxide\$file"))){throw "Missing zoxide deployment file ($arch): $file"}
+  }
+ }
  if ((Test-Path -LiteralPath (Join-Path $publish 'Microsoft.UI.Xaml.dll')) -eq $storeBuild) {
   throw "Unexpected Windows App Runtime payload ($arch, $Format)"
  }
- foreach($required in @('DirTrail.exe','DirTrail.dll','DirTrail.runtimeconfig.json','DirTrail.pri','coreclr.dll','Assets\DirTrail.ico',
+ foreach($required in @('DirTrail.exe','DirTrail.dll','DirTrail.runtimeconfig.json','DirTrail.pri','coreclr.dll','Assets\DirTrail.ico','Assets\DirTrail-Manual.html',
    'DirTrail.PdfWorker.exe','DirTrail.PdfWorker.dll','DirTrail.PdfWorker.deps.json','DirTrail.PdfWorker.runtimeconfig.json',
    'PdfOxide.dll','pdf_oxide.dll','OfficeOxide.dll','office_oxide.dll','licenses\office-oxide\NOTICE','licenses\pdf-oxide\NOTICE','licenses\pdf-oxide\LICENSE-DejaVu')){
   if(!(Test-Path -LiteralPath (Join-Path $publish $required))){throw "Missing deployment file ($arch): $required"}

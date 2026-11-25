@@ -65,7 +65,7 @@ public sealed partial class FilePane
                             await LegacyContextMenu.InvokePinnedAsync(paths, OwnerWindowHandle, entry.Verb);
                         else await activeSession.InvokeAsync(entry);
                     }
-                    catch (Exception ex) { SetCopyStatus(UiText.Get("CommandFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+                    catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("CommandFailed"), UiText.ErrorMessage(ex.Message), ex); }
                     finally { _modernCommandRunning = false; RefreshLocation(); }
                 };
                 var segments = entry.Title.Split(" › ", StringSplitOptions.RemoveEmptyEntries);
@@ -106,7 +106,7 @@ public sealed partial class FilePane
     private async Task ShowLegacyMenuAsync(string[] paths)
     {
         try { await LegacyContextMenu.ShowAsync(paths, applicationOwner: OwnerWindowHandle); }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("WindowsMenuFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("WindowsMenuFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally { RefreshLocation(); }
     }
 
@@ -135,7 +135,7 @@ public sealed partial class FilePane
                     _modernCommandRunning = true;
                     command.IsEnabled = false;
                     try { await ExplorerCommands.InvokeAsync(entry, paths); }
-                    catch (Exception ex) { SetCopyStatus(UiText.Get("CommandFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+                    catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("CommandFailed"), UiText.ErrorMessage(ex.Message), ex); }
                     finally { _modernCommandRunning = false; command.IsEnabled = entry.Enabled; RefreshLocation(); }
                 };
                 return command;
@@ -210,7 +210,7 @@ public sealed partial class FilePane
             Clipboard.Flush();
             PaneStatus.Text = UiText.Format("NamesCopiedCount", entries.Length);
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("CopyFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("CopyFailed"), UiText.ErrorMessage(ex.Message), ex); }
         return Task.CompletedTask;
     }
 
@@ -238,7 +238,7 @@ public sealed partial class FilePane
             await (move ? ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
                 : ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle));
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally
         {
             FilesCopied?.Invoke(this, destination);
@@ -257,9 +257,9 @@ public sealed partial class FilePane
             data.SetText(string.Join(Environment.NewLine, paths.Select(p => $"\"{p}\"")));
             Clipboard.SetContent(data);
             Clipboard.Flush();
-            SetCopyStatus(UiText.Get("PathCopied"), UiText.Format("ItemCount", paths.Length), InfoBarSeverity.Informational);
+            PaneStatus.Text = UiText.Get("PathCopied");
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("PathCopyFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("PathCopyFailed"), UiText.ErrorMessage(ex.Message), ex); }
         return Task.CompletedTask;
     }
 
@@ -338,7 +338,7 @@ public sealed partial class FilePane
             }
             if (OtherPane is { } other) _ = other.RefreshAfterCopyAsync(parent);
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("CreateFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("CreateFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally { _copyInProgress = false; }
     }
 
@@ -352,10 +352,9 @@ public sealed partial class FilePane
         try
         {
             await FileClipboard.SetAsync(entries, cut, OwnerWindowHandle);
-            SetCopyStatus(cut ? UiText.Get("CutReady") : UiText.Get("ClipboardCopied"),
-                UiText.Format("ClipboardCount", entries.Length), InfoBarSeverity.Informational);
+            PaneStatus.Text = cut ? UiText.Get("CutReady") : UiText.Get("ClipboardCopied");
         }
-        catch (Exception ex) { AppLog.Write("clipboard", "set failed", ex); SetCopyStatus(UiText.Get("ClipboardFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { AppLog.Write("clipboard", "set failed", ex); OperationCenter.ReportFailure(UiText.Get("ClipboardFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally { _copyInProgress = false; }
     }
 
@@ -425,7 +424,7 @@ public sealed partial class FilePane
                 if (allMoved && sequence == FileClipboard.GetClipboardSequenceNumber()) Clipboard.Clear();
             }
         }
-        catch (Exception ex) { Trace("failed", ex); SetCopyStatus(UiText.Get("PasteFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { Trace("failed", ex); OperationCenter.ReportFailure(UiText.Get("PasteFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally
         {
             if (portableBusy) _copyInProgress = false;
@@ -454,39 +453,8 @@ public sealed partial class FilePane
             attempted = true;
             await ShellCopyService.DeleteAsync(paths, OwnerWindowHandle);
         }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("DeleteFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("DeleteFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally { _copyInProgress = false; if (attempted) NotifyChanges(paths); }
-    }
-
-    private async Task<bool> ConfirmDeletionAsync(FileItem[] entries, string message)
-    {
-        FileItem? item = entries.Length == 1 ? entries[0] : null;
-        var content = new StackPanel { Spacing = 8 };
-        content.Children.Add(new TextBlock { Text = message, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
-        if (item is not null)
-        {
-            var details = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-            details.Children.Add(new FilePreview { TypeIconItem = item, VerticalAlignment = VerticalAlignment.Top });
-            var metadata = new StackPanel { MaxWidth = 340 };
-            metadata.Children.Add(new TextBlock { Text = item.Name, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
-            metadata.Children.Add(new TextBlock { Text = $"{UiText.Get("Type")}: {(item.IsDirectory ? UiText.Get("Folder") : item.Type)}" });
-            if (!item.IsPortable && (!item.IsDirectory || item.FolderBytes.HasValue) && !item.IsFolderSizeBusy)
-                metadata.Children.Add(new TextBlock { Text = $"{UiText.Get("Size")}: {item.SizeText}" });
-            if (item.ModifiedText.Length > 0)
-                metadata.Children.Add(new TextBlock { Text = $"{UiText.Get("Modified")}: {item.ModifiedText}" });
-            details.Children.Add(metadata);
-            content.Children.Add(details);
-        }
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = UiText.Get(item is null ? "Delete" : item.IsDirectory ? "DeleteFolderTitle" : "DeleteFileTitle"),
-            Content = content,
-            PrimaryButtonText = UiText.Get("DeleteConfirmYes"),
-            CloseButtonText = UiText.Get("DeleteConfirmNo"),
-            DefaultButton = ContentDialogButton.Primary
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     internal async Task RenameSelectedAsync(FileItem[]? selection = null, bool fromSearchResults = false)
@@ -587,7 +555,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             AppLog.Write("file-operation-undo", $"action={action} redo={redo}", ex);
-            if (report is null) SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
+            if (report is null) OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
             else Report(UiText.ErrorMessage(ex.Message));
         }
         finally { _copyInProgress = false; if (other is not null) other._copyInProgress = false; RefreshLocation(); other?.RefreshLocation(); }

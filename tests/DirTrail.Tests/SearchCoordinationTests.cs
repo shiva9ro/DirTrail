@@ -29,6 +29,21 @@ namespace DirTrail.Tests
             Assert.Equal(33, parallel.Results.Count);
             Assert.Contains(parallel.Results, x => x.Path.EndsWith("needle-empty") && x.IsDirectory);
         }
+
+        [Theory]
+        [InlineData(4, false, 1, 3)]
+        [InlineData(4, true, 2, 2)]
+        [InlineData(8, false, 3, 5)]
+        [InlineData(8, true, 5, 3)]
+        [InlineData(12, false, 4, 8)]
+        [InlineData(12, true, 8, 4)]
+        public void SearchPresetsLeaveCapacityForDiscoveryAndDocuments(int total, bool preferRipgrep, int expectedRg, int expectedShared)
+        {
+            int rg = SearchOptions.GetRipgrepThreads(total, preferRipgrep);
+            Assert.Equal(expectedRg, rg);
+            Assert.Equal(expectedShared, total - rg);
+        }
+
         [Fact]
         public async Task TargetFiltersResultsWithoutPruningDescendants()
         {

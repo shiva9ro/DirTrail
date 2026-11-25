@@ -42,9 +42,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
-            AppStatus.Title = UiText.Get("CompareFailed");
-            AppStatus.Message = UiText.ErrorMessage(ex.Message);
-            AppStatus.IsOpen = true;
+            ReportError(UiText.Get("CompareFailed"), ex);
         }
         finally { _comparing = false; }
     }

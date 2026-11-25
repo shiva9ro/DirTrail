@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DirTrail.Models;
@@ -15,17 +16,22 @@ public sealed partial class FilePane
         string parent = _currentPath;
         try
         {
-            string question = entries.Length == 1
-                ? UiText.Get(entries[0].IsDirectory ? "DeleteSingleFolderConfirm" : "DeleteSingleFileConfirm")
-                : UiText.Format("DeleteItemsConfirm", entries.Length);
-            if (!await ConfirmDeletionAsync(entries, question + "\n" + UiText.Get("PortableDeleteHelp"))) return;
+            using var icons = new CancellationTokenSource();
+            var prompt = new OperationPrompt("DeleteItemsConfirm", "PermanentDelete", paths,
+                Items: entries.Select(item => new OperationPromptItem(item.FullPath,
+                    IsFolder: item.IsDirectory, DisplayName: item.Name)).ToArray());
+            var dialog = MainWindow.BuildOperationDialog(prompt, XamlRoot, icons.Token);
+            ContentDialogResult decision;
+            try { decision = await dialog.ShowAsync(); }
+            finally { icons.Cancel(); }
+            if (decision != ContentDialogResult.Primary) return;
             attempted = true;
             await PortableDeviceService.DeleteAsync(paths, CancellationToken.None);
         }
         catch (Exception ex)
         {
             AppLog.Write("portable-device", "delete failed", ex);
-            SetCopyStatus(UiText.Get("DeleteFailed"), UiText.Get("PartialDeleteWarning") + UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
+            OperationCenter.ReportFailure(UiText.Get("DeleteFailed"), UiText.Get("PartialDeleteWarning") + UiText.ErrorMessage(ex.Message), ex);
         }
         finally
         {
@@ -44,7 +50,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             AppLog.Write("portable-device", "copy failed", ex);
-            SetCopyStatus(UiText.Get("CopyFailed"), UiText.Get("PartialCopyWarning") + UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
+            OperationCenter.ReportFailure(UiText.Get("CopyFailed"), UiText.Get("PartialCopyWarning") + UiText.ErrorMessage(ex.Message), ex);
         }
         finally { _copyInProgress = false; FilesCopied?.Invoke(this, destination); }
     }

@@ -45,7 +45,6 @@ public sealed partial class MainWindow : Window
         RightPane.TabsChanged += (_, _) => SaveSession();
         Title = "DirTrail";
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "DirTrail.ico"));
-        Views.CloseControls.Configure(AppStatus);
         LeftPane.AddressCommandHandler = input => HandleAddressCommandAsync(LeftPane, input);
         RightPane.AddressCommandHandler = input => HandleAddressCommandAsync(RightPane, input);
         LeftPane.OtherPane = RightPane;
@@ -120,7 +119,11 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState != WindowActivationState.Deactivated) _ = SharedTree.RefreshDrivesAsync();
+        if (args.WindowActivationState != WindowActivationState.Deactivated)
+        {
+            _ = SharedTree.RefreshDrivesAsync();
+            if (_sessionReady && _preferences.ZoxideEnabled) _ = RefreshZoxideHistoryAsync();
+        }
         // Explicit diagnostic mode keeps the native test window out of normal startup.
         if (_oleDiagnostic is not null) return;
         var arguments = Environment.GetCommandLineArgs();

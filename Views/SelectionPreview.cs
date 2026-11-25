@@ -21,7 +21,7 @@ public sealed class SelectionPreview : Grid
     private Action? _release;
     public void Clear() { _release?.Invoke(); _release = null; Children.Clear(); }
     public void ShowInformation(string message) { Clear(); Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }); }
-    internal async Task ShowAsync(FileItem entry, string officeTool, Func<Task> openItem)
+    internal async Task ShowAsync(FileItem entry, Func<Task> openItem)
     {
         Clear();
         bool closed = false;
@@ -182,7 +182,7 @@ public sealed class SelectionPreview : Grid
                 if (office)
                 {
                     status.Text = UiText.Get("ExtractingText");
-                    string path = entry.FullPath, tool = officeTool;
+                    string path = entry.FullPath;
                     var officeToken = requestToken;
                     if (entry.IsPortable)
                     {
@@ -190,7 +190,7 @@ public sealed class SelectionPreview : Grid
                         path = await PortableDeviceService.PrepareOpenAsync(path, officeToken);
                         if (closed) return;
                     }
-                    var extracted = await Task.Run(() => OfficeTextPreview.ExtractAsync(path, tool, officeToken), officeToken);
+                    var extracted = await Task.Run(() => OfficeTextPreview.ExtractAsync(path, officeToken), officeToken);
                     if (closed) return;
                     text.Text = extracted.Text;
                     textScroll.Visibility = Visibility.Visible;

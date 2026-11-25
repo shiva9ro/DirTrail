@@ -2,6 +2,22 @@
 $ErrorActionPreference = 'Stop'
 # Keep this in sync with PackageCertificateThumbprint in DirTrail.csproj.
 $publisherThumbprint = '40A7B8F73905B722506AEB1273E888A6BBCCA5A9'
+function Install-MissingX64Runtime {
+    param([string]$Name, [string[]]$Arguments, [scriptblock]$IsInstalled)
+    if (& $IsInstalled) { return }
+    $path = Join-Path $PSScriptRoot $Name
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing runtime installer: $Name" }
+    $signature = Get-AuthenticodeSignature -LiteralPath $path
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|, )O=Microsoft Corporation(?:,|$)') {
+        throw "Microsoft signature verification failed: $Name"
+    }
+    Write-Host "Installing $Name..."
+    $process = Start-Process -FilePath $path -ArgumentList $Arguments -Wait -PassThru
+    if ($process.ExitCode -in 1641, 3010) { throw 'Restart Windows and then run Install-DirTrail.cmd again.' }
+    if ($process.ExitCode -ne 0 -or -not (& $IsInstalled)) {
+        throw "Runtime not available after setup: $Name (exit $($process.ExitCode))."
+    }
+}
 function Get-DirTrailDependencies {
     param([string]$Root, [string]$Architecture)
     $folders = switch ($Architecture.ToUpperInvariant()) {
@@ -67,6 +83,25 @@ try {
     }
     # Let Windows validate deployment policy; the SDK's developer-license precheck is obsolete.
     $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    $windowsRuntime = 'WindowsAppRuntimeInstall-x64.exe'
+    $dotnetRuntime = 'dotnet-runtime-11.0.0-win-x64.exe'
+    if ($architecture -in 'AMD64', 'X64' -and
+        ((Test-Path -LiteralPath (Join-Path $PSScriptRoot $windowsRuntime)) -or
+         (Test-Path -LiteralPath (Join-Path $PSScriptRoot $dotnetRuntime)))) {
+        Install-MissingX64Runtime $windowsRuntime @('--quiet') {
+            @(
+                Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime.2' -PackageTypeFilter Framework |
+                    Where-Object { $_.Architecture -eq 'X64' -and [version]$_.Version -ge [version]'2.5.1.0' }
+            ).Count -gt 0
+        }
+        Install-MissingX64Runtime $dotnetRuntime @('/install', '/quiet', '/norestart') {
+            $dotnet = Join-Path $env:ProgramW6432 'dotnet\dotnet.exe'
+            if (Test-Path -LiteralPath $dotnet -PathType Leaf) {
+                $runtimes = & $dotnet --list-runtimes
+                $LASTEXITCODE -eq 0 -and [bool]($runtimes -match '^Microsoft\.NETCore\.App 11\.0\.\d+ \[')
+            } else { $false }
+        }
+    }
     $dependencies = @(Get-DirTrailDependencies -Root $PSScriptRoot -Architecture $architecture)
     $install = @{
         Path = $bundles[0].FullName

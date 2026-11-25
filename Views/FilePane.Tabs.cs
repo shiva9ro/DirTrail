@@ -103,7 +103,7 @@ public sealed partial class FilePane
             _activeTab = target; _history = next.History;
             _currentPath = next.CommittedPath.Length > 0 ? next.CommittedPath : next.Path;
             _pendingStartupPath = null;
-            CopyStatus.IsOpen = false; ConnectionStatus.Visibility = Visibility.Collapsed;
+            ConnectionStatus.Visibility = Visibility.Collapsed;
             RestoreNetworkButton.Visibility = Visibility.Collapsed;
             FilesOnly = next.FilesOnly; ShowHidden = next.Hidden; ShowSystem = next.System;
             GroupByCreated = next.DateGrouping ?? DownloadDateGroups.IsDownloads(next.Path);
@@ -163,7 +163,7 @@ public sealed partial class FilePane
                 state.VisibleColumns = saved.VisibleColumns;
                 state.DateGrouping = saved.GroupByCreated ?? Services.DownloadDateGroups.IsDownloads(path);
             }
-            catch (Exception ex) { SetCopyStatus(UiText.Get("ViewLoadFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
+            catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("ViewLoadFailed"), UiText.ErrorMessage(ex.Message), ex); }
             if (version != _navigationVersion || _copyInProgress || _switchingTabs) return;
         }
         var tab = new TabViewItem { Header = Services.PortableLocation.IsPortable(path) ? Services.PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path, Tag = state };

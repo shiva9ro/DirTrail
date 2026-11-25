@@ -83,9 +83,7 @@ public sealed partial class FolderTree
     private void HistoryError(Exception ex)
     {
         AppLog.Checkpoint("history error", ex);
-        SidebarStatus.Title = UiText.Get("HistorySaveFailed");
-        SidebarStatus.Message = UiText.ErrorMessage(ex.Message);
-        SidebarStatus.IsOpen = true;
+        OperationCenter.ReportFailure(UiText.Get("HistorySaveFailed"), UiText.ErrorMessage(ex.Message), ex);
     }
 
     private void HistorySearch_TextChanged(object sender, TextChangedEventArgs e)

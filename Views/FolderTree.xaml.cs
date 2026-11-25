@@ -101,7 +101,6 @@ public sealed partial class FolderTree : UserControl
     public FolderTree()
     {
         InitializeComponent();
-        CloseControls.Configure(SidebarStatus);
         _favorites.AddRange(ReadPaths(FavoritesFile));
         _manualFavoriteOrder = ReadPaths(FavoriteOrderFile).Contains("manual");
         if (!_manualFavoriteOrder) _favorites.Sort(FavoritePathComparer.Instance);
@@ -197,8 +196,7 @@ public sealed partial class FolderTree : UserControl
         }
         catch (Exception ex)
         {
-            SidebarStatus.Message = UiText.ErrorMessage(ex.Message);
-            SidebarStatus.IsOpen = true;
+            OperationCenter.ReportFailure(UiText.Get("SettingsSaveFailed"), UiText.ErrorMessage(ex.Message), ex);
             return false;
         }
     }

@@ -29,19 +29,18 @@ internal static class OfficeTextPreview
             }
         }
     }
-    internal static async Task<Result> ExtractAsync(string path, string configuredTool, CancellationToken token)
+    internal static async Task<Result> ExtractAsync(string path, CancellationToken token)
     {
-        string executable = SearchTools.Resolve("office-oxide", configuredTool)
-            ?? throw new FileNotFoundException("office-oxideが見つかりません。設定の検索用ツールで実行ファイルを指定してください。");
+        string executable = Path.Combine(AppContext.BaseDirectory, "DirTrail.PdfWorker.exe");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var ct = timeout.Token;
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
-        start.ArgumentList.Add("text"); start.ArgumentList.Add(path);
+        start.ArgumentList.Add("office-preview"); start.ArgumentList.Add(path);
         ct.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new IOException("office-oxideを起動できませんでした。");
+        using var process = Process.Start(start) ?? throw new IOException("文書プレビューのワーカーを起動できませんでした。");
         void Stop()
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); }

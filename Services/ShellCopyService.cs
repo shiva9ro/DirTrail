@@ -65,6 +65,8 @@ public static partial class ShellCopyService
         if (kind == Operation.Rename)
             writes.Add(Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(paths[0]))!, name!));
         Guid status = OperationCenter.Begin(OperationTitle(kind), paths, destination, canCancel: true);
+        if (kind == Operation.Copy && destination is not null)
+            writes.Add(CopyStagingPath(destination, status));
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         EnqueueMutation(transfer, kind == Operation.Copy ? paths : Array.Empty<string>(), writes.ToArray(), finish =>
         {
@@ -78,7 +80,7 @@ public static partial class ShellCopyService
             }
             catch (Exception ex)
             {
-                OperationCenter.Complete(status, false, ex.Message);
+                OperationCenter.CompleteFailure(status, ex);
                 finish();
                 completion.SetException(ex);
             }
@@ -189,7 +191,7 @@ public static partial class ShellCopyService
         {
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=failed id={status:N}", ex);
-            OperationCenter.Complete(status, false, ex.Message);
+            OperationCenter.CompleteFailure(status, ex);
             throw;
         }
     }

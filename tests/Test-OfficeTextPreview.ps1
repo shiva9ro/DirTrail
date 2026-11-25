@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$source = (@('OfficeTextPreview.cs','SearchTools.cs') | ForEach-Object {
+$source = (@('OfficeTextPreview.cs') | ForEach-Object {
  'namespace DirTrail.Services {' + (Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw).Replace('namespace DirTrail.Services;', '') + '}'
 }) -join "`n"
 $checks = @'

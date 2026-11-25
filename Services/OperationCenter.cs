@@ -19,7 +19,27 @@ internal sealed record OperationPrompt(string Message, string Action, string[] P
 internal sealed record OperationPromptItem(string Path, string? OtherPath = null, bool? IsFolder = null, string? DisplayName = null, string? Location = null);
 internal static class OperationCenter
 {
+    private static readonly object ReportedFailure = new();
     private static readonly object Gate = new();
+
+    internal static void CompleteFailure(Guid id, Exception error, string? message = null)
+    {
+        Complete(id, false, message ?? error.Message);
+        error.Data[ReportedFailure] = true;
+    }
+
+    internal static void ReportFailure(string title, string message, Exception? error = null)
+    {
+        if (error?.Data.Contains(ReportedFailure) == true) return;
+        lock (Gate)
+        {
+            Items.Insert(0, new(Guid.NewGuid(), title, "", "", "失敗",
+                Issues: [new(OperationIssueKind.Failed, message)]));
+            if (error is not null) error.Data[ReportedFailure] = true;
+            Trim();
+        }
+    }
+
     private static readonly List<OperationSnapshot> Items = new();
     private static readonly Dictionary<Guid, OperationDecision?> Decisions = new();
     internal static OperationDecision Confirm(Guid id, OperationPrompt prompt, IEnumerable<string>? skippedPaths = null)

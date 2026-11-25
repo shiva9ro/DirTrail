@@ -131,7 +131,7 @@ public sealed partial class FilePane
             return;
         }
         AppLog.Write("rename", $"editor-not-ready path={path}");
-        PaneStatus.Text = UiText.Get("InlineEditFailed");
+        OperationCenter.ReportFailure(UiText.Get("InlineEditFailed"), path);
     }
 
     private async Task<bool> RenameCreatedItemAsync(FileItem item, string name, bool clearFilterOnSuccess)

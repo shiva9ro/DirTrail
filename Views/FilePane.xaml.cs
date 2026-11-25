@@ -182,7 +182,6 @@ public sealed partial class FilePane : UserControl
         InitializeMouseSelection();
         InitializeDirectoryWatching();
         InitializeTabs();
-        CloseControls.Configure(CopyStatus);
 
         FileList.ItemsSource = _items;
         FileList.SelectionChanged += (_, _) => { QueueSelectionStatus(); CommandStateChanged?.Invoke(this, EventArgs.Empty); };
@@ -289,7 +288,7 @@ public sealed partial class FilePane : UserControl
         catch (Exception ex)
         {
             LogDragDrop($"ReceiveError {ex}");
-            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
+            OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
         finally
         {
@@ -316,29 +315,8 @@ public sealed partial class FilePane : UserControl
         return _currentPath;
     }
 
-    internal void ShowToolSetupNotice(string message, Action configure)
-    {
-        SetCopyStatus(UiText.Get("ExternalToolsNotice"), message, InfoBarSeverity.Warning);
-        var button = new Button { Content = UiText.Get("ConfigureTools") };
-        button.Click += (_, _) => { CopyStatus.IsOpen = false; configure(); };
-        CopyStatus.IsClosable = true;
-        CopyStatus.ActionButton = button;
-    }
-
-    private void SetCopyStatus(string title, string message, InfoBarSeverity severity)
-    {
-        CloseControls.Configure(CopyStatus);
-        if (severity is InfoBarSeverity.Success or InfoBarSeverity.Informational)
-        {
-            CopyStatus.IsOpen = false;
-            PaneStatus.Text = title;
-            return;
-        }
-        CopyStatus.Title = title;
-        CopyStatus.Message = message;
-        CopyStatus.Severity = severity;
-        CopyStatus.IsOpen = true;
-    }
+    internal void ShowZoxideUnavailableNotice(string message)
+        => OperationCenter.ReportFailure("zoxide", message);
 
     public async System.Threading.Tasks.Task RefreshAfterCopyAsync(string destination)
     {
@@ -488,7 +466,6 @@ public sealed partial class FilePane : UserControl
             CancelInlineEdit();
             // Dismiss the previous operation's notice on explicit navigation/refresh.
             // Watcher refreshes must not erase a message the user is reading.
-            CopyStatus.IsOpen = false;
             RestoreNetworkButton.Visibility = Visibility.Collapsed;
         }
         if (kind != NavigationKind.Refresh || !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
@@ -686,7 +663,7 @@ public sealed partial class FilePane : UserControl
             if (visited && !portable) LocationVisited?.Invoke(this, path);
             CommandStateChanged?.Invoke(this, EventArgs.Empty);
             if (skippedPortableItems > 0)
-                SetCopyStatus(UiText.Get("SomeItemsUnreadable"), UiText.Format("ItemsSkipped", skippedPortableItems), InfoBarSeverity.Warning);
+                OperationCenter.ReportFailure(UiText.Get("SomeItemsUnreadable"), UiText.Format("ItemsSkipped", skippedPortableItems));
             readOutcome = "success";
             measurement?.Complete(_items.Count, cancellation.IsCancellationRequested);
             return true;
@@ -715,7 +692,7 @@ public sealed partial class FilePane : UserControl
                         RestoreNetworkButton.Visibility = Visibility.Visible;
                     }
                     PaneStatus.Text = portableCommitted ? UiText.Format("LoadingFailedPartial", _directoryItems.Count) : UiText.Get("LoadingFailed");
-                    SetCopyStatus(UiText.Get("FolderOpenFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
+                    OperationCenter.ReportFailure(UiText.Get("FolderOpenFailed"), UiText.ErrorMessage(ex.Message), ex);
                 }
             }
         }
@@ -1057,7 +1034,7 @@ public sealed partial class FilePane : UserControl
         try { await FolderViewSettingsStore.Shared.SaveAsync(path, settings); }
         catch (Exception ex)
         {
-            SetCopyStatus(UiText.Get("ViewSaveFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
+            OperationCenter.ReportFailure(UiText.Get("ViewSaveFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
     }
 
@@ -1115,7 +1092,7 @@ public sealed partial class FilePane : UserControl
                 if (AddressCommandHandler is not null && await AddressCommandHandler(input)) return;
                 LoadDirectory(input);
             }
-            catch (Exception ex) { SetCopyStatus(UiText.Get("NavigateFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
+            catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("NavigateFailed"), UiText.ErrorMessage(ex.Message), ex); }
         }
         else if (e.Key == Windows.System.VirtualKey.Escape) { AddressInputVersion++; PathBox.Text = SessionPath; UpdateAddressCrumbs(); FileList.Focus(FocusState.Programmatic); e.Handled = true; }
     }

@@ -144,7 +144,6 @@
             <Button x:Name="RestoreNetworkButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="8,4" Visibility="Collapsed" Click="RestoreNetwork_Click">
                 <TextBlock x:Name="RestoreNetworkText" Text="{loc:Text Key=RestoreNetwork}" TextWrapping="Wrap" FontSize="12"/>
             </Button>
-            <InfoBar x:Name="CopyStatus" IsOpen="False" IsClosable="True" Margin="8,0"/>
         </StackPanel>
         <Border x:Name="PaneFooter" Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="16,9">
             <StackPanel Spacing="3">

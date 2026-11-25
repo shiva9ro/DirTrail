@@ -104,7 +104,7 @@ public sealed partial class FilePane
         {
             AppLog.Write("recycle-bin", "operation failed", ex);
             if (ReferenceEquals(view, _folderBeforeRecycleBin))
-                SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
+                OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
         finally
         {

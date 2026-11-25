@@ -1,8 +1,15 @@
 param(
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
-    [ValidateSet('Auto','x64','ARM64','x86')][string]$Platform = 'Auto'
+    [ValidateSet('Auto','x64','ARM64','x86')][string]$Platform = 'Auto',
+    [switch]$Run,
+    [switch]$NoRestore,
+    [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
+if ($NoBuild -and !$Run) { throw '-NoBuild requires -Run.' }
+if ($Run -and !$PSBoundParameters.ContainsKey('Configuration')) {
+    $Configuration = 'Debug'
+}
 if ($Platform -eq 'Auto') {
     $Platform = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
         'Arm64' { 'ARM64' }
@@ -12,5 +19,14 @@ if ($Platform -eq 'Auto') {
     }
 }
 Write-Host "DirTrail: $Configuration / $Platform"
-& dotnet build (Join-Path $PSScriptRoot 'DirTrail.csproj') -c $Configuration "-p:Platform=$Platform"
+$project = Join-Path $PSScriptRoot 'DirTrail.csproj'
+if (!$NoBuild) {
+    $buildArguments = @('build', $project, '-c', $Configuration, "-p:Platform=$Platform", '-p:WindowsPackageType=None')
+    if ($NoRestore) { $buildArguments += '--no-restore' }
+    & dotnet @buildArguments
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if ($Run) {
+    & dotnet run --project $project -c $Configuration --no-build --launch-profile 'DirTrail (Unpackaged)' "-p:Platform=$Platform" '-p:WindowsPackageType=None'
+}
 exit $LASTEXITCODE

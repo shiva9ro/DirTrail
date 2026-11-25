@@ -29,6 +29,17 @@ internal sealed record SearchOptions
     public bool Recursive { get; init; } = true;
     public bool IgnoreCase { get; init; } = true;
     public const int MaxEnumerationParallelism = 12;
+    public static int NormalizeSearchParallelism(int value) => value is 4 or 8 or 12 ? value : MaxEnumerationParallelism;
+
+    public static int GetRipgrepThreads(int parallelism, bool preferRipgrep) => (parallelism, preferRipgrep) switch
+    {
+        (4, false) => 1,
+        (4, true) => 2,
+        (8, false) => 3,
+        (8, true) => 5,
+        (_, true) => 8,
+        _ => 4
+    };
     public int Parallelism { get; init; } = MaxEnumerationParallelism;
     public int RipgrepThreads { get; init; } = 4;
     public int PdfWorkerProcesses { get; init; } = 6;
@@ -175,8 +186,9 @@ internal static partial class FileSearch
             textStatus = rg is null ? "未設定" : "待機中";
             if (rg is null) unavailable.Add("rg");
         }
-        int rgThreads = rg is null ? 0 : Math.Clamp(options.RipgrepThreads, 1, totalSlots - 1);
-        int initialPhase1Slots = Math.Min(parallelism, totalSlots - rgThreads);
+        bool sequentialRipgrep = rg is not null && parallelism == 1;
+        int rgThreads = rg is null ? 0 : Math.Clamp(options.RipgrepThreads, 1, Math.Max(1, parallelism - 1));
+        int initialPhase1Slots = sequentialRipgrep ? 1 : parallelism - rgThreads;
         int enumerationParallelism = Math.Clamp(options.EnumerationParallelism, 1,
             mayExtractDocuments && initialPhase1Slots > 1 ? initialPhase1Slots - 1 : initialPhase1Slots);
         int pdfLanes = Math.Min(parallelism, Math.Clamp(options.PdfWorkerParallelism, 1, 8));
@@ -195,6 +207,10 @@ internal static partial class FileSearch
         {
             using (timings[stage].Measure())
                 await phase1Slots.WaitAsync(cancellation).ConfigureAwait(false);
+            CountActivePhase1();
+        }
+        void CountActivePhase1()
+        {
             int active = Interlocked.Increment(ref activePhase1);
             int peak;
             do { peak = Volatile.Read(ref peakPhase1); }
@@ -399,6 +415,7 @@ internal static partial class FileSearch
             var feedToken = feedStop.Token;
             // Keep jobs available to the child without buffering the entire search.
             using var credits = new SemaphoreSlim(lanes * 4);
+            bool sharesSearchSlots = tool == "office";
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var pending = new ConcurrentDictionary<long, FileItem>();
             var deadlineLock = new object();
@@ -422,8 +439,20 @@ internal static partial class FileSearch
                     await credits.WaitAsync(feedToken).ConfigureAwait(false);
                     do
                     {
+                        if (sharesSearchSlots)
+                        {
+                            if (phase1Slots.Wait(0, feedToken))
+                                CountActivePhase1();
+                            else
+                            {
+                                // Buffered work must reach the child before waiting for replies to free slots.
+                                await input.FlushAsync(feedToken).ConfigureAwait(false);
+                                await AcquirePhase1Async("contentGate", feedToken).ConfigureAwait(false);
+                            }
+                        }
                         if (!documents.TryRead(out var item))
                         {
+                            if (sharesSearchSlots) ReleasePhase1();
                             credits.Release();
                             break;
                         }
@@ -455,6 +484,7 @@ internal static partial class FileSearch
                     {
                         if (!pending.TryRemove(response.Id, out var item))
                             throw new IOException("Unknown Office worker response.");
+                        if (sharesSearchSlots) ReleasePhase1();
                         timings[tool + "Extract"].RecordMilliseconds(response.ExtractMs);
                         timings[tool + "Match"].RecordMilliseconds(response.MatchMs);
                         if (response.Error is not null)
@@ -495,6 +525,8 @@ internal static partial class FileSearch
                 try { await Task.WhenAll(feed, receive).ConfigureAwait(false); }
                 catch (Exception) { }
                 await child.WaitForExitAsync().ConfigureAwait(false);
+                if (sharesSearchSlots)
+                    foreach (var _ in pending) ReleasePhase1();
             }
             ct.ThrowIfCancellationRequested();
             if (!pending.IsEmpty)
@@ -622,7 +654,7 @@ internal static partial class FileSearch
                         .Select(worker => Task.Run(() => WorkerAsync(pdfQueue, worker)))
                         .Append(Task.Run(async () =>
                         {
-                            try { await RunQueuedDocumentsAsync(officeQueue.Reader, initialPhase1Slots, "office").ConfigureAwait(false); }
+                            try { await RunQueuedDocumentsAsync(officeQueue.Reader, parallelism, "office").ConfigureAwait(false); }
                             catch { stop.Cancel(); throw; }
                         })))
                     : Task.CompletedTask;
@@ -651,8 +683,15 @@ internal static partial class FileSearch
                 AppLog.Write("search", $"phase=2 ended searchId={searchId} elapsedMs={phase2EndMs - phase2StartMs} exitCode={rgExitCode} cancelled={ct.IsCancellationRequested}");
             }
         }
-        Task documentSearch = RunDocumentSearchAsync();
-        Task all = rg is null ? documentSearch : Task.WhenAll(documentSearch, Task.Run(RunRipgrepAsync));
+        async Task RunSequentialSearchAsync()
+        {
+            await RunDocumentSearchAsync().ConfigureAwait(false);
+            await RunRipgrepAsync().ConfigureAwait(false);
+        }
+
+        Task all = rg is null ? RunDocumentSearchAsync()
+            : sequentialRipgrep ? RunSequentialSearchAsync()
+            : Task.WhenAll(RunDocumentSearchAsync(), Task.Run(RunRipgrepAsync));
         long lastProgress = -1000;
         void SampleMemory()
         {

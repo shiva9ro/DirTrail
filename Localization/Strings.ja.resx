@@ -300,6 +300,10 @@
   <data name="ExternalTools" xml:space="preserve">
     <value>外部ツール</value>
   </data>
+  <data name="UserManual" xml:space="preserve"><value>利用者マニュアル</value></data>
+  <data name="AppInformation" xml:space="preserve"><value>アプリ情報</value></data>
+  <data name="AppVersion" xml:space="preserve"><value>バージョン {0}</value></data>
+  <data name="UserManualOpenFailed" xml:space="preserve"><value>同梱の利用者マニュアルを開けませんでした。</value></data>
   <data name="Close" xml:space="preserve">
     <value>閉じる</value>
   </data>
@@ -335,7 +339,7 @@
   <data name="OpenHistory" xml:space="preserve"><value>履歴からフォルダーを開く</value></data>
   <data name="Open" xml:space="preserve"><value>開く</value></data>
   <data name="ConfigureTools" xml:space="preserve"><value>外部ツールを設定</value></data>
-  <data name="ZoxideMissing" xml:space="preserve"><value>zoxideが見つかりません。外部ツールで設定してください。通常の履歴・お気に入りは利用できます。</value></data>
+  <data name="ZoxideMissing" xml:space="preserve"><value>zoxide が見つかりません。通常の履歴とお気に入りは利用できます。</value></data>
   <data name="LocationLoadFailed" xml:space="preserve"><value>場所の候補を読み込めませんでした</value></data>
   <data name="SearchTitle" xml:space="preserve"><value>検索 — DirTrail</value></data>
   <data name="SearchQuery" xml:space="preserve"><value>検索文字列（部分一致）</value></data>
@@ -447,14 +451,13 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="ToolOffice" xml:space="preserve"><value>Office Oxide（office-oxide.exe）— Officeの文字プレビュー</value></data>
   <data name="SearchExcluded" xml:space="preserve"><value>内容検索から除外する拡張子（セミコロン区切り）</value></data>
   <data name="SearchExcludedReset" xml:space="preserve"><value>除外する拡張子を初期値に戻す</value></data>
-  <data name="LocalEnumParallel" xml:space="preserve"><value>ローカルのフォルダー調査並列数</value></data>
-  <data name="NetworkEnumParallel" xml:space="preserve"><value>ネットワークのフォルダー調査並列数</value></data>
+  <data name="LocalSearchParallelism" xml:space="preserve"><value>ローカルの検索並列度</value></data>
+  <data name="NetworkSearchParallelism" xml:space="preserve"><value>ネットワークの検索並列度</value></data>
+  <data name="LocalSearchAllocation" xml:space="preserve"><value>ローカルの全文検索の初期配分</value></data>
   <data name="NetworkSearchAllocation" xml:space="preserve"><value>ネットワークの全文検索の初期配分</value></data>
-  <data name="NetworkSearchAllocationDefault" xml:space="preserve"><value>rg 4 ＋ 列挙・文書 8（既定）</value></data>
-  <data name="NetworkSearchAllocationRipgrep" xml:space="preserve"><value>rg 8 ＋ 列挙・文書 4</value></data>
+  <data name="SearchAllocationDocuments" xml:space="preserve"><value>文書側に多め（既定）</value></data>
+  <data name="SearchAllocationText" xml:space="preserve"><value>テキスト側に多め</value></data>
   <data name="SearchTimeout" xml:space="preserve"><value>1ファイルの検索制限時間（秒）</value></data>
-  <data name="ZoxideCandidates" xml:space="preserve"><value>zoxideの候補も左側の履歴に表示する（重複はまとめる）</value></data>
-  <data name="ZoxideRecord" xml:space="preserve"><value>訪問したフォルダーをzoxideにも記録する</value></data>
   <data name="ToolZoxide" xml:space="preserve"><value>zoxide（zoxide.exe）— 訪問先の連携</value></data>
   <data name="RecordVisits" xml:space="preserve"><value>訪問したフォルダーを記録する</value></data>
   <data name="HistoryLimit" xml:space="preserve"><value>履歴の保持件数（100～10000）</value></data>
@@ -487,7 +490,6 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="ClearHistory" xml:space="preserve"><value>DirTrailの履歴を消去…</value></data>
   <data name="ClearHistoryHelp" xml:space="preserve"><value>DirTrailの履歴をすべて消去します。zoxideの履歴は消しません。</value></data>
   <data name="ClearHistoryConfirm" xml:space="preserve"><value>履歴を消去する</value></data>
-  <data name="ZoxideIntegration" xml:space="preserve"><value>zoxideとの連携</value></data>
   <data name="MenuOrder" xml:space="preserve"><value>右クリックの表示項目と順序</value></data>
   <data name="MenuReset" xml:space="preserve"><value>右クリックを既定に戻す</value></data>
   <data name="LogRetention" xml:space="preserve"><value>ログの保持日数（1～90日）</value></data>
@@ -524,9 +526,14 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="FolderAppHelp" xml:space="preserve"><value>上部のボタンから、操作中ペインの現在のフォルダーを開きます。使用アプリは1つ設定できます。</value></data>
   <data name="FolderAppDetection" xml:space="preserve"><value>空欄の場合はVS Codeを自動検出します。別のアプリを使う場合は実行ファイルのフルパスを指定してください。</value></data>
   <data name="FolderAppArgs" xml:space="preserve"><value>空欄ならフォルダーパスを1つの引数として渡します。指定する場合は {folder} を含めてください。VS CodeのCode.exe、Visual Studioのdevenv.exeは通常、空欄で使えます。ソリューションの自動検索は行いません。</value></data>
-  <data name="SearchParallelHelp" xml:space="preserve"><value>全文検索では、rg終了後にフォルダー列挙とOffice・PDF検索で最大12枠を共有します。ネットワーク共有では検索開始時の配分を選べます。</value></data>
+  <data name="SearchAllocationSummary" xml:space="preserve"><value>テキスト {0} ／ フォルダー列挙・Office・PDF {1}</value></data>
+  <data name="SearchParallelHelp" xml:space="preserve"><value>検索の並列度は、名前検索と全文検索の両方に適用されます。値が大きいほど、メモリや通信の負荷が上がることがあります。以下の配分はrgの実行中に適用されます。</value></data>
   <data name="HistoryRetentionHelp" xml:space="preserve"><value>保持件数を減らすと古い履歴から削除します。左側は最大100件を表示し、検索は保持している履歴が対象です。記録対象外は今後の訪問記録とzoxideへの送信に適用します。</value></data>
-  <data name="ZoxideHelp" xml:space="preserve"><value>自前の履歴とzoxideは別々に保持します。同じパスは重複表示しません。過去の履歴や訪問回数の同期は行いません。記録と候補表示は、それぞれ独立して切り替えられます。</value></data>
+  <data name="ZoxideSharing" xml:space="preserve"><value>z でフォルダーに移動し、PowerShell と履歴を共有する</value></data>
+  <data name="ZoxideLegacyRead" xml:space="preserve"><value>以前の設定を引き継ぎ、候補の表示だけが有効です。解除するには共有をオンにしてからオフにします。</value></data>
+  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>以前の設定を引き継ぎ、訪問先の記録だけが有効です。解除するには共有をオンにしてからオフにします。</value></data>
+  <data name="ZoxideSharingTip" xml:space="preserve"><value>アドレスバーで zi と入力すると候補が開きます。別のフォルダーに移動したあと、z フォルダー名 で戻れます。</value></data>
+  <data name="ZoxideHelp" xml:space="preserve"><value>PowerShell で移動したフォルダーが DirTrail の履歴に表示され、DirTrail が記録した訪問先は PowerShell からも開けます。DirTrail から PowerShell を開くと自動で使えるようになります。</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-ZipはWindowsの旧メニュー、Office PDF BinderなどはWindows 11のメニューに表示されます。</value></data>
   <data name="LegacyUnknown" xml:space="preserve"><value>旧メニューの項目（名前未取得）</value></data>
   <data name="AddDynamicCommands" xml:space="preserve"><value>選択中のファイルから動的項目を追加</value></data>
@@ -685,11 +692,10 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="OperationRefreshError" xml:space="preserve"><value>処理できませんでした。更新して状態を確認してください。
 </value></data>
   <data name="PreviewFailed" xml:space="preserve"><value>プレビューできませんでした。</value></data>
-  <data name="ZoxideExecutableMissing" xml:space="preserve"><value>zoxide.exeが見つかりません。設定で場所を指定してください。</value></data>
-  <data name="ZoxideConfiguredMissing" xml:space="preserve"><value>設定したzoxide.exeが見つかりません。</value></data>
+  <data name="ZoxideExecutableMissing" xml:space="preserve"><value>zoxide が見つかりません。</value></data>
   <data name="PowerShellFailed" xml:space="preserve"><value>PowerShellを開けませんでした</value></data>
   <data name="FolderAppFailed" xml:space="preserve"><value>外部アプリで開けませんでした</value></data>
-  <data name="ZoxideSetupRequired" xml:space="preserve"><value>zoxideが見つかりません。外部ツールで設定してください。</value></data>
+  <data name="ZoxideSetupRequired" xml:space="preserve"><value>zoxide が見つからないため、履歴から移動できません。</value></data>
   <data name="ZoxideNoMatch" xml:space="preserve"><value>zoxideに一致する訪問先がありません。先にフォルダーを訪問・記録してください。</value></data>
   <data name="ItemName" xml:space="preserve"><value>項目の名前</value></data>
   <data name="PreviousPage" xml:space="preserve"><value>前のページ</value></data>

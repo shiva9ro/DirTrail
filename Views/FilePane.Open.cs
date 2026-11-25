@@ -17,7 +17,7 @@ public sealed partial class FilePane
         if (_openingItems) { AppLog.Write("file-open", $"ignored: previous open pending pane={Name}"); return; }
         _openingItems = true;
         try { await OpenEntriesCoreAsync(entries); }
-        catch (Exception ex) { SetCopyStatus(UiText.Get("FileOpenFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning); }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("FileOpenFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally { _openingItems = false; }
     }
     private async Task OpenEntriesCoreAsync(FileItem[] entries)
@@ -33,8 +33,9 @@ public sealed partial class FilePane
         }
         if (entries.Length > 10)
         {
-            var confirmation = new ContentDialog { XamlRoot = XamlRoot, Title = UiText.Format("OpenFilesConfirm", entries.Length),
-                PrimaryButtonText = UiText.Get("Open"), CloseButtonText = UiText.Get("CancelDialog") };
+            var prompt = new OperationPrompt("OpenFilesConfirm", "Open", entries.Select(item => item.FullPath).ToArray(),
+                Items: Array.Empty<OperationPromptItem>());
+            var confirmation = MainWindow.BuildOperationDialog(prompt, XamlRoot, System.Threading.CancellationToken.None);
             if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
         }
         foreach (var entry in entries)
@@ -45,11 +46,11 @@ public sealed partial class FilePane
                 if (entry.IsPortable)
                 {
                     if (await TryLaunchPortableFileAsync(entry.FullPath)) continue;
-                    SetCopyStatus(UiText.Get("FetchingTemporaryCopy"), UiText.Get("TemporaryCopyReason"), InfoBarSeverity.Informational);
+                    PaneStatus.Text = UiText.Get("FetchingTemporaryCopy");
                     string localPath = await PortableDeviceService.PrepareOpenAsync(entry.FullPath, System.Threading.CancellationToken.None);
                     await Task.Run(() => Process.Start(new ProcessStartInfo(localPath) {
                         UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(localPath)! }));
-                    SetCopyStatus(UiText.Get("TemporaryCopyOpened"), UiText.Get("TemporaryCopyWarning"), InfoBarSeverity.Informational);
+                    PaneStatus.Text = UiText.Get("TemporaryCopyOpened");
                     continue;
                 }
                 if (Path.GetExtension(entry.FullPath).Equals(".lnk", StringComparison.OrdinalIgnoreCase) &&
@@ -63,7 +64,7 @@ public sealed partial class FilePane
                     UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(entry.FullPath)! }));
                 AppLog.Write("file-open", $"launch-dispatched path={entry.FullPath}");
             }
-            catch (Exception ex) { AppLog.Write("file-open", $"failed path={entry.FullPath}", ex); SetCopyStatus(UiText.Get("FileOpenFailed"), $"{entry.Name}: {UiText.ErrorMessage(ex.Message)}", InfoBarSeverity.Warning); break; }
+            catch (Exception ex) { AppLog.Write("file-open", $"failed path={entry.FullPath}", ex); OperationCenter.ReportFailure(UiText.Get("FileOpenFailed"), $"{entry.Name}: {UiText.ErrorMessage(ex.Message)}", ex); break; }
         }
     }
 
@@ -99,7 +100,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             AppLog.Write("shell-properties", $"request-failed pane={Name} hr=0x{ex.HResult:X8}", ex);
-            SetCopyStatus(UiText.Get("PropertiesFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Warning);
+            OperationCenter.ReportFailure(UiText.Get("PropertiesFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
         finally { _showingProperties = false; }
 

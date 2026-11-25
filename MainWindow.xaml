@@ -7,6 +7,7 @@
     xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives">
     <Grid x:Name="WindowRoot" RowDefinitions="Auto,*" RequestedTheme="Dark" Background="{StaticResource DirTrailCanvasBackground}">
         <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F1" Invoked="Manual_Invoked"/>
             <KeyboardAccelerator Key="S" Modifiers="Control,Shift" Invoked="PaneMode_Invoked"/>
             <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="SwitchPane_Invoked"/>
             <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="NavigateBack_Invoked"/>
@@ -74,7 +75,6 @@
                     </Grid>
                 </Border>
             </Grid>
-            <InfoBar x:Name="AppStatus" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" IsOpen="False" IsClosable="True" Severity="Warning" Margin="0,0,0,4"/>
             <views:FolderTree x:Name="SharedTree" Grid.Column="0" Grid.RowSpan="3" Margin="0,8,0,0" NavigateRequested="Tree_NavigateRequested"/>
             <primitives:Thumb Loaded="SidebarWidth_Loaded" Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
                               DragDelta="SidebarWidth_Delta" DragCompleted="SidebarWidth_Completed" DoubleTapped="SidebarWidth_Reset"

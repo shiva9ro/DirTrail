@@ -157,7 +157,7 @@ internal static class PortableDeviceService
             await item.RenameAsync(name, NameCollisionOption.FailIfExists).AsTask(token);
             OperationCenter.Complete(status, true);
         }
-        catch (Exception ex) { OperationCenter.Complete(status, false, ex.Message); AppLog.Write("portable-device", "rename failed", ex); throw; }
+        catch (Exception ex) { OperationCenter.CompleteFailure(status, ex); AppLog.Write("portable-device", "rename failed", ex); throw; }
         return true;
     }, token);
     internal static Task DeleteAsync(string[] paths, CancellationToken token) => RunAsync(async () =>
@@ -173,10 +173,11 @@ internal static class PortableDeviceService
             {
                 OperationCenter.Progress(status, (uint)items.Count, (uint)i);
                 await items[i].DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask(token);
+                OperationCenter.ItemCompleted(status);
             }
             OperationCenter.Complete(status, true);
         }
-        catch (Exception ex) { OperationCenter.Complete(status, false, ex.Message); AppLog.Write("portable-device", "delete failed (may be partial)", ex); throw; }
+        catch (Exception ex) { OperationCenter.CompleteFailure(status, ex, UiText.Get("PartialDeleteWarning") + UiText.ErrorMessage(ex.Message)); AppLog.Write("portable-device", "delete failed (may be partial)", ex); throw; }
         return true;
     }, token);
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -245,11 +246,12 @@ internal static class PortableDeviceService
             {
                 OperationCenter.Progress(status, (uint)entries.Length, (uint)i);
                 await CopyEntry(entries[i], target, token);
+                OperationCenter.ItemCompleted(status);
             }
             OperationCenter.Complete(status, true);
         }
         catch (OperationCanceledException) { OperationCenter.Complete(status, false); throw; }
-        catch (Exception ex) { OperationCenter.Complete(status, false, ex.Message); throw; }
+        catch (Exception ex) { OperationCenter.CompleteFailure(status, ex, UiText.Get("PartialCopyWarning") + UiText.ErrorMessage(ex.Message)); throw; }
     }
     private static async Task CopyEntry(PortableEntry entry, StorageFolder target, CancellationToken token)
     {

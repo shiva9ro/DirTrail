@@ -48,15 +48,21 @@ internal static class SearchTools
     {
         if (!string.IsNullOrWhiteSpace(configured))
             return Path.IsPathFullyQualified(configured) && File.Exists(configured) ? configured : null;
+        return ResolveBundled(tool, "");
+    }
+
+    public static string? ResolveBundled(string tool, string legacyPath)
+    {
         string name = tool + ".exe";
-        string? userTool = FindInFolder(UserToolsDirectory, tool);
-        if (userTool is not null) return userTool;
-        if (tool == "rg")
+        if (tool is "rg" or "zoxide")
         {
             string architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
-            string bundled = Path.Combine(AppContext.BaseDirectory, "Tools", architecture, "ripgrep", name);
+            string bundled = Path.Combine(AppContext.BaseDirectory, "Tools", architecture, tool == "rg" ? "ripgrep" : tool, name);
             if (File.Exists(bundled)) return bundled;
         }
+        if (Path.IsPathFullyQualified(legacyPath) && File.Exists(legacyPath)) return legacyPath;
+        string? userTool = FindInFolder(UserToolsDirectory, tool);
+        if (userTool is not null) return userTool;
         // Developer installations remain usable before the audited redistributables are staged.
         if (tool is "office-oxide" or "zoxide" or "rg")
         {

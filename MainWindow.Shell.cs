@@ -10,9 +10,8 @@ namespace DirTrail;
 
 public sealed partial class MainWindow
 {
-    private string ZoxideExecutable() => string.IsNullOrWhiteSpace(_preferences.ZoxidePath)
-        ? ZoxideService.FindExecutable() ?? throw new FileNotFoundException(UiText.Get("ZoxideExecutableMissing"))
-        : _preferences.ZoxidePath;
+    private string ZoxideExecutable() => SearchTools.ResolveBundled("zoxide", _preferences.ZoxidePath)
+        ?? throw new FileNotFoundException(UiText.Get("ZoxideExecutableMissing"));
 
     private void Shell_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     { Shell_Click(this, new RoutedEventArgs()); args.Handled = true; }
@@ -23,8 +22,9 @@ public sealed partial class MainWindow
         if (pane.IsPortableLocation || string.IsNullOrEmpty(pane.CurrentPath)) return;
         try
         {
-            string? zo = string.IsNullOrEmpty(_preferences.ZoxidePath) ? ZoxideService.FindExecutable() : _preferences.ZoxidePath;
-            if (zo is not null && !File.Exists(zo)) throw new FileNotFoundException(UiText.Get("ZoxideConfiguredMissing"), zo);
+            string? zo = _preferences.ZoxideRecordVisits
+                ? SearchTools.ResolveBundled("zoxide", _preferences.ZoxidePath)
+                : null;
             ShellLauncher.Open(pane.CurrentPath, zo, _preferences.PowerShellPath);
         }
         catch (Exception ex) { ReportError(UiText.Get("PowerShellFailed"), ex); }
@@ -67,9 +67,9 @@ public sealed partial class MainWindow
                 return true;
             }
         }
-        if (SearchTools.Resolve("zoxide", _preferences.ZoxidePath) is null)
+        if (SearchTools.ResolveBundled("zoxide", _preferences.ZoxidePath) is null)
         {
-            pane.ShowToolSetupNotice(UiText.Get("ZoxideSetupRequired"), async () => { Activate(); await ShowSettingsAsync("外部ツール"); });
+            pane.ShowZoxideUnavailableNotice(UiText.Get("ZoxideSetupRequired"));
             return true;
         }
         string? target = await new ZoxideService(ZoxideExecutable()).ResolveAsync(command.Words, current, _zoxideShutdown.Token);

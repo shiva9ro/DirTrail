@@ -50,7 +50,7 @@ PdfOxideのWindows x64・ARM64 DLLに埋め込まれているDejaVu Sans / DejaV
 
 - [ripgrep](https://github.com/BurntSushi/ripgrep): MIT OR Unlicense。
 - [Office Oxide](https://github.com/yfedoseev/office_oxide): ローカルのoffice_oxide / office_oxide_cli 0.1.15はMIT OR Apache-2.0。
-- [zoxide](https://github.com/ajeetdsouza/zoxide/blob/main/LICENSE): MIT。独自修正版を配布する場合は、その変更・依存物も確認する。
+- [zoxide](https://github.com/ajeetdsouza/zoxide/blob/main/LICENSE): MIT。同梱する Windows ARM64・x64 版は [上流 PR #1277 のビルド](https://github.com/shiva9ro/zoxide/releases/tag/v0.10.0-pr1277) です。同梱の LICENSE と SOURCE.txt にライセンスおよびビルド元を記載しています。
 
 外部プロセスであることだけを理由に、ツール自体の再配布条件を免除されたとは扱いません。
 

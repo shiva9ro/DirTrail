@@ -14,6 +14,13 @@ $sources = @('ShellCopyService.cs','ShellCopyService.History.cs','ShellCopyServi
 $checks = @'
 public static class UndoChecks {
     public static void RunRobocopy(string root, bool replay) {
+        var failure = new IOException("reported by service");
+        Guid failed = OperationCenter.Begin("コピー", Array.Empty<string>(), null);
+        OperationCenter.CompleteFailure(failed, failure);
+        OperationCenter.ReportFailure("Paste failed", failure.Message, failure);
+        if (OperationCenter.Snapshot().Count(item => item.State == "失敗") != 1)
+            throw new Exception("Service failure was recorded twice");
+        OperationCenter.Dismiss(failed);
         string source = Path.Combine(root, "fast-source"), target = Path.Combine(root, "fast-target");
         Directory.CreateDirectory(source);
         Directory.CreateDirectory(target);
@@ -33,7 +40,15 @@ public static class UndoChecks {
         Directory.CreateDirectory(cancelledTarget);
         AppLog.OnRobocopy = () => {
             var operation = OperationCenter.Snapshot().Single(item => item.Active && item.Destination == cancelledTarget);
-            OperationCenter.RequestCancellation(operation.Id);
+            string staging = Path.Combine(cancelledTarget, $".DirTrail-copy-{operation.Id:N}");
+            if (!Directory.Exists(staging)) throw new Exception("Copy staging was not found");
+            var deletion = ShellCopyService.DeleteAsync(new[] { staging }, IntPtr.Zero);
+            var queued = OperationCenter.Snapshot().Single(item => item.Active && item.Source == staging);
+            if (queued.State != "待機中") throw new Exception("Delete of active copy staging did not wait");
+            ShellCopyService.Cancel(queued.Id);
+            if (deletion.GetAwaiter().GetResult() || !Directory.Exists(staging))
+                throw new Exception("Cancelling the queued delete mutated copy staging");
+            ShellCopyService.Cancel(operation.Id);
         };
         try {
             if (ShellCopyService.CopyAsync(inputs, cancelledTarget, IntPtr.Zero).GetAwaiter().GetResult() ||

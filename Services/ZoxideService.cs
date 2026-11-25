@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 
 namespace DirTrail.Services;
 
+internal sealed record ZoxideCandidate(string Path, string Score);
+
 internal sealed class ZoxideService
 {
     private readonly string _executable;
@@ -24,6 +26,24 @@ internal sealed class ZoxideService
         string output = await RunAsync(new[] { "query", "--list", "--all" }, token, true);
         return output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(p => p.TrimEnd('\r'))
             .Where(Path.IsPathFullyQualified).Distinct(StringComparer.OrdinalIgnoreCase).Take(5000).ToArray();
+    }
+
+    public async Task<ZoxideCandidate[]> QueryScoredAsync(CancellationToken token)
+    {
+        // The score is right-aligned and separated from the path by one space.
+        string output = await RunAsync(new[] { "query", "--list", "--all", "--score" }, token, true);
+        var results = new List<ZoxideCandidate>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string entry = line.TrimStart(' ').TrimEnd('\r');
+            int separator = entry.IndexOf(' ');
+            if (separator <= 0) continue;
+            string path = entry[(separator + 1)..];
+            if (Path.IsPathFullyQualified(path) && seen.Add(path))
+                results.Add(new ZoxideCandidate(path, entry[..separator]));
+        }
+        return results.ToArray();
     }
 
     public async Task AddAsync(string path, CancellationToken token = default)

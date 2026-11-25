@@ -55,9 +55,7 @@ public sealed partial class FolderTree
 
     private void LayoutError(Exception ex)
     {
-        SidebarStatus.Title = UiText.Get("SidebarSaveFailed");
-        SidebarStatus.Message = UiText.ErrorMessage(ex.Message);
-        SidebarStatus.IsOpen = true;
+        OperationCenter.ReportFailure(UiText.Get("SidebarSaveFailed"), UiText.ErrorMessage(ex.Message), ex);
     }
 
     private void PlacesHeading_Click(object sender, RoutedEventArgs e)

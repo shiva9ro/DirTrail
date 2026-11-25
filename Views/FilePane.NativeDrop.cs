@@ -75,7 +75,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             OleFileReceiver.Log("Operation " + ex);
-            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
+            OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
             return false;
         }
         finally
@@ -121,7 +121,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             OleFileReceiver.Log("VirtualOperation " + ex);
-            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
+            OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
             return false;
         }
         finally
@@ -143,7 +143,7 @@ public sealed partial class FilePane
         catch (Exception ex)
         {
             OleFileReceiver.Log("AsyncVirtualOperation " + ex);
-            SetCopyStatus(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), InfoBarSeverity.Error);
+            OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
         finally { FinishVirtualDrop(transfer, destination); }
     }

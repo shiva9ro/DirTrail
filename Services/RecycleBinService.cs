@@ -246,7 +246,7 @@ internal static class RecycleBinService
         }
         catch (Exception ex)
         {
-            OperationCenter.Complete(status, false, ex.Message);
+            OperationCenter.CompleteFailure(status, ex);
             throw;
         }
     }

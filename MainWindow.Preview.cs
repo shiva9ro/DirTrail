@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         if (_background || _closing || !_previewVisible || PreviewPanel.Visibility != Visibility.Visible) return;
         var pane = ActivePane;
         var selected = pane.PreviewSelection;
-        string key = (_leftActive ? "L" : "R") + pane.CurrentPath + "|" + string.Join("|", selected.Select(x => x.FullPath + ":" + x.Modified.Ticks + ":" + x.Size)) + "|" + pane.OfficePreviewToolPath;
+        string key = (_leftActive ? "L" : "R") + pane.CurrentPath + "|" + string.Join("|", selected.Select(x => x.FullPath + ":" + x.Modified.Ticks + ":" + x.Size));
         if (key == _previewKey) return;
         _previewKey = key;
         int version = ++_previewVersion;
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
             SharedPreview.ShowInformation(selected.Length > 1 ? UiText.Format("SelectedCount", selected.Length) : pane.CurrentPath);
             return;
         }
-        try { await SharedPreview.ShowAsync(selected[0], pane.OfficePreviewToolPath, () => pane.OpenPreviewItemAsync(selected[0])); }
+        try { await SharedPreview.ShowAsync(selected[0], () => pane.OpenPreviewItemAsync(selected[0])); }
         catch (Exception ex)
         {
             Services.AppLog.Write("preview-pane", "load failed", ex);

@@ -5,6 +5,21 @@ using System.Threading.Channels;
 using DirTrail.Services;
 using PdfOxide.Core;
 
+if (args is ["office-preview", var previewPath])
+{
+    try
+    {
+        string text = OfficeOxide.OfficeOxide.ExtractText(previewPath);
+        using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+        await output.WriteAsync(text);
+        return 0;
+    }
+    catch (Exception)
+    {
+        return 1;
+    }
+}
+
 bool queued = args.Length == 2 && args[1] is "office-queue" or "pdf-queue";
 bool office = queued && args[1] == "office-queue";
 bool queryOnce = queued;

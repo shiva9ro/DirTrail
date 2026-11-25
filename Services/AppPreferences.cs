@@ -46,14 +46,15 @@ internal sealed record AppPreferences
     public int LocalSearchMode { get; init; } = -1;
     public int NetworkSearchMode { get; init; } = -1;
     public string ContentSearchExcludedExtensions { get; init; } = "jpg;jpeg;jpe;jfif;png;gif;bmp;tif;tiff;webp;heic;heif;avif;ico;mp4;m4v;mkv;avi;mov;wmv;mpeg;mpg;webm;mp3;wav;flac;aac;m4a;ogg;wma;exe;dll;sys;pdb;zip;7z;rar;gz;bz2;xz;tar;iso;msi;msix;msixbundle;appx;appxbundle";
-    public int LocalFolderDiscoveryParallelism { get; init; } = SearchOptions.MaxEnumerationParallelism;
-    public int NetworkFolderDiscoveryParallelism { get; init; } = SearchOptions.MaxEnumerationParallelism;
+    public int LocalSearchParallelism { get; init; } = SearchOptions.MaxEnumerationParallelism;
+    public int NetworkSearchParallelism { get; init; } = SearchOptions.MaxEnumerationParallelism;
+    public bool LocalSearchPreferRipgrep { get; init; }
     public bool NetworkSearchPreferRipgrep { get; init; }
     public int SearchTimeoutSeconds { get; init; } = 30;
-    public string OfficeOxidePath { get; init; } = "";
     public string RipgrepPath { get; init; } = "";
     public bool ZoxideEnabled { get; init; }
     public bool ZoxideRecordVisits { get; init; }
+    public bool ZoxideSharingTipShown { get; init; }
     public string ZoxidePath { get; init; } = "";
     public string[] PinnedLegacyVerbs { get; init; } = Array.Empty<string>();
     public bool ShowLegacyShellMenu { get; init; }

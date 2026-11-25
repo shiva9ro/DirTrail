@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Compile Remove="PdfWorker/**/*.cs" />
     <None Remove="PdfWorker/**/*" />
@@ -30,8 +30,9 @@
     <RuntimeIdentifier Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
     <AppxBundle Condition="'$(WindowsPackageType)' == 'MSIX'">Always</AppxBundle>
-    <SelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' != ''">true</SelfContained>
-    <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' != ''">true</WindowsAppSDKSelfContained>
+    <!-- Visual Studio sideload packages use installed runtimes. The release script selects its own runtime mode. -->
+    <SelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(SelfContained)' == ''">false</SelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(WindowsAppSDKSelfContained)' == ''">false</WindowsAppSDKSelfContained>
     <AppxBundlePlatforms Condition="'$(WindowsPackageType)' == 'MSIX'">x64|ARM64</AppxBundlePlatforms>
     <DefaultLanguage>ja-JP</DefaultLanguage>
     <UseWinUI>true</UseWinUI>
@@ -50,6 +51,8 @@
 
   <ItemGroup>
     <Content Include="Assets\DirTrail.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Remove="Assets\DirTrail-Manual.html" />
+    <Content Include="Assets\DirTrail-Manual.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="THIRD-PARTY-NOTICES.md;licenses\office-oxide\*;licenses\pdf-oxide\*;licenses\robosharp\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\DirTrail.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
@@ -104,8 +107,10 @@
     <SearchToolArchitecture Condition="'$(Platform)' == 'ARM64' or '$(RuntimeIdentifier)' == 'win-arm64'">arm64</SearchToolArchitecture>
     <SearchToolArchitecture Condition="'$(SearchToolArchitecture)' == '' and ('$(Platform)' == 'x64' or '$(RuntimeIdentifier)' == 'win-x64')">x64</SearchToolArchitecture>
     <BundleRipgrep Condition="'$(BundleRipgrep)' == '' and '$(WindowsPackageType)' == 'MSIX' and '$(SearchToolArchitecture)' != ''">true</BundleRipgrep>
+    <BundleZoxide Condition="'$(BundleZoxide)' == '' and '$(SearchToolArchitecture)' != ''">true</BundleZoxide>
     <RipgrepVersion>15.2.0</RipgrepVersion>
     <RipgrepCache>artifacts\ripgrep\$(RipgrepVersion)\$(SearchToolArchitecture)</RipgrepCache>
+    <ZoxideCache>artifacts\zoxide\0.10.0-pr1277\$(SearchToolArchitecture)</ZoxideCache>
   </PropertyGroup>
   <ItemGroup Condition="'$(SearchToolArchitecture)' != ''">
     <Content Include="Tools\$(SearchToolArchitecture)\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -121,6 +126,17 @@
           Command="pwsh -NoProfile -File &quot;scripts\Get-Ripgrep.ps1&quot; -Architecture $(SearchToolArchitecture) -Version $(RipgrepVersion) -OutputDirectory &quot;$(RipgrepCache)&quot;" />
   </Target>
 
+  <ItemGroup Condition="'$(BundleZoxide)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Content Include="$(ZoxideCache)\zoxide.exe;$(ZoxideCache)\LICENSE;$(ZoxideCache)\SOURCE.txt"
+             Link="Tools\$(SearchToolArchitecture)\zoxide\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrepareBundledZoxide" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BundleZoxide)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="pwsh -NoProfile -File &quot;scripts\Get-Zoxide.ps1&quot; -Architecture $(SearchToolArchitecture) -OutputDirectory &quot;$(ZoxideCache)&quot;" />
+  </Target>
+
   <!-- Publish Properties -->
   <PropertyGroup>
     <!-- Avoid architecture-specific ReadyToRun compiler packs during multi-architecture packaging. -->
@@ -133,22 +149,20 @@
     <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
     <AppxAutoIncrementPackageRevision>True</AppxAutoIncrementPackageRevision>
     <GenerateTestArtifacts>False</GenerateTestArtifacts>
+    <AppxTestLayoutEnabled>False</AppxTestLayoutEnabled>
+    <AppxSymbolPackageEnabled>False</AppxSymbolPackageEnabled>
+    <IncludeDebugSymbolsProjectOutputGroup Condition="'$(WindowsPackageType)' == 'MSIX'">False</IncludeDebugSymbolsProjectOutputGroup>
     <AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
   </PropertyGroup>
 
-  <!-- The SDK owns certificate validation, elevation and dependency installation.
-       Keep our double-click entry point beside its generated sideload scripts. -->
-  <Target Name="CopyDirTrailInstaller"
-          AfterTargets="_AddWindowsInstallScriptToTestLayout"
-          Condition="'$(AppxPackageTestDir)' != '' and Exists('$(AppxPackageTestDir)Add-AppDevPackage.ps1')">
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\scripts\Install-DirTrail.cmd;$(MSBuildProjectDirectory)\scripts\Install-DirTrail.ps1"
-          DestinationFolder="$(AppxPackageTestDir)"
-          SkipUnchangedFiles="true" />
-    <Exec Condition="'$(DesignTimeBuild)' != 'true' and '$(WindowsPackageType)' == 'MSIX' and '$(AppxBundle)' == 'Always' and '$(UapAppxPackageBuildMode)' != 'StoreUpload'"
-          WorkingDirectory="$(MSBuildProjectDirectory)"
-          Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)\scripts\package.ps1&quot; -Format Store -StorePackageName shiva9ro.DirTrail -StorePublisher CN=32799EBA-19DE-4986-BBF5-4B791EF5E5C2 -StorePublisherDisplayName shiva9ro" />
+  <Target Name="SkipSideloadSymbolPackage" BeforeTargets="_GenerateAppxSymbolPackage"
+          Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <ItemGroup>
+      <PDBPayload Remove="@(PDBPayload)" />
+    </ItemGroup>
   </Target>
+
   <PropertyGroup>
     <BuildPackagedShellCommand Condition="'$(BuildPackagedShellCommand)' == '' and '$(WindowsPackageType)' == 'MSIX'">true</BuildPackagedShellCommand>
     <ShellCommandPlatform Condition="'$(Platform)' == 'x86'">Win32</ShellCommandPlatform>

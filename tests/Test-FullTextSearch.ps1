@@ -205,7 +205,8 @@ foreach (int budget in new[]{1,4,8}) {
  var summary=metrics.RootElement;
  Check(summary.GetProperty("contentParallelism").GetInt32()==budget &&
        summary.GetProperty("phase1PeakWorkers").GetInt32()<=budget &&
-       summary.GetProperty("rgThreads").GetInt32()==4 &&
+       summary.GetProperty("rgThreads").GetInt32()==Math.Clamp(4,1,Math.Max(1,budget-1)) &&
+       summary.GetProperty("initialPhase1Slots").GetInt32()==(budget==1 ? 1 : budget-Math.Min(4,budget-1)) &&
        summary.GetProperty("rgExitCode").GetInt32()==0,
        "Discovery and document work stays within the requested budget");
 }
@@ -232,9 +233,9 @@ using (var metrics=System.Text.Json.JsonDocument.Parse(AppLog.LastBenchmark!)) {
  var summary=metrics.RootElement;
  Check(summary.GetProperty("stages").GetProperty("pdfWorkerStart").GetProperty("lastEndMs").GetDouble()
        < summary.GetProperty("enumerationEndMs").GetDouble(),"PDF work starts before file discovery ends");
- Check(summary.GetProperty("phase2StartMs").GetInt64()>=0 &&
-       summary.GetProperty("phase2StartMs").GetInt64()<summary.GetProperty("phase1EndMs").GetInt64(),
-       "rg starts while document work is still running");
+ Check(summary.GetProperty("phase1EndMs").GetInt64()>=0 &&
+       summary.GetProperty("phase2StartMs").GetInt64()>=summary.GetProperty("phase1EndMs").GetInt64(),
+       "With one slot rg starts after document work ends");
 }
 var capped=await FileSearch.SearchAsync(dense,"DirTrailNeedle",denseOptions with {MaxResults=1},null,CancellationToken.None);
 Check(capped.Limited && capped.Results.Count==1,"Result limit stops concurrent stages");

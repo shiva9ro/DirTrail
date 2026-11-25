@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 {
     private static readonly SemaphoreSlim OperationMetadataSlots = new(4);
 
-    private static ContentDialog BuildOperationDialog(OperationPrompt prompt,
+    internal static ContentDialog BuildOperationDialog(OperationPrompt prompt,
         XamlRoot root, CancellationToken token)
     {
         bool permanent = prompt.Action is "PermanentDelete" or "EmptyRecycleBin";
@@ -24,7 +24,8 @@ public sealed partial class MainWindow
         var content = new StackPanel { Spacing = 16 };
         content.Children.Add(new TextBlock
         {
-            Text = UiText.Format(prompt.Message, prompt.Paths.Length),
+            Text = UiText.Format(prompt.Message, prompt.Paths.Length) +
+                (prompt.Message == "DeleteItemsConfirm" && permanent ? "\n" + UiText.Get("PortableDeleteHelp") : ""),
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -86,7 +87,7 @@ public sealed partial class MainWindow
             } : null,
             SecondaryButtonText = prompt.CanSkip ? UiText.Get("OperationSkip") : "",
             CloseButtonText = UiText.Get("Cancel"),
-            DefaultButton = prompt.CanSkip || prompt.Action == "EmptyRecycleBin"
+            DefaultButton = prompt.CanSkip || prompt.Action is "EmptyRecycleBin" or "Open"
                 ? ContentDialogButton.Close : ContentDialogButton.Primary
         };
     }

@@ -12,7 +12,7 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 
 - 1／2ペイン切り替え、左右独立のタブ、戻る・進む、フォルダーツリー
 - コピー・移動・削除・取り消し／やり直し、Explorerとのドラッグ＆ドロップ
-- お気に入り、訪問履歴、任意のzoxide連携
+- お気に入り、訪問履歴、`z`・`zi` でのフォルダー移動、PowerShell との履歴共有
 - 詳細・アイコン表示、画像のサムネイル、選択に追従するプレビュー欄
 - ファイル名検索、Office・PDF・テキストの内容検索、正規表現、結果のCSV出力
 - 一括名前変更、ゴミ箱、Windowsの右クリック拡張
@@ -21,7 +21,7 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 ## はじめに
 
 - [導入・基本操作](docs/user/getting-started.md)
-- [検索と外部ツール](docs/user/search.md)
+- [検索と履歴からの移動](docs/user/search.md)
 - [現在の制限・注意点](docs/user/limitations.md)
 - [ビルド・テスト](docs/development/getting-started.md)
 - [資料一覧](docs/README.md)
@@ -32,7 +32,7 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 
 Windows専用、C# / .NET 11 / WinUI 3で開発しています。配布用MSIXBundleはx64・ARM64を対象とします。プロジェクトのWindows最小バージョン指定は全環境での動作保証ではありません。
 
-Office・PDFの内容検索には配布物に含まれるOfficeOxide・PdfOxideを使います。TXT・CSVなどの内容検索にはripgrepが必要です。名前の検索は.NET標準APIでフォルダーを列挙して照合し、Windows Searchのインデックスは使いません。
+配布版には、Office・PDFの内容検索に使うOfficeOxide・PdfOxideと、TXT・CSVなどの内容検索に使うripgrepが含まれます。名前の検索は.NET標準APIでフォルダーを列挙して照合し、Windows Searchのインデックスは使いません。
 
 スマートフォンはロック解除とファイル転送の許可が必要です。MTPはドライブ文字付きのファイルシステムとは異なり、端末・ドライバーにより速度や対応操作が異なります。Officeプレビューは文字表示で、文書のレイアウトを再現しません。
 
