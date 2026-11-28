@@ -14,19 +14,23 @@ public sealed partial class FolderTree
         if (_portableWatcher is not null) return;
         try
         {
-            var watcher = DeviceInformation.CreateWatcher(StorageDevice.GetDeviceSelector());
+            var watcher = DeviceInformation.CreateWatcher(StorageDevice.GetDeviceSelector(), PortableDeviceService.DeviceNameProperties);
             _portableWatcher = watcher;
             watcher.Added += (_, device) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_portableWatcher != watcher) return;
                 if (PortableLocation.IsMountedVolumeDevice(device.Id)) return;
-                SetPortableNode(device.Id, device.Name);
+                SetPortableNode(device.Id, PortableDeviceService.GetDeviceDisplayName(device));
             });
-            watcher.Removed += (_, device) => DispatcherQueue.TryEnqueue(() =>
+            watcher.Removed += (_, device) =>
             {
                 if (_portableWatcher != watcher) return;
-                SetPortableNode(device.Id, null);
-            });
+                PortableWpdReader.ForgetDevice(device.Id);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_portableWatcher == watcher) SetPortableNode(device.Id, null);
+                });
+            };
             // Required DeviceWatcher subscription; names are supplied by Added on each connection.
             watcher.Updated += (_, _) => { };
             watcher.Start();

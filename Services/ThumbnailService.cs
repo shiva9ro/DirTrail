@@ -14,16 +14,19 @@ namespace DirTrail.Services;
 internal static class ThumbnailService
 {
     private static readonly PreviewCache Cache = new();
-    // Portable listings do not have reliable size/date metadata. Avoid indefinitely stale thumbnails.
+    // Some devices omit metadata. Keep a short cache scoped to the live WPD session.
     private static readonly PreviewCache PortableCache = new(workers: 1, lifetime: TimeSpan.FromSeconds(30));
     internal static bool IsPortableEligible(FileItem item) => item.IsPortable && !item.IsDirectory &&
         Path.GetExtension(item.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp" or ".webp" or ".tif" or ".tiff" or ".heic" or ".heif" or ".avif" or ".mp4" or ".mov" or ".mkv" or ".avi" or ".webm" or ".wmv";
-    internal static Task<byte[]?> GetPortableAsync(FileItem item, CancellationToken token, int requestedSize)
+    internal static async Task<byte[]?> GetPortableAsync(FileItem item, CancellationToken token)
     {
-        if (!IsPortableEligible(item)) return Task.FromResult<byte[]?>(null);
-        int size = Math.Clamp(requestedSize, 16, 256);
-        return PortableCache.GetAsync($"{item.FullPath}|{size}",
-            () => PortableDeviceService.GetThumbnailAsync(item.FullPath, (uint)size), token);
+        if (!IsPortableEligible(item) || item.WpdObject is not { } reference || !PortableWpdReader.IsCurrent(reference))
+            return null;
+        string key = $"{reference.SessionId}|{reference.ObjectId}|{item.Size}|{item.Modified.Ticks}|{item.FullPath}";
+        var bytes = await PortableCache.GetAsync(key,
+            () => PortableDeviceService.RunAsync(() => PortableWpdReader.ReadThumbnailAsync(reference),
+                CancellationToken.None, waitForPrevious: true), token);
+        return PortableWpdReader.IsCurrent(reference) && item.WpdObject == reference ? bytes : null;
     }
     public static bool IsEligible(FileItem item) => !item.IsDirectory && item.Size > 0 && item.Size <= 100 * 1024 * 1024 &&
         !item.FullPath.StartsWith(@"\\", StringComparison.Ordinal) &&

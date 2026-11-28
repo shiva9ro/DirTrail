@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Microsoft.UI.Xaml;
 using DirTrail.Services;
 using DirTrail.Views;
@@ -12,6 +13,7 @@ public sealed partial class MainWindow
     private FilePane? _localDragSource;
     private DragVisual? _dragVisual;
     private string[] _localDragPaths = Array.Empty<string>();
+    private CancellationTokenSource? _portableDragPreparation;
 
     private void InitializeLocalDrag()
     {
@@ -34,11 +36,17 @@ public sealed partial class MainWindow
         _localDragTimer.Start();
     }
 
-    private void LocalDragTick(object? sender, object e)
+    private async void LocalDragTick(object? sender, object e)
     {
         if (_localDragSource is null) return;
         try
         {
+            if (_portableDragPreparation is { } pending)
+            {
+                if (_closing || _dialogOpen || !KeyDown(1) || KeyDown(0x1B)) pending.Cancel();
+                else UpdateDragVisual();
+                return;
+            }
             if (KeyDown(0x1B) || _dialogOpen || _closing) { EndLocalDrag(); return; }
             if (!GetDragCursorPos(out var point)) { EndLocalDrag(); return; }
             uint keys = (KeyDown(1) ? 1u : 0) | (KeyDown(0x11) ? 8u : 0) | (KeyDown(0x10) ? 4u : 0);
@@ -64,11 +72,23 @@ public sealed partial class MainWindow
                 OleFileReceiver.Log("Local session crossing window boundary -> OLE UI source");
                 try
                 {
-                    if (OleFileSender.Send(_localDragPaths, UpdateDragVisual, HideDragVisual, UpdateDragEffect) == 2) _localDragSource.RefreshLocation();
+                    if (PortableLocation.IsPortable(_localDragPaths[0]))
+                    {
+                        using var preparation = new CancellationTokenSource();
+                        _portableDragPreparation = preparation;
+                        _localDragTimer.Start();
+                        var entries = await PortableDeviceService.GetDragEntriesAsync(_localDragPaths, preparation.Token);
+                        _localDragTimer.Stop();
+                        if (_closing || !KeyDown(1) || KeyDown(0x1B)) return;
+                        OleFileSender.SendPortable(entries, UpdateDragVisual, HideDragVisual, UpdateDragEffect);
+                    }
+                    else if (OleFileSender.Send(_localDragPaths, UpdateDragVisual, HideDragVisual, UpdateDragEffect) == 2)
+                        _localDragSource?.RefreshLocation();
                 }
-                finally { EndLocalDrag(); }
+                finally { _portableDragPreparation = null; EndLocalDrag(); }
             }
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             EndLocalDrag();
@@ -79,6 +99,7 @@ public sealed partial class MainWindow
     private void EndLocalDrag()
     {
         _localDragTimer.Stop();
+        _portableDragPreparation?.Cancel();
         _localSameParent = false;
         SetDragCursor(LoadDragCursor(IntPtr.Zero, (IntPtr)32512));
         HideDragVisual();

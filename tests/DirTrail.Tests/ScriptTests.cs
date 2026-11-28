@@ -8,7 +8,6 @@ namespace DirTrail.Tests;
 // Existing native/static-state checks retain process isolation. New logic tests use Fact/Theory directly.
 public class ScriptTests(ITestOutputHelper output)
 {
-    private static readonly HashSet<string> Converted = ["BulkCollection", "IncrementalRefresh", "DropPolicy"];
     private static string Root {
         get {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -23,8 +22,8 @@ public class ScriptTests(ITestOutputHelper output)
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "tests", "test-manifest.json")));
         return json.RootElement.EnumerateArray()
             .Where(e => e.GetProperty("Group").GetString() == group)
-            .Select(e => e.GetProperty("Name").GetString()!)
-            .Where(n => !Converted.Contains(n)).Select(n => new object[] {n}).ToArray();
+            .Where(e => !e.TryGetProperty("Runner", out var runner) || runner.GetString() != "VSTest")
+            .Select(e => new object[] { e.GetProperty("Name").GetString()! }).ToArray();
     }
     [Theory, MemberData(nameof(SafeCases)), Trait("Category", "Safe")]
     public Task Safe(string name) => Run(name);

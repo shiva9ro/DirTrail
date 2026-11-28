@@ -79,15 +79,6 @@ internal static partial class FileSearch
         return SearchTools.Resolve("rg", "");
     }
 
-    public static bool IsNetworkLocation(string path)
-    {
-        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return true;
-        if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path.Substring(4);
-        if (path.StartsWith(@"\\", StringComparison.Ordinal)) return true;
-        try { return new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network; }
-        catch { return false; }
-    }
-
     public static Task<SearchReport> SearchAsync(string executable, string root, string query,
         bool contents, bool recursive, CancellationToken token) => SearchAsync(root, query,
             new SearchOptions { Mode = contents ? SearchMode.Both : SearchMode.Names, Recursive = recursive, Ripgrep = executable }, null, token);

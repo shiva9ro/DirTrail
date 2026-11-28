@@ -1,8 +1,6 @@
 param(
     [string]$RuntimeIdentifier,
     [switch]$BuildOnly,
-    [switch]$PdfQueueBenchmark,
-    [switch]$PdfQueryOnceBenchmark,
     [string]$NuGetSource,
     [string]$BenchmarkRoot,
     [switch]$CompareSearchAllocation,
@@ -31,6 +29,11 @@ if ($BenchmarkRoot) {
         throw "BenchmarkRoot must resolve to a file system directory: $BenchmarkRoot"
     }
 }
+if (!$BaselineRef) {
+    $files += 'Services/NetworkLocation.cs'
+} elseif (& git -C $repo ls-tree --name-only $BaselineRef -- Services/NetworkLocation.cs) {
+    $files += 'Services/NetworkLocation.cs'
+}
 $source = ($files | ForEach-Object {
     if ($BaselineRef) {
         $s = (& git -C $repo show "${BaselineRef}:$_") -join "`n"
@@ -48,11 +51,13 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 internal static class AppLog {
- public static bool DetailedLogging => false;
+ public static bool DetailedLogging { get; set; }
  public static bool Benchmark;
  public static string? LastBenchmark;
+ public static int TimingRecords;
  public static void Write(string category, string message) {
   if (category=="search-benchmark") LastBenchmark=message;
+  if (category=="search-timing") System.Threading.Interlocked.Increment(ref TimingRecords);
   if(Benchmark && (category=="search-benchmark" || category=="search-timing" ||
     (category=="search" && message.StartsWith("completed ")))) Console.WriteLine(message);
  }
@@ -68,6 +73,7 @@ public static Task Main(string[] args) {
 }
 static async Task Bench(string[] args) {
  AppLog.Benchmark=true;
+ AppLog.DetailedLogging=true;
  string root=args[1], query=args[2];
  var options=new SearchOptions { Mode=SearchMode.Contents, MaxResults=10000,
 #if LEGACY
@@ -198,6 +204,8 @@ for (int i=0;i<120;i++) await File.WriteAllTextAsync(Path.Combine(bulk,"item-"+i
 await File.WriteAllTextAsync(Path.Combine(bulk,"bad.pdf"),"not PDF");
 SearchProgress? lastProgress=null;
 result=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,EnumerationParallelism=4},null,CancellationToken.None,p=>lastProgress=p);
+Check(AppLog.LastBenchmark is null && AppLog.TimingRecords==0,"Default search emits no benchmark or stage timings");
+AppLog.DetailedLogging=true;
 foreach (int budget in new[]{1,4,8}) {
  var mixed=await FileSearch.SearchAsync(bulk,"BatchNeedle",options with {Mode=SearchMode.Contents,Parallelism=budget},null,CancellationToken.None);
  Check(mixed.Results.Count==120 && mixed.FailedFiles==1,"Mixed search completes within the configured worker budget");
@@ -349,8 +357,6 @@ $project = Join-Path $work 'FullTextChecks.csproj'
 "@ | Set-Content -LiteralPath $project
 Set-Content -LiteralPath (Join-Path $work 'FullTextChecks.cs') -Value ($source + "`n" + $checks)
 $build = @('build', $project, '-c', 'Release', '-p:NuGetAudit=false', '-o', (Join-Path $work 'output'))
-if ($PdfQueueBenchmark) { $build += "-p:DefineConstants=PDF_QUEUE_BENCHMARK" }
-if ($PdfQueryOnceBenchmark) { $build += "-p:DefineConstants=PDF_QUERY_ONCE_BENCHMARK" }
 if ($RuntimeIdentifier) { $build += @('-r', $RuntimeIdentifier) }
 if ($NuGetSource) { $build += @('--source', $NuGetSource) }
 & dotnet @build

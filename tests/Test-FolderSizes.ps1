@@ -26,7 +26,7 @@ public static class FolderSizeChecks {
 }
 '@
 Add-Type -TypeDefinition ("#nullable enable`n" + $source + $checks)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-FolderSizeTest-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads')) ('DirTrail-FolderSizeTest-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root
 $null = New-Item -ItemType Junction -Path (Join-Path $root 'loop') -Target $root
 [DirTrail.Services.FolderSizeChecks]::Run($root).GetAwaiter().GetResult()

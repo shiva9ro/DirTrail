@@ -74,6 +74,30 @@ public sealed class VirtualFileDropTests : IDisposable
     }
 
     [Fact]
+    public void VirtualFoldersPreserveHierarchyAndFileContentIndex()
+    {
+        var payload = VirtualFileDropService.CreateDescriptors(new[]
+        {
+            (@"写真\sample.jpg", false), ("写真", true), (@"写真\空", true)
+        });
+        var descriptors = VirtualFileDropService.ReadDescriptors(new Source("FileGroupDescriptorW", _ => Global(payload)));
+        var source = new Source("FileContents", index => index == 0 ? Global(new byte[] { 42 }) : throw new InvalidOperationException());
+        string folder = Assert.Single(VirtualFileDropService.StageFiles(source, descriptors, root));
+        Assert.Equal("写真", Path.GetFileName(folder));
+        Assert.Equal(new byte[] { 42 }, File.ReadAllBytes(Path.Combine(folder, "sample.jpg")));
+        Assert.True(Directory.Exists(Path.Combine(folder, "空")));
+    }
+
+    [Fact]
+    public void VirtualFoldersRejectTraversal()
+    {
+        var folder = new VirtualFileDropService.VirtualFileDescriptor("folder", 4, 0, attributes: 0x10);
+        var child = new VirtualFileDropService.VirtualFileDescriptor(@"folder\..\outside.txt", 0, 0);
+        var source = new Source("FileContents", _ => throw new InvalidOperationException());
+        Assert.Throws<InvalidDataException>(() => VirtualFileDropService.StageFiles(source, new[] { folder, child }, root));
+    }
+
+    [Fact]
     public void TruncatedStreamFailsAndRemovesIncompleteFile()
     {
         var source = new Source("FileContents", _ => Stream(new byte[] { 1, 2 }));

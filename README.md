@@ -23,6 +23,7 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 - [導入・基本操作](docs/user/getting-started.md)
 - [検索と履歴からの移動](docs/user/search.md)
 - [現在の制限・注意点](docs/user/limitations.md)
+- [プライバシーポリシー / Privacy Policy](PRIVACY.md)
 - [ビルド・テスト](docs/development/getting-started.md)
 - [資料一覧](docs/README.md)
 

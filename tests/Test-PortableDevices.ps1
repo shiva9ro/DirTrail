@@ -5,7 +5,9 @@ $refs = [Collections.Generic.List[Microsoft.CodeAnalysis.MetadataReference]]::ne
 Get-ChildItem "$PSHOME/ref/*.dll" | ForEach-Object { $refs.Add([Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($_.FullName)) }
 $sdk = Join-Path $env:USERPROFILE '.nuget/packages/microsoft.windows.sdk.net.ref/10.0.19041.57/lib/net8.0'
 foreach ($name in @('Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll')) {
-    $refs.Add([Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile((Join-Path $sdk $name)))
+    $path = Join-Path $sdk $name
+    $refs.Add([Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($path))
+    [void][Reflection.Assembly]::LoadFrom($path)
 }
 $trees = [Collections.Generic.List[Microsoft.CodeAnalysis.SyntaxTree]]::new()
 foreach ($name in @('PortableDeviceService.cs','ThumbnailService.cs','PreviewCache.cs','OperationCenter.cs','PortableLocation.cs','PortableWpdNative.cs','PortableWpdReader.cs','PortableWpdListing.cs','../Models/FileItem.cs')) {
@@ -17,6 +19,10 @@ using System.Threading;
 using System.Threading.Tasks;
 namespace DirTrail.Services;
 internal static class AppLog { internal static bool DetailedLogging => false; internal static void Write(string category, string message, Exception? error = null) {} }
+internal static class UiText {
+ internal static string Get(string key) => key;
+ internal static string ErrorMessage(string message) => message;
+}
 public static class PortableChecks {
  private sealed class Capture(System.Collections.Generic.List<PortableReadProgress> snapshots) : IProgress<PortableReadProgress> {
   public void Report(PortableReadProgress value) => snapshots.Add(value);
@@ -27,6 +33,22 @@ public static class PortableChecks {
   if (PortableLocation.Parts(device)[0] != @"USB\VID_1234#unit/特殊%") throw new Exception("Device ID roundtrip");
   if (PortableLocation.Parts(child)[1] != "画像 #1%" || PortableLocation.Parent(child) != device || PortableLocation.Parent(device) != PortableLocation.Root || PortableLocation.Parent(PortableLocation.Root) != null) throw new Exception("Navigation path roundtrip");
   try { PortableLocation.Parts(device + "/%2e%2e"); throw new Exception("Traversal accepted"); } catch (ArgumentException) { }
+
+  PortableDeviceService.RememberDeviceName(PortableLocation.Parts(device)[0], "Test Phone");
+  if (PortableDeviceService.ChooseDeviceDisplayName("MTP USB Device", "Test Phone") != "Test Phone" ||
+      PortableDeviceService.ChooseDeviceDisplayName("My phone", "Test Phone") != "My phone" ||
+      PortableDeviceService.ChooseDeviceDisplayName("mtp", "MTP USB デバイス") != "PortableDeviceDisplayName")
+      throw new Exception("Portable device display name");
+  const string readable = @"Test Phone\画像 #1%";
+  if (PortableDeviceService.DisplayAddress(child) != readable ||
+      PortableDeviceService.ResolveDisplayAddress("\"" + readable + "\"") != child ||
+      PortableDeviceService.ResolveDisplayAddress(@"C:\Camera") != null ||
+      PortableDeviceService.ResolveDisplayAddress(child) != null) throw new Exception("Readable device addresses");
+  try { PortableDeviceService.ResolveDisplayAddress(@"Test Phone\..\Camera"); throw new Exception("Readable address accepted traversal"); }
+  catch (ArgumentException) {}
+  PortableDeviceService.RememberDeviceName("second-device", "Test Phone");
+  try { PortableDeviceService.ResolveDisplayAddress(readable); throw new Exception("Ambiguous device address accepted"); }
+  catch (ArgumentException) {}
 
   string storage = PortableLocation.Child(device, "Internal storage");
   string file = PortableLocation.Child(storage, "sample.txt");
@@ -44,10 +66,27 @@ public static class PortableChecks {
   var snapshots = new System.Collections.Generic.List<PortableReadProgress>();
   var reporter = new Capture(snapshots);
   var listing = PortableWpdListing.Read(storage, () => n < 1700 ? (n++).ToString() : null,
-    id => id == "4" ? throw new System.Runtime.InteropServices.COMException("missing", unchecked((int)0x80070490)) : new PortableWpdEntry(id, "file"+id+".jpg", null, false, false),
-    CancellationToken.None, reporter, () => pulses++);
+    id => id == "4" ? throw new System.Runtime.InteropServices.COMException("missing", unchecked((int)0x80070490)) :
+        new PortableWpdEntry(id, "file"+id+".jpg", null, false, false,
+            id == "0" ? 0L : id == "1" ? 5L * 1024 * 1024 * 1024 : (long?)null,
+            new DateTime(2026, 11, 26), new DateTime(2026, 11, 27)),
+    CancellationToken.None, reporter, () => pulses++, PortableLocation.Parts(device)[0], 21);
   if(listing.Items.Length!=1699 || listing.Skipped!=1 || snapshots.Count<2 || snapshots[0].Items.Length!=8 || pulses<1700) throw new Exception("WPD incremental listing / skipped item / progress");
   if(snapshots[0].Items.Length!=8) throw new Exception("Published snapshot was mutated");
+  var firstItem = listing.Items[0];
+  if (firstItem.WpdObject is not { SessionId: 21, ObjectId: "0" } address ||
+      address.DeviceId != PortableLocation.Parts(device)[0] || snapshots[0].Items[0].WpdObject != address)
+      throw new Exception("Portable object identity was not published");
+  if (await ThumbnailService.GetPortableAsync(firstItem, CancellationToken.None) != null)
+      throw new Exception("A row from a closed WPD session was accepted");
+  var refreshed = new DirTrail.Models.FileItem { Name = firstItem.Name, FullPath = firstItem.FullPath,
+      Size = firstItem.Size, Created = firstItem.Created, Modified = firstItem.Modified,
+      WpdObject = new(address.DeviceId, 22, address.ObjectId) };
+  if (!firstItem.UpdateFrom(refreshed) || firstItem.WpdObject != refreshed.WpdObject)
+      throw new Exception("A refreshed WPD session did not invalidate the row preview");
+  if(listing.Items[0].SizeText!="0 B" || listing.Items[1].Size!=5L*1024*1024*1024 ||
+     listing.Items[2].SizeText!="" || listing.Items[0].Created!=new DateTime(2026,11,26) ||
+     listing.Items[0].Modified!=new DateTime(2026,11,27)) throw new Exception("WPD file metadata not preserved");
   try { PortableWpdListing.Read(storage, () => "same", id => new(id,"a",null,false,false), CancellationToken.None,null,()=>{}); throw new Exception("Repeated IDs accepted"); } catch(System.IO.IOException) {}
   n=0;
   try { PortableWpdListing.Read(storage, () => n++<2 ? n.ToString() : null, id=>new(id,"duplicate",null,false,false), CancellationToken.None,null,()=>{}); throw new Exception("Ambiguous names accepted"); } catch(System.IO.IOException) {}

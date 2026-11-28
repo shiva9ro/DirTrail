@@ -37,6 +37,8 @@ Partner Centerの製品IDページにあるパッケージ名、発行元ID、�
 
 x64・ARM64を含む未署名の `DirTrail-Store-<バージョン>-unsigned.msixbundle` が `artifacts/DirTrail-Store-*/release` に出力されます。そのBundleをPartner Centerの「パッケージ」にアップロードします。公開時にStoreが署名します。
 
+制限付き機能の用途説明と実機での確認手順は [Microsoft Store の審査メモ](store-certification-notes.md) にあります。
+
 既定では `Package.appxmanifest` のバージョンの末尾を `.0` にして使います。更新申請では前回提出時より大きいバージョンを `-Version` で指定できます。企業向けのパッケージIDと証明書は従来の設定を使います。
 
 ## 更新・配布前の確認

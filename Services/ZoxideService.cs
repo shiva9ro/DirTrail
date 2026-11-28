@@ -68,17 +68,18 @@ internal sealed class ZoxideService
         try
         {
             string result = await RunCoreAsync(arguments, cancellation, allowEmpty, id);
-            Log($"{id} complete elapsedMs={timer.ElapsedMilliseconds} outputLength={result.Length}");
+            AppLog.Write("zoxide", $"{id} operation={arguments[0]} completed elapsedMs={timer.ElapsedMilliseconds} outputLength={result.Length}");
             return result;
         }
         catch (Exception ex)
         {
-            Log($"{id} failed elapsedMs={timer.ElapsedMilliseconds} {ex.GetType().Name}: {ex.Message}");
+            AppLog.Write("zoxide", $"{id} operation={arguments[0]} {(ex is OperationCanceledException ? "cancelled" : "failed")} elapsedMs={timer.ElapsedMilliseconds} type={ex.GetType().Name} hresult=0x{ex.HResult:X8}");
+            Log($"{id} error={ex.Message}");
             throw;
         }
     }
 
-    internal static void Log(string message) => AppLog.Write("zoxide", message);
+    internal static void Log(string message) => AppLog.Write("zoxide-detail", message);
 
     private async Task<string> RunCoreAsync(string[] arguments, CancellationToken cancellation, bool allowEmpty, string id)
     {

@@ -9,6 +9,7 @@ $catalog = $catalog.Substring($start, $end-$start).Replace('Environment.TickCoun
 $checks = @"
 namespace DirTrail.Services {
 internal static class AppLog { internal static void Write(string a,string b,System.Exception e) {} }
+internal static class UiText { internal static string Get(string key) => key; }
 internal sealed record ExplorerCommandRegistration();
 public static class BackgroundChecks {
 $catalog

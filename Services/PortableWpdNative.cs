@@ -16,6 +16,13 @@ internal static class PortableWpdNative
     internal static void Release(object? value) { if (value is not null && Marshal.IsComObject(value)) Marshal.FinalReleaseComObject(value); }
     [DllImport("ole32.dll")] internal static extern int CoInitializeEx(IntPtr reserved, uint flags);
     [DllImport("ole32.dll")] internal static extern void CoUninitialize();
+    [DllImport("ole32.dll")] internal static extern int PropVariantClear(ref PropVariant value);
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    internal struct PropVariant
+    {
+        [FieldOffset(0)] internal ushort Type;
+        [FieldOffset(8)] internal double Date;
+    }
     [ComImport, Guid("625e2df8-6392-4cf0-9ad1-3cfa5f17775c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface Device
     {
@@ -31,6 +38,15 @@ internal static class PortableWpdNative
     {
         void EnumObjects(uint flags, [MarshalAs(UnmanagedType.LPWStr)] string parent, IntPtr filter, out ObjectIds ids);
         void Properties(out Properties properties);
+        void Transfer(out Resources resources);
+    }
+    [ComImport, Guid("fd8878ac-d841-4d17-891c-e6829cdb6934"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface Resources
+    {
+        void Unused_GetSupportedResources();
+        void Unused_GetResourceAttributes();
+        void GetStream([MarshalAs(UnmanagedType.LPWStr)] string id, in Key key, uint mode, ref uint optimalBuffer,
+            out System.Runtime.InteropServices.ComTypes.IStream stream);
     }
     [ComImport, Guid("10ece955-cf41-4728-bfa0-41eedf1bbf19"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface ObjectIds
@@ -57,7 +73,7 @@ internal static class PortableWpdNative
         void Unused_GetCount();
         void Unused_GetAt();
         void Unused_SetValue();
-        void Unused_GetValue();
+        [PreserveSig] int GetValue(in Key key, ref PropVariant value);
         void SetStringValue(in Key key, [MarshalAs(UnmanagedType.LPWStr)] string value);
         [PreserveSig] int GetStringValue(in Key key, out IntPtr value);
         void SetUnsignedIntegerValue(in Key key, uint value);
@@ -65,7 +81,7 @@ internal static class PortableWpdNative
         void Unused_SetSignedIntegerValue();
         void Unused_GetSignedIntegerValue();
         void Unused_SetUnsignedLargeIntegerValue();
-        void Unused_GetUnsignedLargeIntegerValue();
+        [PreserveSig] int GetUnsignedLargeIntegerValue(in Key key, out ulong value);
         void Unused_SetSignedLargeIntegerValue();
         void Unused_GetSignedLargeIntegerValue();
         void Unused_SetFloatValue();

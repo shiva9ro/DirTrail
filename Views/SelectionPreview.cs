@@ -21,7 +21,7 @@ public sealed class SelectionPreview : Grid
     private Action? _release;
     public void Clear() { _release?.Invoke(); _release = null; Children.Clear(); }
     public void ShowInformation(string message) { Clear(); Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }); }
-    internal async Task ShowAsync(FileItem entry, Func<Task> openItem)
+    internal async Task ShowAsync(FileItem entry, Func<Task> openItem, byte[]? thumbnail = null)
     {
         Clear();
         bool closed = false;
@@ -58,7 +58,11 @@ public sealed class SelectionPreview : Grid
         header.Children.Add(title); header.Children.Add(status);
         var footer = new StackPanel { Spacing = 8 };
         footer.Children.Add(pages);
-        footer.Children.Add(new TextBlock { Text = $"{entry.Type}{(!entry.IsDirectory && !entry.IsPortable ? " · " + entry.SizeText : "")} · {entry.ModifiedText}", TextWrapping = TextWrapping.Wrap });
+        string size = entry.IsDirectory ? "" : entry.SizeText;
+        string metadata = entry.Type;
+        if (size.Length > 0) metadata += " · " + size;
+        if (entry.ModifiedText.Length > 0) metadata += " · " + entry.ModifiedText;
+        footer.Children.Add(new TextBlock { Text = metadata, TextWrapping = TextWrapping.Wrap });
         footer.Children.Add(open);
         var panel = new Grid { RowSpacing = 12 };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -71,37 +75,19 @@ public sealed class SelectionPreview : Grid
         uint currentPage = 0, pageCount = 0;
         bool rendering = false;
         bool pdf = false, picture = false, textual = false;
-        async Task<IRandomAccessStream> OpenRenderInputAsync()
-        {
-            if (entry.IsPortable)
-            {
-                var file = await PortableDeviceService.GetFileAsync(entry.FullPath, requestToken);
-                // Do not abandon an acquired native stream on cancellation; RenderAsync owns/disposes it.
-                var stream = await file.OpenReadAsync();
-                AppLog.Write("portable-preview", $"stream opened path={entry.FullPath}");
-                return stream;
-            }
-            var memory = new InMemoryRandomAccessStream();
-            try
-            {
-                using var writer = new DataWriter(memory.GetOutputStreamAt(0));
-                writer.WriteBytes(data!); await writer.StoreAsync();
-                return memory;
-            }
-            catch { memory.Dispose(); throw; }
-        }
         async Task RenderAsync()
         {
             if (closed || (!entry.IsPortable && data is null) || rendering) return;
             rendering = true; previous.IsEnabled = next.IsEnabled = false;
             try
             {
-                // Each render retains its stream until decoding finishes, even if the selection changes.
-                using var input = await OpenRenderInputAsync();
+                int limit = (pdf ? 128 : 32) * 1024 * 1024;
+                if (entry.IsPortable && data is null)
+                    data = await PortableDeviceService.ReadRenderInputAsync(entry.FullPath, limit, requestToken);
                 if (closed) return;
-                ulong limit = pdf ? 128UL * 1024 * 1024 : 32UL * 1024 * 1024;
-                if (input.Size > limit) throw new IOException(UiText.Get("PreviewSizeLimit"));
-                input.Seek(0);
+                if (data!.Length > limit) throw new IOException(UiText.Get("PreviewSizeLimit"));
+                using var input = new MemoryStream(data, writable: false).AsRandomAccessStream();
+                var timer = System.Diagnostics.Stopwatch.StartNew();
                 var bitmap = new BitmapImage { DecodePixelWidth = 1600 };
                 if (pdf)
                 {
@@ -122,9 +108,11 @@ public sealed class SelectionPreview : Grid
                 else await bitmap.SetSourceAsync(input);
                 if (closed) return;
                 image.Source = bitmap; image.Visibility = Visibility.Visible;
+                if (entry.IsPortable) AppLog.Write("portable-preview", $"renderMs={timer.ElapsedMilliseconds} path={entry.FullPath}");
                 status.Text = entry.FullPath;
                 if (pdf) { pages.Visibility = Visibility.Visible; pageLabel.Text = $"{currentPage + 1} / {pageCount}"; }
             }
+            catch (OperationCanceledException) when (closed) { }
             catch (Exception ex)
             {
                 AppLog.Write("preview-pane", $"render failed path={entry.FullPath}", ex);
@@ -165,7 +153,9 @@ public sealed class SelectionPreview : Grid
                     player.MediaFailed += (_, failure) => DispatcherQueue.TryEnqueue(() =>
                     {
                         if (closed || mediaPlayer != player) return;
-                        AppLog.Write("portable-preview", $"media failed path={entry.FullPath} error={failure.Error} message={failure.ErrorMessage}");
+                        AppLog.Write("preview-pane", AppLog.DetailedLogging
+                            ? $"portable media failed path={entry.FullPath} error={failure.Error} message={failure.ErrorMessage}"
+                            : $"portable media failed error={failure.Error}");
                         status.Text = UiText.Get("MediaPreviewFailed");
                     });
                     player.Source = mediaSource;
@@ -175,7 +165,21 @@ public sealed class SelectionPreview : Grid
                 }
                 if (entry.IsPortable && !entry.IsDirectory && (pdf || picture))
                 {
-                    await RenderAsync();
+                    var render = RenderAsync();
+                    if (picture && thumbnail is not null && image.Source is null)
+                    {
+                        try
+                        {
+                            var cached = await PreviewImages.GetAsync(thumbnail);
+                            if (!closed && image.Source is null)
+                            {
+                                image.Source = cached;
+                                image.Visibility = Visibility.Visible;
+                            }
+                        }
+                        catch (Exception ex) { AppLog.Write("portable-preview", "cached image decode failed", ex); }
+                    }
+                    await render;
                     return;
                 }
                 bool office = !entry.IsDirectory && new[] { ".doc", ".docx", ".xls", ".xlsx", ".xlsm", ".ppt", ".pptx" }.Contains(extension);

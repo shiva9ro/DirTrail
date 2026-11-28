@@ -14,6 +14,6 @@
   <ItemGroup>
     <None Update="benchsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Services/ShellCopyService.cs;../../Services/ShellCopyService.History.cs;../../Services/OperationCenter.cs;../../Services/NewItemService.cs;../../Services/BlankOfficeDocument.cs" />
-    <Compile Include="../../Services/ShellCopyService.RoboSharp.cs" Condition="'$(EnableCopyPackages)' == 'true'" />
+    <Compile Include="../../Services/ShellCopyService.RoboSharp.cs;../../Services/NetworkLocation.cs" Condition="'$(EnableCopyPackages)' == 'true'" />
   </ItemGroup>
 </Project>

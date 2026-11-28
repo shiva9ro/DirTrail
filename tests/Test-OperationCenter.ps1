@@ -2,6 +2,10 @@ $ErrorActionPreference='Stop'
 $source=(@('OperationCenter.cs','ShellCopyService.cs','ShellCopyService.History.cs', 'NewItemService.cs','BlankOfficeDocument.cs') | ForEach-Object {
 'namespace DirTrail.Services {'+(Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw).Replace('namespace DirTrail.Services;','')+'}'
 }) -join "`n"
+$copyEngine = Get-Content -LiteralPath "$PSScriptRoot/../Services/ShellCopyService.RoboSharp.cs" -Raw
+$stagingPath = [regex]::Match($copyEngine, 'private static string CopyStagingPath\([^\r\n]+\)\s*=>[^;]+;')
+if (!$stagingPath.Success) { throw 'Could not locate the copy staging path helper.' }
+$source += "`nnamespace DirTrail.Services { using System; using System.IO; public static partial class ShellCopyService { $($stagingPath.Value) } }"
 $checks=@'
 namespace DirTrail.Services {
 using System;

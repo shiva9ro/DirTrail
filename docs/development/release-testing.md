@@ -1,5 +1,24 @@
 # 公開前テスト
 
+## 提出前に実行する順番
+
+1. **通常の自動試験を一括実行する。** WindowsのPowerShell 7で、リポジトリのルートから次を実行します。.NET 11 SDKと、PATH上の `python.exe`・`rg.exe` が必要です。初回はNuGetへの接続も必要です。
+
+   ```powershell
+   ./tests/Invoke-Tests.ps1 -Release
+   ```
+
+   提出用のバンドルを作成済みなら、その実ファイルを指定して検査します。ARM64・x64の両方について、内外のパッケージIDの一致、.NET 11、ネイティブファイルのCPU種別、ライセンス等の同梱物を確認し、バンドルのSHA-256をログに記録します。
+
+   ```powershell
+   ./tests/Invoke-Tests.ps1 -Release -StoreBundle '<提出用msixbundleのパス>'
+   ```
+
+   xUnit、全文検索、ネットワークコピー分岐、コピー競合・中断、移動などの取り消し／やり直しを実行します。Downloadsの `DirTrail-TestRun-*` に結果一覧、各試験のログ、xUnitのTRXを保存します。途中で失敗した場合も、独立した試験は続行します。`-Release -WithoutVSTest` ではxUnitをPowerShell版の試験で代替し、xUnit専用ケースは対象外になります。
+
+2. **インストール済み候補版のGUI試験を実行する。** 下の「インストール済みMSIXのGUI自動試験」を参照してください。クリップボードを置き換え、取り消し時にWindowsの確認画面が出る場合があります。
+3. **候補版で実機試験を行う。** 下の「実機試験」に従い、Explorerとの双方向D&D、実SMB、USB・MTP、アンインストール後の復旧などを確認します。
+
 ## 自動試験（xUnit）
 
 Windowsで.NET 11 SDK、PowerShell 7を使います。初回はNuGetへの接続が必要です。リポジトリのルートから実行します。
@@ -8,7 +27,7 @@ Windowsで.NET 11 SDK、PowerShell 7を使います。初回はNuGetへの接続
 dotnet test ./tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release
 ```
 
-Safe 21件とFixture 8件、計29件を実行します。Visual Studioではソリューションを開き「テスト エクスプローラー」から実行できます。本体のビルド・署名・インストールは不要で、テスト用パッケージもアプリには含まれません。
+台帳のSafe・Fixtureと、C#で追加した回帰試験を実行します。Visual Studioではソリューションを開き「テスト エクスプローラー」から実行できます。本体のビルド・署名・インストールは不要で、テスト用パッケージもアプリには含まれません。
 
 ```powershell
 # 専用ファイルを作らないSafeのみ
@@ -19,21 +38,51 @@ dotnet test ./tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release --filter 'Di
 dotnet test ./tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release --logger 'trx;LogFileName=tests.trx' --results-directory TestResults
 ```
 
-移行範囲を区別します。BulkCollection・IncrementalRefresh・DropPolicyの3件は、本番ソースをリンクしてコンパイルするC#のxUnit試験です。残り26件は、既存の検証内容とプロセス分離を維持し、xUnitからPowerShell試験を実行します。**全試験のC#への書き換えは未完了**ですが、実行・成否・出力・結果保存はxUnitに統一しています。新規の純粋なロジック試験はC#のFact/Theoryで追加します。
+BulkCollection・IncrementalRefresh・DropPolicyの3項目と追加の回帰試験は、本番ソースをリンクしてコンパイルするC#のxUnit試験です。他のSafe・Fixtureは、プロセス分離を維持してxUnitからPowerShell試験を実行します。新規の純粋なロジック試験はC#のFact/Theoryで追加します。
 
 スクリプト試験は1件60秒で打ち切り、その子プロセスだけを終了します。静的状態や監視試験の干渉を避けるため、このプロジェクトでは並列実行しません。FixtureはDownloads内のGUID付き専用フォルダーにファイルを作成して結果確認用に残します。通常の設定や利用者のファイルを変更しません。FolderSizesは専用フォルダー内への循環ジャンクションも作成します。
 
-Integration・Toolchain・Artifactの19件は、実環境・外部ツール・配布物が必要なためxUnitの通常実行には含めません。成功やスキップ扱いで水増しせず、`tests/test-manifest.json`で別管理します。個別スクリプトの引数と副作用を確認して実行してください。従来の`Invoke-Tests.ps1`は互換用として残しています。
+Integration・Toolchain・Artifactは `tests/test-manifest.json` で管理します。個別スクリプトの引数と副作用を確認して実行してください。VSTestがtesthostとの通信で止まる環境では、次のコマンドでPowerShell版のSafeとFixtureを実行し、個別のログと結果表を保存できます。C#のxUnit専用ケースは通常のWindows環境で実行してください。
+
+```powershell
+./tests/Invoke-Tests.ps1 -IncludeFixtures -WithoutVSTest
+```
+
+出力先は既定でDownloadsです。`-ResultsRoot` で変更できます。実行ごとのサブフォルダーに `results.csv`、個別ログ、ファイルシステム試験用データが残ります。
 
 DirectoryWorkはキャンセル後の枠保持・回復を確認します。実ネットワークや15秒タイムアウトの実時間試験ではありません。署名除外も判定ロジックの試験であり、Windowsのタブ表示の保証ではありません。
 
 ## GitHub Actions
 
-`.github/workflows/tests.yml`で、push・pull request・手動実行時にWindowsのランナー上で同じ29件を実行します。TRXをActionsの成果物に保存します。証明書・秘密情報・MSIX・GUI操作は不要です。チェックアウトしたコードだけを使い、他の参考リポジトリは不要です。privateリポジトリでも利用できますが、Actionsが許可されていることとアカウントの利用枠が必要です。
+`.github/workflows/tests.yml`で、push・pull request・手動実行時にWindowsのランナー上でxUnitを実行し、TRXとVSTest診断ログを保存します。別ジョブで、固定版のripgrepと生成したOffice・PDF文書を使う全文検索、コピー競合、ネットワークコピー用の処理分岐、コピー中断とステージングの後始末を試験します。ネットワークコピー分岐の試験データはローカルに作成します。これらのCI試験にGUI操作やMSIXの導入は不要です。
 
 ローカルARM64とGitHubのWindows x64は別環境です。CIの通過は、実機のUNC・MTP・D&D・更新インストールの確認を代替しません。
 
-2026-10-28にローカルARM64でxUnitから29件すべての通過を確認しました。GitHub上での実行はpush後に確認します。
+### ファイル操作の回帰試験
+
+上書き・スキップ・中断・履歴の条件違いは、本番サービスを直接呼び、専用フォルダーのファイル内容と残存状態で判定します。通常CIではコピー競合・ステージングに加え、移動とフォルダー作成・名前変更の取り消し／やり直し、コピー先を編集したときの取り消し拒否を検証します。試験用のコンソールを.NET 11 SDKでビルドし、本体と同じバージョンのRoboSharpをNuGetから復元します。PowerShell 7から同じケースを実行できます。
+
+```powershell
+./tests/Test-CopyUndo.ps1 -NonInteractiveUndo
+```
+
+`Test-CopyUndo.ps1` をオプションなしで実行すると、コピーの取り消しなどWindowsの削除確認が出るケースも実行します。`-TestRecycle` はごみ箱からの復元まで検証します。これらは試験用デスクトップで実行してください。
+
+2026-10-28にローカルARM64で当時の29項目の通過を確認しました。GitHub Actionsの実行結果はpush後に確認します。
+
+## インストール済みMSIXのGUI自動試験
+
+試験環境に候補パッケージをインストールし、起動中・通知領域に常駐中のDirTrailを終了します。Windowsのロックを解除し、リポジトリのルートからPowerShell 7で実行します。
+
+```powershell
+pwsh -NoProfile -STA -File ./tests/Test-InstalledAppSmoke.ps1 -RunInteractive
+```
+
+DirTrailの既知のパッケージ名から、現在のWindowsユーザーにインストール済みの本体を検出します。候補が複数ある場合は `-PackageName` に Identity Name または PackageFamilyName を指定します。試験する版を限定する場合は `-ExpectedVersion` を追加します。
+
+試験はDirTrailを起動し、専用フォルダーのファイルをGUIでコピー、貼り付け、取り消しします。宛先へはアドレス欄で移動し、移動後のパスと一覧の目印ファイルをそれぞれ確認します。コピーが一覧に表示されることとSHA-256の一致を確認し、取り消し後はコピーが一覧とディスクから消え、元ファイルと宛先に置いた別ファイルが変わっていないことを検証します。
+
+試験中はキーボードとクリップボードを使用します。取り消しでWindowsの削除確認が表示された場合は、タイムアウトを失敗として記録します。試験用ファイルと `smoke.log` はDownloadsの `DirTrail-InstalledSmoke-*` に残ります。実行後に試験用DirTrailを終了してください。ARM64とx64のパッケージは各環境で実行します。
 
 ## 実機試験
 

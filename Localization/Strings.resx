@@ -412,6 +412,7 @@ Excluded from content search: {3:N0} · Unsupported types: {4:N0}</value></data>
   <data name="StatePartialFailure" xml:space="preserve"><value>Partially failed</value></data>
   <data name="StateCanceled" xml:space="preserve"><value>Canceled</value></data>
   <data name="MenuOpen" xml:space="preserve"><value>Open (Enter)</value></data>
+  <data name="MenuOpenWith" xml:space="preserve"><value>Open with…</value></data>
   <data name="MenuTab" xml:space="preserve"><value>Open in new tab</value></data>
   <data name="MenuProperties" xml:space="preserve"><value>Properties (Alt+Enter)</value></data>
   <data name="MenuCopy" xml:space="preserve"><value>Copy (Ctrl+C)</value></data>
@@ -481,7 +482,7 @@ Text: {0}</value></data>
   <data name="LaunchArguments" xml:space="preserve"><value>Arguments (usually blank)</value></data>
   <data name="HomeFolders" xml:space="preserve"><value>Folders shown in Home</value></data>
   <data name="HomeImportHelp" xml:space="preserve"><value>Importing favorites skips folders already shown here.</value></data>
-  <data name="LegacyMenuSetting" xml:space="preserve"><value>Windows classic context menu</value></data>
+  <data name="LegacyMenuSetting" xml:space="preserve"><value>Show “Open classic Windows menu…”</value></data>
   <data name="ModernMenuSetting" xml:space="preserve"><value>Show app extensions in the context menu (Windows 11; experimental)</value></data>
   <data name="DefaultWindowHelp" xml:space="preserve"><value>When off, start centered at a default size that fits the screen.</value></data>
   <data name="ToolsHelp" xml:space="preserve"><value>Configure only the tools you need. Name search and regular history need no external tools.</value></data>
@@ -536,10 +537,46 @@ Destination: </value></data>
   <data name="ZoxideHelp" xml:space="preserve"><value>Folders visited in PowerShell appear in DirTrail history. Folder visits recorded by DirTrail are available to PowerShell. DirTrail sets this up when you open PowerShell from the app.</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-Zip appears in the Windows classic menu; apps such as Office PDF Binder appear in the Windows 11 menu.</value></data>
   <data name="LegacyUnknown" xml:space="preserve"><value>Classic menu item (name unavailable)</value></data>
-  <data name="AddDynamicCommands" xml:space="preserve"><value>Add dynamic commands from selected files</value></data>
+  <data name="AddDynamicCommands" xml:space="preserve"><value>Add an action from the current selection</value></data>
   <data name="LoadLegacyCommands" xml:space="preserve"><value>Load registered classic menu commands</value></data>
-  <data name="LegacyPinsHelp" xml:space="preserve"><value>Suggestions are retained and configured across all extensions. Checked commands appear at the top level when supported by the selected files.</value></data>
-  <data name="PinnedLegacy" xml:space="preserve"><value>Pinned classic Windows commands</value></data>
+  <data name="LegacyPinsHelp" xml:space="preserve"><value>Checked commands appear under Pinned actions in the context menu when supported by the selected files.</value></data>
+  <data name="PinnedLegacy" xml:space="preserve"><value>Pinned actions</value></data>
+  <data name="PinnedWindowsActions" xml:space="preserve"><value>Pinned actions</value></data>
+  <data name="LegacyPinLabel" xml:space="preserve"><value>Pinned action name</value></data>
+  <data name="RemoveLegacyPin" xml:space="preserve"><value>Unpin action</value></data>
+  <data name="LegacyPin7ZipCompress" xml:space="preserve"><value>Compress with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipToZip" xml:space="preserve"><value>Compress to ZIP with 7-Zip</value></data>
+  <data name="LegacyPin7ZipTo7z" xml:space="preserve"><value>Compress to 7z with 7-Zip</value></data>
+  <data name="LegacyPin7ZipCompressEmail" xml:space="preserve"><value>Compress and email with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipToZipEmail" xml:space="preserve"><value>Compress to ZIP and email with 7-Zip</value></data>
+  <data name="LegacyPin7ZipTo7zEmail" xml:space="preserve"><value>Compress to 7z and email with 7-Zip</value></data>
+  <data name="LegacyPin7ZipExtract" xml:space="preserve"><value>Extract with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipExtractHere" xml:space="preserve"><value>Extract here with 7-Zip</value></data>
+  <data name="LegacyPin7ZipExtractTo" xml:space="preserve"><value>Extract to a folder with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpen" xml:space="preserve"><value>Open with 7-Zip</value></data>
+  <data name="LegacyPin7ZipTest" xml:space="preserve"><value>Test archive with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenChoose" xml:space="preserve"><value>Open as a specified format with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipOpen7Z" xml:space="preserve"><value>Open as 7Z with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenCAB" xml:space="preserve"><value>Open as CAB with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenRAR" xml:space="preserve"><value>Open as RAR with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenZIP" xml:space="preserve"><value>Open as ZIP with 7-Zip</value></data>
+  <data name="LegacyPin7ZipChecksumAll" xml:space="preserve"><value>Calculate all checksums</value></data>
+  <data name="LegacyPin7ZipChecksumGenerate" xml:space="preserve"><value>Create SHA-256 file</value></data>
+  <data name="LegacyPin7ZipChecksumTest" xml:space="preserve"><value>Verify checksum</value></data>
+  <data name="LegacyPin7ZipChecksumCRC32" xml:space="preserve"><value>Calculate CRC-32</value></data>
+  <data name="LegacyPin7ZipChecksumCRC64" xml:space="preserve"><value>Calculate CRC-64</value></data>
+  <data name="LegacyPin7ZipChecksumXXH64" xml:space="preserve"><value>Calculate XXH64</value></data>
+  <data name="LegacyPin7ZipChecksumMD5" xml:space="preserve"><value>Calculate MD5</value></data>
+  <data name="LegacyPin7ZipChecksumSHA1" xml:space="preserve"><value>Calculate SHA-1</value></data>
+  <data name="LegacyPin7ZipChecksumSHA256" xml:space="preserve"><value>Calculate SHA-256</value></data>
+  <data name="LegacyPin7ZipChecksumSHA384" xml:space="preserve"><value>Calculate SHA-384</value></data>
+  <data name="LegacyPin7ZipChecksumSHA512" xml:space="preserve"><value>Calculate SHA-512</value></data>
+  <data name="LegacyPin7ZipChecksumSHA3256" xml:space="preserve"><value>Calculate SHA3-256</value></data>
+  <data name="LegacyPin7ZipChecksumBLAKE2sp" xml:space="preserve"><value>Calculate BLAKE2sp</value></data>
+  <data name="LegacyPinOpenLocation" xml:space="preserve"><value>Open file location</value></data>
+  <data name="LegacyPin7ZipOpenHash" xml:space="preserve"><value>7-Zip › Open › #</value></data>
+  <data name="LegacyPin7ZipOpenHashE" xml:space="preserve"><value>7-Zip › Open › #:e</value></data>
+  <data name="LegacyPinOpenAs" xml:space="preserve"><value>Choose another app</value></data>
   <data name="NoNewCommands" xml:space="preserve"><value>No new commands are available. You can still configure saved suggestions.</value></data>
   <data name="PinnedLegacyHelp" xml:space="preserve"><value>Checked commands appear at the top level, when supported by the current selection.</value></data>
   <data name="ModernExtensions" xml:space="preserve"><value>Windows 11 app extensions</value></data>
@@ -593,7 +630,7 @@ Place the extracted tool folders here and detect again. Keep Poppler DLLs and da
   <data name="DynamicPrefix" xml:space="preserve"><value>
 Dynamic extensions: </value></data>
   <data name="DynamicHelp" xml:space="preserve"><value>
-Individual dynamic commands are collected when context menus open. You can also add them from selected files.</value></data>
+Use “Add an action from the current selection” to find individual dynamic commands.</value></data>
   <data name="LoadCommandsFailed" xml:space="preserve"><value>Could not load: </value></data>
   <data name="LegacyCounts" xml:space="preserve"><value>{0} static commands, {1} dynamic extensions</value></data>
   <data name="UnreadableCount" xml:space="preserve"><value> ({0} unreadable)</value></data>
@@ -745,6 +782,19 @@ Could not confirm adding {0} folders:
   <data name="TemporaryCopyOpened" xml:space="preserve"><value>Opened a temporary copy</value></data>
   <data name="TemporaryCopyWarning" xml:space="preserve"><value>Edits are not saved to the phone. Save elsewhere to keep your changes.</value></data>
   <data name="PropertiesFailed" xml:space="preserve"><value>Could not open properties</value></data>
+  <data name="PortableProperties" xml:space="preserve"><value>Properties</value></data>
+  <data name="PortablePropertyUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="PortablePropertyBytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
+  <data name="PortablePropertySelection" xml:space="preserve"><value>Selection</value></data>
+  <data name="PortablePropertyCounts" xml:space="preserve"><value>{0:N0} files, {1:N0} folders</value></data>
+  <data name="PortablePropertyFileSize" xml:space="preserve"><value>Selected files' total size</value></data>
+  <data name="PortableAddressAmbiguous" xml:space="preserve"><value>More than one device has this name. Select a device from the folder tree.</value></data>
+  <data name="PortableAddressInvalid" xml:space="preserve"><value>The device address is invalid.</value></data>
+  <data name="PortableBenchSelectFolder" xml:space="preserve"><value>Open an image folder on the phone.</value></data>
+  <data name="PortableDeviceDisplayName" xml:space="preserve"><value>Portable device</value></data>
+  <data name="PortableBenchRunning" xml:space="preserve"><value>Measuring image retrieval…</value></data>
+  <data name="PortableBenchDone" xml:space="preserve"><value>Measurement complete ({0} JPEGs). Results are in the log.</value></data>
+  <data name="PortableBenchFailed" xml:space="preserve"><value>Measurement did not finish. Check the log for details.</value></data>
   <data name="CommandFailed" xml:space="preserve"><value>Could not run command</value></data>
   <data name="LegacyLoadFailed" xml:space="preserve"><value>Could not load classic menu commands</value></data>
   <data name="WindowsMenuFailed" xml:space="preserve"><value>Could not open Windows menu</value></data>

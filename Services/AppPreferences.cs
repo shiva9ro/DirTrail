@@ -57,6 +57,7 @@ internal sealed record AppPreferences
     public bool ZoxideSharingTipShown { get; init; }
     public string ZoxidePath { get; init; } = "";
     public string[] PinnedLegacyVerbs { get; init; } = Array.Empty<string>();
+    public System.Collections.Generic.Dictionary<string, string> PinnedLegacyLabels { get; init; } = new();
     public bool ShowLegacyShellMenu { get; init; }
     public bool ShowModernShellMenu { get; init; } = true;
     public string ContextMenuCommands { get; init; } = ContextMenuLayout.DefaultOrder;

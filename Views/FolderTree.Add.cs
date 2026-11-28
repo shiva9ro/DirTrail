@@ -38,7 +38,7 @@ public sealed partial class FolderTree
             if (!Path.IsPathFullyQualified(path)) throw new ArgumentException(UiText.Get("AbsoluteFolderRequired"));
             path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
             if (network && !path.StartsWith(@"\\", StringComparison.Ordinal)) throw new ArgumentException(UiText.Get("NetworkShareRequired"));
-            if (!await DirectoryWork.RunAsync(() => Directory.Exists(path))) throw new IOException(UiText.Get("FolderInaccessible"));
+            if (!await DirectoryWork.RunAsync(() => Directory.Exists(path), network: NetworkLocation.IsNetwork(path))) throw new IOException(UiText.Get("FolderInaccessible"));
             if (!network) { AddFavorite(path); if (!_favorites.Any(p => SamePath(p, path))) throw new IOException(UiText.Get("SaveFailed")); return; }
             string root = path;
             if (_networkShares.Any(p => SamePath(p, root))) return;

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using DirTrail.Models;
@@ -12,6 +13,36 @@ namespace DirTrail.Views;
 public sealed partial class FilePane
 {
     private bool _openingItems;
+
+    internal static bool CanOpenWith(FileItem[] entries) =>
+        entries is [{ IsDirectory: false, IsPortable: false, RecycleEntry: null } file] &&
+        Path.IsPathFullyQualified(file.FullPath);
+
+    private Task OpenWithAsync(FileItem[] entries)
+    {
+        if (!CanOpenWith(entries)) return Task.CompletedTask;
+        try
+        {
+            var info = new OpenAsInfo { File = entries[0].FullPath, Flags = 0x4 }; // OAIF_EXEC
+            int result = SHOpenWithDialog(OwnerWindowHandle, in info);
+            if (result != unchecked((int)0x800704C7) && result != unchecked((int)0x80004004))
+                Marshal.ThrowExceptionForHR(result);
+        }
+        catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("FileOpenFailed"), UiText.ErrorMessage(ex.Message), ex); }
+        return Task.CompletedTask;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct OpenAsInfo
+    {
+        public string File;
+        public string? Class;
+        public uint Flags;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHOpenWithDialog(IntPtr owner, in OpenAsInfo info);
+
     private async Task OpenEntriesAsync(FileItem[] entries)
     {
         if (_openingItems) { AppLog.Write("file-open", $"ignored: previous open pending pane={Name}"); return; }
@@ -27,7 +58,8 @@ public sealed partial class FilePane
         { PaneStatus.Text = UiText.Get("SelectOneFolder"); return; }
         if (entries.Length == 1 && entries[0].IsDirectory)
         {
-            AppLog.Write("navigation", $"open-folder duringOperation={_copyInProgress} path={entries[0].FullPath}");
+            if (AppLog.DetailedLogging)
+                AppLog.Write("navigation", $"open-folder duringOperation={_copyInProgress} path={entries[0].FullPath}");
             NavigateTo(entries[0].FullPath);
             return;
         }
@@ -42,7 +74,8 @@ public sealed partial class FilePane
         {
             try
             {
-                AppLog.Write("file-open", $"request duringOperation={_copyInProgress} path={entry.FullPath}");
+                if (AppLog.DetailedLogging)
+                    AppLog.Write("file-open", $"request duringOperation={_copyInProgress} path={entry.FullPath}");
                 if (entry.IsPortable)
                 {
                     if (await TryLaunchPortableFileAsync(entry.FullPath)) continue;
@@ -62,7 +95,7 @@ public sealed partial class FilePane
                 }
                 await Task.Run(() => Process.Start(new ProcessStartInfo(entry.FullPath) {
                     UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(entry.FullPath)! }));
-                AppLog.Write("file-open", $"launch-dispatched path={entry.FullPath}");
+                AppLog.Write("file-open", AppLog.DetailedLogging ? $"launch-dispatched path={entry.FullPath}" : "launch-dispatched");
             }
             catch (Exception ex) { AppLog.Write("file-open", $"failed path={entry.FullPath}", ex); OperationCenter.ReportFailure(UiText.Get("FileOpenFailed"), $"{entry.Name}: {UiText.ErrorMessage(ex.Message)}", ex); break; }
         }
@@ -78,7 +111,7 @@ public sealed partial class FilePane
             var options = new Windows.System.LauncherOptions();
             WinRT.Interop.InitializeWithWindow.Initialize(options, OwnerWindowHandle);
             bool launched = await Windows.System.Launcher.LaunchFileAsync(file, options);
-            AppLog.Write("portable-open", $"direct launched={launched} path={path}");
+            AppLog.Write("portable-open", AppLog.DetailedLogging ? $"direct launched={launched} path={path}" : $"direct launched={launched}");
             return launched;
         }
         catch (Exception ex)
@@ -91,12 +124,16 @@ public sealed partial class FilePane
     private bool _showingProperties;
     private async Task ShowPropertiesAsync(FileItem[] entries, string parent)
     {
-        if (_showingProperties || PortableLocation.IsPortable(parent) || entries.Any(item => item.IsPortable)) return;
+        if (_showingProperties) { _portablePropertiesWindow?.Activate(); return; }
         var paths = entries.Length == 0 ? new[] { parent } : entries.Select(item => item.FullPath).ToArray();
         if (paths.Any(string.IsNullOrWhiteSpace)) return;
         AppLog.Write("shell-properties", $"request pane={Name} selected={entries.Length} parent={parent} paths={System.Text.Json.JsonSerializer.Serialize(paths)}");
         _showingProperties = true;
-        try { await ShellProperties.ShowAsync(paths, OwnerWindowHandle); }
+        try
+        {
+            if (paths.All(PortableLocation.IsPortable)) await ShowPortablePropertiesAsync(entries, parent);
+            else await ShellProperties.ShowAsync(paths, OwnerWindowHandle);
+        }
         catch (Exception ex)
         {
             AppLog.Write("shell-properties", $"request-failed pane={Name} hr=0x{ex.HResult:X8}", ex);

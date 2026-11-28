@@ -418,7 +418,7 @@ public static partial class ShellCopyService
                 int hr = operation.PerformOperations();
                 operation.GetAnyOperationsAborted(out bool aborted);
                 copied.TraceProgress($"returned hr=0x{hr:X8} aborted={aborted}");
-                AppLog.Write("file-operation", $"kind={kind} count={shellSources.Count} destination={target} hr=0x{hr:X8} aborted={aborted} id={status:N}");
+                AppLog.Write("file-operation", $"kind={kind} count={shellSources.Count} hr=0x{hr:X8} aborted={aborted} id={status:N}");
                 if (aborted || (hr < 0 && copied.CancellationObserved))
                     return false; // May have copied a subset; caller must refresh.
                 Marshal.ThrowExceptionForHR(hr);

@@ -55,14 +55,16 @@ public sealed partial class MainWindow
         _previewKey = key;
         int version = ++_previewVersion;
         SharedPreview.ShowInformation(UiText.Get("Loading"));
-        await Task.Delay(100);
+        bool portable = selected.Length == 1 && selected[0].IsPortable;
+        await Task.Delay(portable ? 60 : 100);
         if (version != _previewVersion || _background || _closing) return;
         if (selected.Length != 1)
         {
             SharedPreview.ShowInformation(selected.Length > 1 ? UiText.Format("SelectedCount", selected.Length) : pane.CurrentPath);
             return;
         }
-        try { await SharedPreview.ShowAsync(selected[0], () => pane.OpenPreviewItemAsync(selected[0])); }
+        var thumbnail = portable ? pane.VisibleThumbnail(selected[0]) : null;
+        try { await SharedPreview.ShowAsync(selected[0], () => pane.OpenPreviewItemAsync(selected[0]), thumbnail); }
         catch (Exception ex)
         {
             Services.AppLog.Write("preview-pane", "load failed", ex);

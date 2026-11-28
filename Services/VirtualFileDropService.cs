@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
@@ -9,9 +10,9 @@ namespace DirTrail.Services;
 
 internal static class VirtualFileDropService
 {
-    private static readonly short FormatDescriptorW = unchecked((short)RegisterClipboardFormat("FileGroupDescriptorW"));
+    internal static readonly short FormatDescriptorW = unchecked((short)RegisterClipboardFormat("FileGroupDescriptorW"));
     private static readonly short FormatDescriptorA = unchecked((short)RegisterClipboardFormat("FileGroupDescriptor"));
-    private static readonly short FormatContents = unchecked((short)RegisterClipboardFormat("FileContents"));
+    internal static readonly short FormatContents = unchecked((short)RegisterClipboardFormat("FileContents"));
 
     private const uint FD_WRITESTIME = 0x00000020;
     private static void Log(string text) => AppLog.Write("native-drop", text);
@@ -35,6 +36,31 @@ internal static class VirtualFileDropService
         public uint nFileSizeLow;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
         public string cFileName;
+    }
+
+    internal static byte[] CreateDescriptors((string Name, bool Directory)[] entries)
+    {
+        int size = Marshal.SizeOf<FILEDESCRIPTORW>();
+        var bytes = new byte[sizeof(int) + entries.Length * size];
+        var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            IntPtr start = pin.AddrOfPinnedObject();
+            Marshal.WriteInt32(start, entries.Length);
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var entry = entries[i];
+                var descriptor = new FILEDESCRIPTORW
+                {
+                    dwFlags = 0x80000004, // FD_UNICODE | FD_ATTRIBUTES
+                    dwFileAttributes = entry.Directory ? 0x10u : 0x80u,
+                    cFileName = entry.Name
+                };
+                Marshal.StructureToPtr(descriptor, start + sizeof(int) + i * size, false);
+            }
+            return bytes;
+        }
+        finally { pin.Free(); }
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
@@ -164,15 +190,45 @@ internal static class VirtualFileDropService
     internal static string[] StageFiles(IDataObject dataObject, VirtualFileDescriptor[] descriptors, string stagingFolder)
     {
         if (descriptors.Length == 0) throw new InvalidDataException("ドロップされたファイルの情報がありません。");
-        var paths = new string[descriptors.Length];
+        var paths = new List<string>();
+        var folderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folderRoots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var descriptor in descriptors.Where(item => (item.Attributes & 0x10) != 0))
+        {
+            string[] parts = ReadRelativeParts(descriptor.Name);
+            if (!folderNames.Add(string.Join("\\", parts)))
+                throw new InvalidDataException("同じ仮想フォルダーが複数含まれています。");
+        }
         for (int i = 0; i < descriptors.Length; i++)
         {
             var descriptor = descriptors[i];
-            if ((descriptor.Attributes & 0x10) != 0)
-                throw new NotSupportedException("仮想フォルダーのドロップには対応していません。");
-            string folder = Path.Combine(stagingFolder, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(folder);
-            string target = Path.Combine(folder, SanitizeFileName(descriptor.Name));
+            string container = Path.Combine(stagingFolder, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            bool directory = (descriptor.Attributes & 0x10) != 0;
+            string target;
+            if (folderNames.Count == 0 || (!directory && !descriptor.Name.Contains('\\')))
+            {
+                target = Path.Combine(container, SanitizeFileName(descriptor.Name));
+                paths.Add(target);
+            }
+            else
+            {
+                string[] parts = ReadRelativeParts(descriptor.Name);
+                if (!folderNames.Contains(parts[0]))
+                    throw new InvalidDataException("仮想ファイルの親フォルダーが見つかりません。");
+                if (!folderRoots.TryGetValue(parts[0], out string? root))
+                {
+                    root = Path.Combine(container, parts[0]);
+                    folderRoots.Add(parts[0], root);
+                    paths.Add(root);
+                }
+                target = Path.Combine(root, Path.Combine(parts[1..]));
+            }
+            if (directory)
+            {
+                Directory.CreateDirectory(target);
+                continue;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var format = new FORMATETC
             {
                 cfFormat = FormatContents, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = i,
@@ -194,7 +250,6 @@ internal static class VirtualFileDropService
                 }
                 if (descriptor.FileTime > 0)
                     File.SetLastWriteTimeUtc(target, DateTime.FromFileTimeUtc(descriptor.FileTime));
-                paths[i] = target;
                 Log($"Virtual content complete index={i} bytes={new FileInfo(target).Length}");
             }
             catch
@@ -204,7 +259,15 @@ internal static class VirtualFileDropService
             }
             finally { ReleaseStgMedium(ref medium); }
         }
-        return paths;
+        return paths.ToArray();
+    }
+
+    private static string[] ReadRelativeParts(string name)
+    {
+        var parts = name.Split('\\');
+        if (parts.Any(part => part is "." or ".." || SanitizeFileName(part) != part))
+            throw new InvalidDataException("仮想フォルダー内の名前が不正です。");
+        return parts;
     }
 
     private static void SaveStream(IntPtr pointer, string target, long? expectedSize)

@@ -38,6 +38,6 @@ public static class FolderViewSettingsChecks
 }
 '@
 Add-Type -TypeDefinition ("#nullable enable`n" + $source + $checks)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-FolderViewTest-' + [Guid]::NewGuid().ToString('N'))
+$root = Join-Path ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads')) ('DirTrail-FolderViewTest-' + [guid]::NewGuid().ToString('N'))
 [DirTrail.Services.FolderViewSettingsChecks]::Run($root).GetAwaiter().GetResult()
 Write-Output "Harness retained at $root"

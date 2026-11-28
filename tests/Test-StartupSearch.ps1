@@ -1,5 +1,6 @@
-﻿$ErrorActionPreference = 'Stop'
-$files = 'Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/ContextMenuLayout.cs','Services/DirectoryWork.cs','Services/FileSearch.cs','Services/FileSearch.Coordinator.cs','Services/SearchProcess.cs','Services/SearchTools.cs','Models/FileItem.cs'
+param([string]$WorkRoot = "$env:USERPROFILE/Downloads")
+$ErrorActionPreference = 'Stop'
+$files = 'Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/SearchConditions.cs','Services/NetworkLocation.cs','Services/PdfSearchWorkers.cs','Services/PdfSearchProtocol.cs','Services/ContextMenuLayout.cs','Services/DirectoryWork.cs','Services/FileSearch.cs','Services/FileSearch.Coordinator.cs','Services/SearchProcess.cs','Services/SearchTools.cs','Models/FileItem.cs'
 $source = ($files | ForEach-Object {
     $s = Get-Content (Join-Path $PSScriptRoot "../$_") -Raw
     $m = [regex]::Match($s, 'namespace ([\w.]+);')
@@ -14,14 +15,20 @@ public static class StartupSearchChecks
         string settings = Path.Combine(root, "settings.json");
         var store = new AppPreferencesStore(settings);
         var prefs = await store.LoadAsync();
-        if (!prefs.RestoreSession || prefs.ContentSearchEnabled) throw new Exception("Defaults failed");
+        if (!prefs.RestoreSession) throw new Exception("Defaults failed");
         if (!prefs.LocalSearchRecursive || prefs.NetworkSearchRecursive || prefs.LocalSearchContents || prefs.NetworkSearchContents)
             throw new Exception("Search defaults failed");
-        if (!FileSearch.IsNetworkLocation(@"\\server\share") || !FileSearch.IsNetworkLocation(@"\\?\UNC\server\share"))
+        if (!NetworkLocation.IsNetwork(@"\\server\share") || !NetworkLocation.IsNetwork(@"\\?\UNC\server\share"))
             throw new Exception("UNC classification failed");
+        if (NetworkLocation.IsNetwork(@"C:\Work") || NetworkLocation.IsNetwork(@"\\?\C:\Work")
+            || NetworkLocation.IsNetwork(@"\\.\C:\Work") || NetworkLocation.IsNetwork(@"C:Work"))
+            throw new Exception("Local path classification failed");
+        foreach (var drive in DriveInfo.GetDrives().Where(drive => drive.DriveType == DriveType.Network))
+            if (!NetworkLocation.IsNetwork(drive.Name) || !NetworkLocation.IsNetwork(@"\\?\" + drive.Name))
+                throw new Exception("Mapped network drive classification failed");
         prefs = prefs with { LocalSearchContents = true, NetworkSearchRecursive = true };
         prefs = prefs with { LastLeft = @"C:\left", LastRight = @"\\server\share", LeftActive = false,
-            LeftStart = @"C:\fixed-left", RightStart = @"C:\fixed-right", RipgrepPath = rg, ContentSearchEnabled = true };
+            LeftStart = @"C:\fixed-left", RightStart = @"C:\fixed-right", RipgrepPath = rg };
         await store.SaveAsync(prefs);
         if (System.Text.Json.JsonSerializer.Serialize(await store.LoadAsync()) != System.Text.Json.JsonSerializer.Serialize(prefs) || prefs.StartPath(false) != @"\\server\share") throw new Exception("Session roundtrip failed");
         if ((prefs with { RestoreSession = false }).StartPath(true) != @"C:\fixed-left") throw new Exception("Fixed startup failed");
@@ -82,9 +89,9 @@ public static class StartupSearchChecks
     }
 }
 '@
-$testNamespace = "namespace DirTrail.Services { using System; using System.IO; using System.Linq; using System.Threading; using System.Threading.Tasks; internal static class AppLog { public static void Write(string category,string message) {} } " + $checks + "}"
+$testNamespace = "namespace DirTrail.Services { using System; using System.IO; using System.Linq; using System.Threading; using System.Threading.Tasks; internal static class AppLog { public static bool DetailedLogging => false; public static void Write(string category,string message) {} } " + $checks + "}"
 Add-Type -TypeDefinition ("#nullable enable`n" + $source + $testNamespace)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-StartupSearchTest-' + [Guid]::NewGuid().ToString('N'))
+$root = Join-Path $WorkRoot ('DirTrail-StartupSearchTest-' + [Guid]::NewGuid().ToString('N'))
 $rgPath = (Get-Command rg.exe -ErrorAction Stop).Source
 $null = [DirTrail.Services.StartupSearchChecks]::Run($root, $rgPath).GetAwaiter().GetResult()
 Write-Output "Harness retained at $root"

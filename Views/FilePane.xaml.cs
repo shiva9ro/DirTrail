@@ -205,7 +205,10 @@ public sealed partial class FilePane : UserControl
 
     // Keep transfer diagnostics available for physical Explorer interoperability checks.
     internal event EventHandler<string>? FavoriteRequested;
-    private static void LogDragDrop(string message) => AppLog.Write("dragdrop", message);
+    private static void LogDragDrop(string message)
+    {
+        if (AppLog.DetailedLogging) AppLog.Write("dragdrop", message);
+    }
 
     private IReadOnlyList<string> _dragPaths = Array.Empty<string>();
     private Task<IReadOnlyList<string>>? _dragRead;
@@ -234,7 +237,7 @@ public sealed partial class FilePane : UserControl
             _dragPaths = paths;
             e.AcceptedOperation = DropEffect(e, paths, GetDropDestination(e));
         }
-        catch (Exception ex) { LogDragDrop("DragEnter read: " + ex.Message); }
+        catch (Exception ex) { AppLog.Write("dragdrop", "DragEnter read failed", ex); }
         finally { deferral.Complete(); }
     }
 
@@ -271,8 +274,9 @@ public sealed partial class FilePane : UserControl
             // Prefer the complete Shell path list; never concatenate duplicate formats.
             var paths = await (read ?? FileDropData.ReadAsync(e.DataView));
             LogDragDrop($"Received count={paths.Count}");
-            foreach (var path in paths)
-                LogDragDrop($"Received {path}");
+            if (AppLog.DetailedLogging)
+                foreach (var path in paths)
+                    LogDragDrop($"Received {path}");
             if (paths.Count == 0) return;
             var effect = DropEffect(e, paths, destination);
             if (effect == DataPackageOperation.None) return;
@@ -283,11 +287,11 @@ public sealed partial class FilePane : UserControl
             bool completed = move ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
                 : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
             e.AcceptedOperation = completed ? effect : DataPackageOperation.None;
-            LogDragDrop($"CopyEnd completed={completed} destination={destination}");
+            AppLog.Write("dragdrop", $"operation={effect} completed={completed} count={paths.Count}");
         }
         catch (Exception ex)
         {
-            LogDragDrop($"ReceiveError {ex}");
+            AppLog.Write("dragdrop", "Receive failed", ex);
             OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
         finally
@@ -353,7 +357,7 @@ public sealed partial class FilePane : UserControl
 
     private void TryStartNativeDrag(PointerRoutedEventArgs e)
     {
-        if (IsPortableLocation || IsRecycleBinOpen) return;
+        if (IsRecycleBinOpen) return;
         if (_nativeDragOrigin is not { } origin || _nativeDragItem is not { } container || _nativeSourceRunning) return;
         if (!IsNativeLeftButtonDown) { _nativeDragOrigin = null; _nativeDragItem = null; return; }
         var point = e.GetCurrentPoint(FileList).Position;
@@ -363,6 +367,7 @@ public sealed partial class FilePane : UserControl
         if (FileList.ItemFromContainer(container) is not FileItem item || item.Name == "..") return;
         var paths = (FileList.SelectedItems.Contains(item) ? FileList.SelectedItems.OfType<FileItem>() : new[] { item })
             .Where(entry => entry.Name != "..").Select(entry => entry.FullPath).ToArray();
+        if (IsPortableLocation && !paths.All(PortableLocation.CanModify)) return;
         container.ReleasePointerCaptures();
         EndMouseSelection();
         e.Handled = true;
@@ -405,18 +410,10 @@ public sealed partial class FilePane : UserControl
 
     internal async Task InitializeLocationAsync(string path)
     {
-        bool network = path.StartsWith(@"\\", StringComparison.Ordinal);
-        if (!network && Path.IsPathFullyQualified(path))
-        {
-            try { network = new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network; }
-            catch (ArgumentException) { }
-            catch (IOException) { }
-        }
-        if (network)
+        if (NetworkLocation.IsNetwork(path))
         {
             // Restore the location immediately, but start network I/O only after startup unlocks the UI.
             _pendingStartupPath = path;
-            PathBox.Text = path;
             UpdateAddressCrumbs();
             UpdateTabLocation(path);
             PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
@@ -433,7 +430,7 @@ public sealed partial class FilePane : UserControl
     {
         if (_pendingStartupPath is { } path)
         {
-            AppLog.Write("startup-network", $"connect path={path}");
+            AppLog.Write("startup-network", AppLog.DetailedLogging ? $"connect path={path}" : "connect");
             _ = LoadDirectoryAsync(path, NavigationKind.Navigate);
         }
     }
@@ -483,10 +480,10 @@ public sealed partial class FilePane : UserControl
         bool portableCommitted = false, portableFinished = false;
         try
         {
-            path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            path = path.Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException(UiText.Get("FolderPathRequired"));
             bool portable = PortableLocation.IsPortable(path);
-            if (!portable) path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path,
+            if (!portable) path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.ExpandEnvironmentVariables(path),
                 string.IsNullOrEmpty(_currentPath) || IsPortableLocation ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : _currentPath));
             async Task<TabDirectoryResult> ReadAsync()
             {
@@ -519,7 +516,6 @@ public sealed partial class FilePane : UserControl
                             GroupByCreated = false;
                             if (changed) FilterBox.Text = "";
                             UpdateTabLocation(path);
-                            PathBox.Text = path;
                             UpdateAddressCrumbs();
                             PaneTitle.Text = PortableDeviceService.DisplayName(path);
                             portableCommitted = true;
@@ -535,7 +531,7 @@ public sealed partial class FilePane : UserControl
                         () => PortableDeviceService.ReadLocationAsync(path, readToken, progress, Heartbeat), readToken, waitForPrevious: true);
                     portableFinished = true;
                 }
-                else entries = await DirectoryWork.RunAsync(() => _fileSystemService.GetEntries(path).ToArray(), cancellation.Token, network: path.StartsWith(@"\\", StringComparison.Ordinal));
+                else entries = await DirectoryWork.RunAsync(() => _fileSystemService.GetEntries(path).ToArray(), cancellation.Token, network: NetworkLocation.IsNetwork(path));
                 FolderViewSettings? settings = null;
                 if (!portable && kind != NavigationKind.Refresh && !string.Equals(owner.CommittedPath, path, StringComparison.OrdinalIgnoreCase))
                 {
@@ -612,7 +608,6 @@ public sealed partial class FilePane : UserControl
             WatchDirectory(path);
             if (!background || pathChanged)
             {
-                PathBox.Text = path;
                 UpdateAddressCrumbs();
             }
             PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
@@ -684,7 +679,7 @@ public sealed partial class FilePane : UserControl
                 if (background) PauseDirectoryWatching(ex);
                 else
                 {
-                    PathBox.Text = SessionPath;
+                    PathBox.Text = PortableDeviceService.DisplayAddress(SessionPath);
                     if (_pendingStartupPath is { } pendingPath)
                     {
                         RestoreNetworkText.Text = UiText.Get("ReconnectPrefix") + pendingPath;
@@ -743,7 +738,15 @@ public sealed partial class FilePane : UserControl
         if (_pendingStartupPath is { } pending) { LoadDirectory(pending); return; }
         if (!string.IsNullOrEmpty(_currentPath)) { StopDirectoryWatching(); LoadDirectory(_currentPath, false); }
     }
-    public void FocusAddress() { if (IsRecycleBinOpen) { FocusFilter(); return; } AddressCrumbs.Visibility = Visibility.Collapsed; PathBox.Visibility = Visibility.Visible; PathBox.Focus(FocusState.Programmatic); PathBox.SelectAll(); }
+    public void FocusAddress()
+    {
+        if (IsRecycleBinOpen) { FocusFilter(); return; }
+        if (PathBox.Visibility != Visibility.Visible) PathBox.Text = PortableDeviceService.DisplayAddress(SessionPath);
+        AddressCrumbs.Visibility = Visibility.Collapsed;
+        PathBox.Visibility = Visibility.Visible;
+        PathBox.Focus(FocusState.Programmatic);
+        PathBox.SelectAll();
+    }
     // Keep focus inside this pane while the grouped ListView replaces its item containers.
     // The active tab outlives the list containers and is already selected.
     private TabViewItem? _parkedFocusTab;
@@ -916,7 +919,7 @@ public sealed partial class FilePane : UserControl
             $"path={_currentPath} {GroupFocusSnapshot()} {extra}");
     }
 
-    private void ApplySort(bool incremental = false)
+    private void ApplySort(bool incremental = false, bool replaceSortedGroupRows = false)
     {
         var selection = new HashSet<string>(_selectionAfterRefresh ?? FileList.SelectedItems.OfType<FileItem>().Select(x => x.FullPath).ToArray(), StringComparer.OrdinalIgnoreCase);
         _selectionAfterRefresh = null;
@@ -960,7 +963,7 @@ public sealed partial class FilePane : UserControl
         if (incremental) CollectionReconciler.Apply(_items, sorted);
         else _items.ReplaceAll(sorted);
         if (probe != 0) LogGroupFocus("sort-after-items", probe);
-        UpdateDateGroups();
+        UpdateDateGroups(replaceSortedGroupRows);
         if (probe != 0)
         {
             LogGroupFocus("sort-after-groups", probe);
@@ -1017,11 +1020,12 @@ public sealed partial class FilePane : UserControl
     internal void SetSort(string column, bool descending, bool persist = true)
     {
         if (!AvailableDetailColumns.Any(entry => entry.Key == column)) return;
+        bool sortChanged = _sortColumn != column || _sortDescending != descending;
         _sortColumn = column;
         _sortDescending = descending;
         UpdateSortHeaders();
 
-        ApplySort();
+        ApplySort(replaceSortedGroupRows: persist && sortChanged);
         if (persist) SaveFolderViewSettings();
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1089,11 +1093,25 @@ public sealed partial class FilePane : UserControl
             string input = PathBox.Text;
             try
             {
+                string address = input.Trim();
+                bool candidateOnly = string.Equals(address, ":phonebench1000new", StringComparison.OrdinalIgnoreCase);
+                bool largePortableBenchmark = candidateOnly || string.Equals(address, ":phonebench1000", StringComparison.OrdinalIgnoreCase);
+                if (largePortableBenchmark || string.Equals(address, ":phonebench", StringComparison.OrdinalIgnoreCase))
+                {
+                    UpdateAddressCrumbs();
+                    FileList.Focus(FocusState.Programmatic);
+                    await MeasurePortablePreviewAsync(largePortableBenchmark, candidateOnly);
+                    return;
+                }
+                string? portable = PortableLocation.IsPortable(SessionPath) &&
+                    string.Equals(input, PortableDeviceService.DisplayAddress(SessionPath), StringComparison.Ordinal)
+                    ? SessionPath : PortableDeviceService.ResolveDisplayAddress(input);
+                if (portable is not null) { LoadDirectory(portable); return; }
                 if (AddressCommandHandler is not null && await AddressCommandHandler(input)) return;
                 LoadDirectory(input);
             }
             catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("NavigateFailed"), UiText.ErrorMessage(ex.Message), ex); }
         }
-        else if (e.Key == Windows.System.VirtualKey.Escape) { AddressInputVersion++; PathBox.Text = SessionPath; UpdateAddressCrumbs(); FileList.Focus(FocusState.Programmatic); e.Handled = true; }
+        else if (e.Key == Windows.System.VirtualKey.Escape) { AddressInputVersion++; UpdateAddressCrumbs(); FileList.Focus(FocusState.Programmatic); e.Handled = true; }
     }
 }

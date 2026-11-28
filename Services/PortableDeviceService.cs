@@ -14,16 +14,70 @@ internal sealed record PortableEntry(string Name, StorageFolder? Folder, Storage
 
 internal static class PortableDeviceService
 {
+    private const string DeviceModelProperty = "System.Devices.ModelName";
+    internal static readonly IReadOnlyList<string> DeviceNameProperties = Array.AsReadOnly(new[] { DeviceModelProperty });
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> DeviceNames = new();
     internal static void RememberDeviceName(string id, string name) => DeviceNames[id] = name;
+    internal static string GetDeviceDisplayName(DeviceInformation device)
+    {
+        device.Properties.TryGetValue(DeviceModelProperty, out var model);
+        return ChooseDeviceDisplayName(device.Name, model as string);
+    }
+    internal static string ChooseDeviceDisplayName(string? name, string? model)
+    {
+        static bool IsGeneric(string? text) => string.IsNullOrWhiteSpace(text) ||
+            text.Equals("MTP", StringComparison.OrdinalIgnoreCase) ||
+            text.Equals("MTP Device", StringComparison.OrdinalIgnoreCase) ||
+            text.Equals("MTP USB Device", StringComparison.OrdinalIgnoreCase) ||
+            text.Equals("MTP デバイス", StringComparison.OrdinalIgnoreCase) ||
+            text.Equals("MTP USB デバイス", StringComparison.OrdinalIgnoreCase);
+
+        name = name?.Trim();
+        model = model?.Trim();
+        if (!IsGeneric(name)) return name!;
+        if (!IsGeneric(model)) return model!;
+        return UiText.Get("PortableDeviceDisplayName");
+    }
     internal static string DisplayName(string path)
     {
         var parts = PortableLocation.Parts(path);
         return parts.Length == 0 ? "スマートフォン・携帯端末" : parts.Length == 1
             ? DeviceNames.TryGetValue(parts[0], out var name) ? name : "携帯端末" : parts[^1];
     }
-    private static async Task<StorageFolder> ResolveFolderAsync(string path, CancellationToken token)
+    internal static string DisplayAddress(string path)
     {
+        if (!PortableLocation.IsPortable(path)) return path;
+        var parts = PortableLocation.Parts(path);
+        if (parts.Length == 0) return DisplayName(path);
+        return string.Join("\\", parts.Skip(1).Prepend(DisplayName(PortableLocation.Device(parts[0]))));
+    }
+    internal static string? ResolveDisplayAddress(string input)
+    {
+        string address = input.Trim().Trim('"');
+        if (string.Equals(address, DisplayName(PortableLocation.Root), StringComparison.OrdinalIgnoreCase))
+            return PortableLocation.Root;
+        var parts = address.Split('\\', StringSplitOptions.None);
+        var matchingDevices = DeviceNames.Where(device => string.Equals(device.Value, parts[0], StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
+        if (matchingDevices.Length == 0) return null;
+        if (matchingDevices.Length > 1) throw new ArgumentException(UiText.Get("PortableAddressAmbiguous"));
+        string path = PortableLocation.Device(matchingDevices[0].Key);
+        foreach (string part in parts.Skip(1))
+        {
+            if (part.Length == 0) continue;
+            path = PortableLocation.Child(path, part);
+        }
+        if (!PortableLocation.IsValid(path)) throw new ArgumentException(UiText.Get("PortableAddressInvalid"));
+        return path;
+    }
+    // Accessed only by the serialized portable-device worker.
+    private static (string Path, StorageFolder Folder, long Expires)? _previewFolder;
+
+    private static async Task<StorageFolder> ResolveFolderAsync(string path, CancellationToken token, bool preview = false)
+    {
+        token.ThrowIfCancellationRequested();
+        if (preview && _previewFolder is { } cached && cached.Path == path && cached.Expires > Environment.TickCount64)
+            return cached.Folder;
         var parts = PortableLocation.Parts(path);
         if (parts.Length == 0) throw new InvalidOperationException("端末を選択してください。");
         var folder = OpenDevice(parts[0]);
@@ -35,6 +89,7 @@ internal static class PortableDeviceService
             folder = await folder.GetFolderAsync(name).AsTask(token);
             MarkStage($"resolve-folder-returned depth={depth}");
         }
+        if (preview) _previewFolder = (path, folder, Environment.TickCount64 + 10_000);
         return folder;
     }
     internal static async Task<(DirTrail.Models.FileItem[] Items, int Skipped)> ReadLocationAsync(string path, CancellationToken token, IProgress<PortableReadProgress>? progress = null, Action? heartbeat = null)
@@ -46,7 +101,7 @@ internal static class PortableDeviceService
             entries = await DevicesAsync(token);
             foreach (var entry in entries) DeviceNames[entry.DeviceId!] = entry.Name;
         }
-        else return PortableWpdReader.Read(path, token, progress, heartbeat ?? (() => { }));
+        else return await PortableWpdReader.ReadAsync(path, token, progress, heartbeat ?? (() => { }));
         return (entries.Select(entry => new DirTrail.Models.FileItem {
             Name = entry.Name, FullPath = entry.DeviceId is { } id ? PortableLocation.Device(id) : PortableLocation.Child(path, entry.Name),
             IsDirectory = entry.File is null
@@ -56,20 +111,24 @@ internal static class PortableDeviceService
     {
         try
         {
-            var item = await ResolveItemAsync(path, CancellationToken.None);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var item = await ResolveItemAsync(path, CancellationToken.None, preview: true);
             if (item is not StorageFile file) return null;
+            long resolveMs = timer.ElapsedMilliseconds;
             MarkStage("thumbnail-request");
             using var thumbnail = await file.GetThumbnailAsync(
                 Windows.Storage.FileProperties.ThumbnailMode.SingleItem, size,
                 Windows.Storage.FileProperties.ThumbnailOptions.ResizeThumbnail);
             MarkStage("thumbnail-returned");
+            if (AppLog.DetailedLogging)
+                AppLog.Write("portable-thumbnail", $"resolveMs={resolveMs} thumbnailMs={timer.ElapsedMilliseconds - resolveMs} size={thumbnail?.Size ?? 0} path={path}");
             if (thumbnail is null || thumbnail.Type != Windows.Storage.FileProperties.ThumbnailType.Image ||
                 thumbnail.Size == 0 || thumbnail.Size > 512 * 1024) return null;
             using var stream = thumbnail.AsStreamForRead();
             var data = await ReadPreviewBytesAsync(stream, 512 * 1024, CancellationToken.None);
             return data.Truncated ? null : data.Bytes;
         }
-        catch (Exception ex) { AppLog.Write("portable-thumbnail", $"failed path={path}", ex); throw; }
+        catch (Exception ex) { _previewFolder = null; AppLog.Write("portable-thumbnail", $"failed path={path}", ex); throw; }
     }, CancellationToken.None, waitForPrevious: true);
 
     internal static Task<StorageFile> GetFileAsync(string path, CancellationToken token) => RunAsync(async () =>
@@ -78,6 +137,65 @@ internal static class PortableDeviceService
         var item = await ResolveItemAsync(path, token);
         token.ThrowIfCancellationRequested();
         return item as StorageFile ?? throw new InvalidOperationException("ファイルを選択してください。");
+    }, token, waitForPrevious: true);
+
+    internal static Task<(string Name, StorageFile? File)[]> GetDragEntriesAsync(string[] paths, CancellationToken token) => RunAsync(async () =>
+    {
+        var entries = new List<(string Name, StorageFile? File)>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        async Task AddAsync(IStorageItem item, string name)
+        {
+            token.ThrowIfCancellationRequested();
+            if (name.Length >= 260 || entries.Count >= 4096 || !names.Add(name))
+                throw new IOException("ドラッグする項目の名前または件数が Windows の仮想ファイル形式に収まりません。");
+            entries.Add((name, item as StorageFile));
+            if (item is not StorageFolder folder) return;
+            for (uint offset = 0; ; offset += 100)
+            {
+                var page = await folder.GetItemsAsync(offset, 100).AsTask(token);
+                foreach (var child in page) await AddAsync(child, Path.Combine(name, child.Name));
+                if (page.Count < 100) break;
+            }
+        }
+        foreach (var path in paths)
+        {
+            var item = await ResolveItemAsync(path, token, preview: true);
+            await AddAsync(item, item.Name);
+        }
+        return entries.ToArray();
+    }, token, waitForPrevious: true);
+
+    internal static Task<byte[]> ReadRenderInputAsync(string path, int limit, CancellationToken token) => RunAsync(async () =>
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        MarkStage("preview-resolve");
+        if (await ResolveItemAsync(path, token, preview: true) is not StorageFile file)
+            throw new InvalidOperationException("ファイルを選択してください。");
+        long resolveMs = timer.ElapsedMilliseconds;
+        MarkStage("preview-read");
+        using var input = await file.OpenReadAsync();
+        ulong size = input.Size;
+        if (size > (ulong)limit) throw new IOException(UiText.Get("PreviewSizeLimit"));
+        using var stream = input.AsStreamForRead(256 * 1024);
+        byte[] bytes;
+        if (size > 0)
+        {
+            bytes = new byte[(int)size];
+            for (int offset = 0; offset < bytes.Length;)
+            {
+                int count = Math.Min(256 * 1024, bytes.Length - offset);
+                await stream.ReadExactlyAsync(bytes.AsMemory(offset, count), token);
+                offset += count;
+            }
+        }
+        else
+        {
+            var data = await ReadPreviewBytesAsync(stream, limit, token);
+            if (data.Truncated) throw new IOException(UiText.Get("PreviewSizeLimit"));
+            bytes = data.Bytes;
+        }
+        AppLog.Write("portable-preview", $"input bytes={bytes.Length} resolveMs={resolveMs} readMs={timer.ElapsedMilliseconds - resolveMs} path={path}");
+        return bytes;
     }, token, waitForPrevious: true);
 
     internal static async Task<(byte[] Bytes, bool Truncated)> ReadPreviewBytesAsync(System.IO.Stream stream, int limit, CancellationToken token)
@@ -138,12 +256,13 @@ internal static class PortableDeviceService
         }
         await CopyAsync(entries.ToArray(), destination, token);
         return true;
-    }, token);
-    private static async Task<IStorageItem> ResolveItemAsync(string path, CancellationToken token)
+    }, token, waitForPrevious: true);
+    private static async Task<IStorageItem> ResolveItemAsync(string path, CancellationToken token, bool preview = false)
     {
         if (!PortableLocation.CanModify(path)) throw new InvalidOperationException("端末やストレージ自体は変更できません。");
-        var folder = await ResolveFolderAsync(PortableLocation.Parent(path)!, token);
-        return await folder.GetItemAsync(PortableLocation.Parts(path)[^1]).AsTask(token);
+        var folder = await ResolveFolderAsync(PortableLocation.Parent(path)!, token, preview);
+        try { return await folder.GetItemAsync(PortableLocation.Parts(path)[^1]).AsTask(token); }
+        catch when (preview) { _previewFolder = null; throw; }
     }
     internal static Task RenameAsync(string path, string name, CancellationToken token) => RunAsync(async () =>
     {
@@ -220,11 +339,11 @@ internal static class PortableDeviceService
         MarkStage("device-selector");
         string selector = StorageDevice.GetDeviceSelector();
         MarkStage("device-enumeration");
-        var devices = await DeviceInformation.FindAllAsync(selector).AsTask(token);
+        var devices = await DeviceInformation.FindAllAsync(selector, DeviceNameProperties).AsTask(token);
         MarkStage("device-enumeration-returned");
         // Opening a device is deferred until selected.
         return devices.Where(device => !PortableLocation.IsMountedVolumeDevice(device.Id))
-            .Select(device => new PortableEntry(device.Name, null, null, device.Id)).ToArray();
+            .Select(device => new PortableEntry(GetDeviceDisplayName(device), null, null, device.Id)).ToArray();
     }
     internal static StorageFolder OpenDevice(string id)
     {

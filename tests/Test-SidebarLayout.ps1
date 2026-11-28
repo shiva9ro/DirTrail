@@ -31,6 +31,6 @@ public static class SidebarLayoutChecks
 }
 '@
 Add-Type -TypeDefinition ("#nullable enable`n" + $source + $checks)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-SidebarLayoutTest-' + [Guid]::NewGuid().ToString('N'))
+$root = Join-Path ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads')) ('DirTrail-SidebarLayoutTest-' + [guid]::NewGuid().ToString('N'))
 $null = [DirTrail.Services.SidebarLayoutChecks]::Run($root).GetAwaiter().GetResult()
 Write-Output "Harness retained at $root"

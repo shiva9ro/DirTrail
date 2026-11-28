@@ -116,7 +116,12 @@ internal sealed class OleDropTransfer : IDisposable
             }
             Log($"Copy begin count={paths.Length} destination={destination}");
             // Keep source temporary files alive until the existing Shell copy operation finishes.
-            success = ShellCopyService.CopyAsync(paths, destination, owner).GetAwaiter().GetResult();
+            if (PortableLocation.IsPortable(destination))
+            {
+                PortableDeviceService.CopyPathsAsync(paths, destination, CancellationToken.None).GetAwaiter().GetResult();
+                success = true;
+            }
+            else success = ShellCopyService.CopyAsync(paths, destination, owner).GetAwaiter().GetResult();
             Log($"Copy end completed={success}");
         }
         catch (Exception ex) { failure = ex; Log($"Failed hr=0x{ex.HResult:X8} {ex}"); }

@@ -42,5 +42,5 @@ public static class MonitorChecks {
 }
 '@
 Add-Type -TypeDefinition ("#nullable enable`n"+$source+$checks)
-$testRoot = Join-Path $env:USERPROFILE ('Downloads/DirTrail-WatcherTest-'+[guid]::NewGuid().ToString('N'))
+$testRoot = Join-Path ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads')) ('DirTrail-WatcherTest-' + [guid]::NewGuid().ToString('N'))
 [DirTrail.Services.MonitorChecks]::Run($testRoot).GetAwaiter().GetResult()

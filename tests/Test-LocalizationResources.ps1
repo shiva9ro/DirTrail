@@ -48,7 +48,11 @@ foreach ($template in [regex]::Matches($search, '(?s)<DataTemplate\s.*?</DataTem
 $converter = $app.SelectSingleNode("//*[local-name()='SearchMatchConverter' and @*[local-name()='Key']='SearchMatchConverter']")
 if ($null -eq $converter) { throw 'SearchMatchConverter is missing from compiled application resources.' }
 if ($search.Contains('<loc:SearchMatchConverter')) { throw 'Search template directly creates an unregistered runtime XAML type.' }
-if (!$search.Contains('Converter={StaticResource SearchMatchConverter}')) { throw 'Search template does not reference the registered converter.' }
+$searchTemplate = $app.SelectSingleNode("//*[local-name()='DataTemplate' and @*[local-name()='Key']='SearchResultTemplate']")
+if (!$searchTemplate.OuterXml.Contains('Converter={StaticResource SearchMatchConverter}') -or
+    !$search.Contains('Resources["SearchResultTemplate"]')) {
+    throw 'The search view must use the compiled template with the registered match converter.'
+}
 
 if ($null -eq $app.SelectSingleNode("//*[local-name()='ItemDescriptionConverter' and @*[local-name()='Key']='ItemDescriptionConverter']")) {
     throw 'ItemDescriptionConverter is missing from compiled application resources.'

@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using DirTrail.Services;
-using PdfOxide.Core;
 
 if (args is ["office-preview", var previewPath])
 {
@@ -20,23 +19,18 @@ if (args is ["office-preview", var previewPath])
     }
 }
 
-bool queued = args.Length == 2 && args[1] is "office-queue" or "pdf-queue";
-bool office = queued && args[1] == "office-queue";
-bool queryOnce = queued;
-#if PDF_QUERY_ONCE_BENCHMARK
-queryOnce |= args.Length == 2 && args[1] == "pdf-query-once";
-#endif
-if ((args.Length != 1 && !queryOnce) || !int.TryParse(args[0], out int lanes) || lanes < 1 || lanes > (office ? 12 : 8))
+bool office = args is [_, "office-queue"];
+if ((args.Length != 1 && !office) || !int.TryParse(args[0], out int lanes) || lanes < 1 || lanes > (office ? 12 : 8))
     return 2;
 
 using var reader = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
-using var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = !queued };
+using var writer = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = !office };
 using var outputLock = new SemaphoreSlim(1);
 var jobs = Channel.CreateBounded<PdfSearchProtocol.Request>(new BoundedChannelOptions(lanes) { SingleWriter = true });
 var replies = Channel.CreateUnbounded<PdfSearchProtocol.Response>(new UnboundedChannelOptions { SingleReader = true });
 var workers = Enumerable.Range(0, lanes).Select(_ => Task.Run(ServeAsync)).ToArray();
-var replyWriter = queued ? WriteRepliesAsync() : Task.CompletedTask;
-var stoppedWorker = Task.WhenAny(queued ? workers.Append(replyWriter) : workers);
+var replyWriter = office ? WriteRepliesAsync() : Task.CompletedTask;
+var stoppedWorker = Task.WhenAny(office ? workers.Append(replyWriter) : workers);
 PdfSearchProtocol.DocumentQuery? documentQuery = null;
 while (true)
 {
@@ -45,7 +39,7 @@ while (true)
     string? line = await input;
     // Windows closes stdin on parent exit, including when native extraction is blocked.
     if (line is null) Environment.Exit(0);
-    if (queued && line.Length == 0)
+    if (office && line.Length == 0)
     {
         jobs.Writer.Complete();
         await Task.WhenAll(workers);
@@ -54,7 +48,7 @@ while (true)
         return 0;
     }
     PdfSearchProtocol.Request request;
-    if (queryOnce)
+    if (office)
     {
         if (documentQuery is null)
         {
@@ -84,10 +78,7 @@ async Task ServeAsync()
             if (office)
                 text = OfficeOxide.OfficeOxide.ExtractText(request.Path);
             else
-            {
-                using var document = PdfDocument.Open(request.Path);
-                text = document.ExtractAllText();
-            }
+                text = NativePdfText.Extract(request.Path);
             extractMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             long matchStart = Stopwatch.GetTimestamp();
             if (request.UseRegex) pattern ??= SearchProcess.CreatePattern(request.Query, request.IgnoreCase);
@@ -99,7 +90,7 @@ async Task ServeAsync()
             string error = ex.GetType().Name + ": " + ex.Message;
             response = new(request.Id, false, error[..Math.Min(error.Length, 2048)], extractMs, 0);
         }
-        if (queued)
+        if (office)
         {
             await replies.Writer.WriteAsync(response);
             continue;

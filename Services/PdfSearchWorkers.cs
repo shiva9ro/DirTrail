@@ -155,10 +155,6 @@ internal sealed class PdfSearchWorkers : IDisposable
         private readonly Task responses;
         private bool stopped;
 
-#if PDF_QUERY_ONCE_BENCHMARK
-        private bool querySent;
-#endif
-
         public Session(int count)
         {
             var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "DirTrail.PdfWorker.exe"))
@@ -168,9 +164,6 @@ internal sealed class PdfSearchWorkers : IDisposable
                 StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
             };
             start.ArgumentList.Add(count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-#if PDF_QUERY_ONCE_BENCHMARK
-            start.ArgumentList.Add("pdf-query-once");
-#endif
             Process = Process.Start(start) ?? throw new IOException("PDFワーカーを起動できませんでした。");
             input = Process.StandardInput;
             output = Process.StandardOutput;
@@ -187,18 +180,7 @@ internal sealed class PdfSearchWorkers : IDisposable
                 try
                 {
                     if (responses.IsCompleted) await responses.ConfigureAwait(false);
-#if PDF_QUERY_ONCE_BENCHMARK
-                    string path = JsonSerializer.Serialize(new PdfSearchProtocol.DocumentPath(request.Id, request.Path));
-                    if (!querySent)
-                    {
-                        var query = new PdfSearchProtocol.DocumentQuery(request.Query, request.IgnoreCase, request.UseRegex);
-                        path = JsonSerializer.Serialize(query) + "\n" + path;
-                    }
-                    await input.WriteLineAsync(path.AsMemory(), token).ConfigureAwait(false);
-                    querySent = true;
-#else
                     await input.WriteLineAsync(JsonSerializer.Serialize(request).AsMemory(), token).ConfigureAwait(false);
-#endif
                 }
                 finally { inputLock.Release(); }
                 if (await Task.WhenAny(reply.Task, responses).WaitAsync(token).ConfigureAwait(false) == reply.Task)

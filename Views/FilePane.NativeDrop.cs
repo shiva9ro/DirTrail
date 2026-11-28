@@ -17,16 +17,19 @@ public sealed partial class FilePane
     internal (string Name, bool Folder, byte[]? Image) DragAppearance(string path)
     {
         var item = _directoryItems.FirstOrDefault(item => string.Equals(item.FullPath, path, StringComparison.OrdinalIgnoreCase));
-        var image = _previews.FirstOrDefault(pair => ReferenceEquals(pair.Value, item)).Key?.DragImageBytes;
+        var image = item is null ? null : VisibleThumbnail(item);
         return (item?.Name ?? Path.GetFileName(path), item?.IsDirectory ?? false, image);
     }
+    internal byte[]? VisibleThumbnail(FileItem item) =>
+        _previews.FirstOrDefault(pair => ReferenceEquals(pair.Value, item)).Key?.DragImageBytes;
+
     internal void ClearNativeDropFeedback()
     {
         NativeDragBadge.Visibility = Visibility.Collapsed;
     }
     internal string? NativeDropDestination(Point rootPoint, out string diagnosis)
     {
-        diagnosis = IsRecycleBinOpen ? "recycle-bin" : IsPortableLocation ? "portable" : _copyInProgress ? "operation-busy" :
+        diagnosis = IsRecycleBinOpen ? "recycle-bin" : _copyInProgress ? "operation-busy" :
             _navigationCancellation is not null ? "navigation-busy" : XamlRoot is null ? "no-xaml-root" :
             !IsEnabled ? "disabled" : string.IsNullOrEmpty(_currentPath) ? "empty-path" :
             NetworkShares.IsServer(_currentPath) ? "server-root" : "eligible";
@@ -52,6 +55,13 @@ public sealed partial class FilePane
     internal bool ReceiveNativeDrop(string[] paths, string destination, uint effect)
     {
         if (_copyInProgress || paths.Length == 0 || effect is not (1 or 2)) return false;
+        if (PortableLocation.IsPortable(destination) || paths.Any(PortableLocation.IsPortable))
+        {
+            if (effect != 1) return false;
+            Activated?.Invoke(this, EventArgs.Empty);
+            _ = CopyPortableToAsync(paths, destination);
+            return true;
+        }
         bool move = effect == 2;
         try
         {

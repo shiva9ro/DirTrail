@@ -1,10 +1,13 @@
 ﻿$ErrorActionPreference = 'Stop'
-$files = 'Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/ContextMenuLayout.cs','Services/HistoryPreferences.cs','Services/VisitHistory.cs','Services/FolderViewSettings.cs','Models/FileItem.cs'
+$files = 'Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/SearchConditions.cs','Services/ContextMenuLayout.cs','Services/HistoryPreferences.cs','Services/VisitHistory.cs','Services/FolderViewSettings.cs','Models/FileItem.cs'
 $source = ($files | ForEach-Object {
     $s = Get-Content (Join-Path $PSScriptRoot "../$_") -Raw
     $m = [regex]::Match($s, 'namespace ([\w.]+);')
     'namespace ' + $m.Groups[1].Value + ' {' + $s.Remove($m.Index,$m.Length) + '}'
 }) -join "`n"
+$searchSource = Get-Content -LiteralPath "$PSScriptRoot/../Services/FileSearch.Coordinator.cs" -Raw
+$searchTypes = [regex]::Match($searchSource, '(?ms)^internal enum SearchMode\b.*?(?=^internal static partial class FileSearch\b)').Value
+$source += "`nnamespace DirTrail.Services { $searchTypes }"
 $checks = @"
 namespace DirTrail.Services {
 using System;
@@ -49,6 +52,6 @@ Console.WriteLine("PASS: settings roundtrip, history exclusion boundaries, clear
 }
 "@
 Add-Type -TypeDefinition ("#nullable enable`n" + $source + $checks)
-$root = Join-Path $env:USERPROFILE ('Downloads/DirTrail-SettingsTest-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads')) ('DirTrail-SettingsTest-' + [guid]::NewGuid().ToString('N'))
 [DirTrail.Services.SettingsManagementChecks]::Run($root).GetAwaiter().GetResult()
 "Harness retained at $root"

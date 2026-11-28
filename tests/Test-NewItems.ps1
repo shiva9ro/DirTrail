@@ -1,4 +1,4 @@
-param([string]$ParentDirectory = (Join-Path $env:USERPROFILE 'Downloads'))
+param([string]$ParentDirectory = ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads')))
 
 $ErrorActionPreference = 'Stop'
 # Compile the real name validator and creation service, without COM/Shell mutation tests.

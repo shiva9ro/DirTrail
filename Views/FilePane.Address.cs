@@ -48,6 +48,7 @@ public sealed partial class FilePane
             { current = Path.Combine(current, part); parts.Add(new AddressPart(part, current)); }
         }
         AddressCrumbs.ItemsSource = parts;
+        PathBox.Text = Services.PortableDeviceService.DisplayAddress(path);
         PathBox.Visibility = Visibility.Collapsed;
         AddressCrumbs.Visibility = Visibility.Visible;
     }

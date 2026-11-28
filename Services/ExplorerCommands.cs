@@ -78,7 +78,7 @@ internal static class ExplorerCommands
             }
             return result;
         });
-        await MenuDiscoveryStore.RememberAsync(true, titles);
+        await MenuDiscoveryStore.RememberModernAsync(titles);
     }
     public static async Task<Entry[]> GetAsync(string[] paths, bool[] directories, string[]? hiddenCommands = null, bool backgroundSubmenu = false)
     {
@@ -98,7 +98,7 @@ internal static class ExplorerCommands
             ? ShellWorkLimits.SubmenuQueryAsync(() => DescribeAll(catalog, pathSnapshot, directorySnapshot))
             : ShellWorkLimits.QueryAsync(() => DescribeAll(catalog, pathSnapshot, directorySnapshot)));
         Log($"Query ready elapsedMs={clock.ElapsedMilliseconds} entries={entries.Length}");
-        await MenuDiscoveryStore.RememberAsync(true,
+        await MenuDiscoveryStore.RememberModernAsync(
             entries.Select(entry => new MenuCandidate(entry.ClassId.ToString("D"), entry.Title)));
         return entries;
     }

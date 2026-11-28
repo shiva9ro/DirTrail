@@ -23,6 +23,7 @@
     <Compile Include="../../Services/CutSelection.cs" Link="Production/CutSelection.cs" />
     <Compile Include="../../Models/FileItem.cs" Link="Production/FileItem.cs" />
     <Compile Include="../../Services/FileSearch.cs" Link="Production/FileSearch.cs" />
+    <Compile Include="../../Services/NetworkLocation.cs" Link="Production/NetworkLocation.cs" />
     <Compile Include="../../Services/FileSearch.Coordinator.cs" Link="Production/FileSearch.Coordinator.cs" />
     <Compile Include="../../Services/PdfSearchWorkers.cs" Link="Production/PdfSearchWorkers.cs" />
     <Compile Include="../../Services/PdfSearchProtocol.cs" Link="Production/PdfSearchProtocol.cs" />

@@ -30,6 +30,7 @@ internal static partial class UiText
     internal static string MenuLabel(string label) => label switch
     {
         "開く (Enter)" => Get("MenuOpen"),
+        ContextMenuLayout.OpenWithLabel => Get("MenuOpenWith"),
         "新しいタブで開く" => Get("MenuTab"),
         "プロパティ (Alt+Enter)" => Get("MenuProperties"),
         "コピー (Ctrl+C)" => Get("MenuCopy"),

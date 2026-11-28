@@ -412,6 +412,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="StatePartialFailure" xml:space="preserve"><value>一部失敗</value></data>
   <data name="StateCanceled" xml:space="preserve"><value>中断</value></data>
   <data name="MenuOpen" xml:space="preserve"><value>開く (Enter)</value></data>
+  <data name="MenuOpenWith" xml:space="preserve"><value>プログラムから開く…</value></data>
   <data name="MenuTab" xml:space="preserve"><value>新しいタブで開く</value></data>
   <data name="MenuProperties" xml:space="preserve"><value>プロパティ (Alt+Enter)</value></data>
   <data name="MenuCopy" xml:space="preserve"><value>コピー (Ctrl+C)</value></data>
@@ -438,7 +439,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="MenuLegacy" xml:space="preserve"><value>Windows の旧メニュー</value></data>
   <data name="MenuModern" xml:space="preserve"><value>Windows 11 のメニュー</value></data>
   <data name="Loading" xml:space="preserve"><value>読み込み中…</value></data>
-  <data name="OpenClassicMenu" xml:space="preserve"><value>従来のWindowsメニューを開く…</value></data>
+  <data name="OpenClassicMenu" xml:space="preserve"><value>従来の Windows メニューを開く…</value></data>
   <data name="ChooseMenuItems" xml:space="preserve"><value>設定で表示項目を選択してください</value></data>
   <data name="NewFolderShortcut" xml:space="preserve"><value>フォルダー (Ctrl+Shift+N)</value></data>
   <data name="TextDocument" xml:space="preserve"><value>テキスト文書</value></data>
@@ -481,7 +482,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="LaunchArguments" xml:space="preserve"><value>起動引数（通常は空欄）</value></data>
   <data name="HomeFolders" xml:space="preserve"><value>ホームに表示するフォルダー</value></data>
   <data name="HomeImportHelp" xml:space="preserve"><value>お気に入りの取り込みでは、ここで表示しているフォルダーとの重複を除きます。</value></data>
-  <data name="LegacyMenuSetting" xml:space="preserve"><value>Windowsの旧右クリックメニュー</value></data>
+  <data name="LegacyMenuSetting" xml:space="preserve"><value>「従来の Windows メニューを開く…」を表示</value></data>
   <data name="ModernMenuSetting" xml:space="preserve"><value>アプリの拡張を右クリックに表示（Windows 11・試験対応）</value></data>
   <data name="DefaultWindowHelp" xml:space="preserve"><value>オフの場合は、画面内に収まる標準サイズで中央に起動します。</value></data>
   <data name="ToolsHelp" xml:space="preserve"><value>必要な機能のツールだけ設定してください。名前検索と通常の履歴には不要です。</value></data>
@@ -536,10 +537,46 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="ZoxideHelp" xml:space="preserve"><value>PowerShell で移動したフォルダーが DirTrail の履歴に表示され、DirTrail が記録した訪問先は PowerShell からも開けます。DirTrail から PowerShell を開くと自動で使えるようになります。</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-ZipはWindowsの旧メニュー、Office PDF BinderなどはWindows 11のメニューに表示されます。</value></data>
   <data name="LegacyUnknown" xml:space="preserve"><value>旧メニューの項目（名前未取得）</value></data>
-  <data name="AddDynamicCommands" xml:space="preserve"><value>選択中のファイルから動的項目を追加</value></data>
+  <data name="AddDynamicCommands" xml:space="preserve"><value>選択中の項目から操作を追加</value></data>
   <data name="LoadLegacyCommands" xml:space="preserve"><value>登録済みの旧メニューを一括取得</value></data>
-  <data name="LegacyPinsHelp" xml:space="preserve"><value>候補は蓄積され、すべての拡張子に共通で設定できます。チェックした項目は対応するファイルの右クリック1層目に表示します。</value></data>
-  <data name="PinnedLegacy" xml:space="preserve"><value>旧Windowsメニューの固定項目</value></data>
+  <data name="LegacyPinsHelp" xml:space="preserve"><value>チェックした項目は、対応するファイルの右クリックメニューの「固定した操作」に表示されます。</value></data>
+  <data name="PinnedLegacy" xml:space="preserve"><value>固定した操作</value></data>
+  <data name="PinnedWindowsActions" xml:space="preserve"><value>固定した操作</value></data>
+  <data name="LegacyPinLabel" xml:space="preserve"><value>固定操作の表示名</value></data>
+  <data name="RemoveLegacyPin" xml:space="preserve"><value>固定を解除</value></data>
+  <data name="LegacyPin7ZipCompress" xml:space="preserve"><value>7-Zipで圧縮…</value></data>
+  <data name="LegacyPin7ZipToZip" xml:space="preserve"><value>7-ZipでZIPに圧縮</value></data>
+  <data name="LegacyPin7ZipTo7z" xml:space="preserve"><value>7-Zipで7zに圧縮</value></data>
+  <data name="LegacyPin7ZipCompressEmail" xml:space="preserve"><value>7-Zipで圧縮してメール送信…</value></data>
+  <data name="LegacyPin7ZipToZipEmail" xml:space="preserve"><value>7-ZipでZIPに圧縮してメール送信</value></data>
+  <data name="LegacyPin7ZipTo7zEmail" xml:space="preserve"><value>7-Zipで7zに圧縮してメール送信</value></data>
+  <data name="LegacyPin7ZipExtract" xml:space="preserve"><value>7-Zipで展開…</value></data>
+  <data name="LegacyPin7ZipExtractHere" xml:space="preserve"><value>7-Zipでここに展開</value></data>
+  <data name="LegacyPin7ZipExtractTo" xml:space="preserve"><value>7-Zipでフォルダーに展開</value></data>
+  <data name="LegacyPin7ZipOpen" xml:space="preserve"><value>7-Zipで開く</value></data>
+  <data name="LegacyPin7ZipTest" xml:space="preserve"><value>7-Zipでアーカイブをテスト</value></data>
+  <data name="LegacyPin7ZipOpenChoose" xml:space="preserve"><value>7-Zipで形式を指定して開く…</value></data>
+  <data name="LegacyPin7ZipOpen7Z" xml:space="preserve"><value>7-Zipで7Zとして開く</value></data>
+  <data name="LegacyPin7ZipOpenCAB" xml:space="preserve"><value>7-ZipでCABとして開く</value></data>
+  <data name="LegacyPin7ZipOpenRAR" xml:space="preserve"><value>7-ZipでRARとして開く</value></data>
+  <data name="LegacyPin7ZipOpenZIP" xml:space="preserve"><value>7-ZipでZIPとして開く</value></data>
+  <data name="LegacyPin7ZipChecksumAll" xml:space="preserve"><value>すべてのチェックサムを計算</value></data>
+  <data name="LegacyPin7ZipChecksumGenerate" xml:space="preserve"><value>SHA-256ファイルを作成</value></data>
+  <data name="LegacyPin7ZipChecksumTest" xml:space="preserve"><value>アーカイブをテスト : チェックサム</value></data>
+  <data name="LegacyPin7ZipOpenHash" xml:space="preserve"><value>7-Zip › 開く › #</value></data>
+  <data name="LegacyPin7ZipOpenHashE" xml:space="preserve"><value>7-Zip › 開く › #:e</value></data>
+  <data name="LegacyPinOpenAs" xml:space="preserve"><value>別のプログラムを選択</value></data>
+  <data name="LegacyPin7ZipChecksumCRC32" xml:space="preserve"><value>CRC-32を計算</value></data>
+  <data name="LegacyPin7ZipChecksumCRC64" xml:space="preserve"><value>CRC-64を計算</value></data>
+  <data name="LegacyPin7ZipChecksumXXH64" xml:space="preserve"><value>XXH64を計算</value></data>
+  <data name="LegacyPin7ZipChecksumMD5" xml:space="preserve"><value>MD5を計算</value></data>
+  <data name="LegacyPin7ZipChecksumSHA1" xml:space="preserve"><value>SHA-1を計算</value></data>
+  <data name="LegacyPin7ZipChecksumSHA256" xml:space="preserve"><value>SHA-256を計算</value></data>
+  <data name="LegacyPin7ZipChecksumSHA384" xml:space="preserve"><value>SHA-384を計算</value></data>
+  <data name="LegacyPin7ZipChecksumSHA512" xml:space="preserve"><value>SHA-512を計算</value></data>
+  <data name="LegacyPin7ZipChecksumSHA3256" xml:space="preserve"><value>SHA3-256を計算</value></data>
+  <data name="LegacyPin7ZipChecksumBLAKE2sp" xml:space="preserve"><value>BLAKE2spを計算</value></data>
+  <data name="LegacyPinOpenLocation" xml:space="preserve"><value>ファイルの場所を開く</value></data>
   <data name="NoNewCommands" xml:space="preserve"><value>今回追加できる項目はありません。保存済みの候補は引き続き設定できます。</value></data>
   <data name="PinnedLegacyHelp" xml:space="preserve"><value>チェックした項目を1層目に表示します。現在の選択に対応する項目だけ表示されます。</value></data>
   <data name="ModernExtensions" xml:space="preserve"><value>Windows 11のアプリ拡張</value></data>
@@ -593,7 +630,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="DynamicPrefix" xml:space="preserve"><value>
 動的拡張: </value></data>
   <data name="DynamicHelp" xml:space="preserve"><value>
-動的拡張の個別コマンドは実際の右クリック時に蓄積されます。必要なら選択中のファイルから追加できます。</value></data>
+動的拡張の個別コマンドは「選択中の項目から操作を追加」で取得できます。</value></data>
   <data name="LoadCommandsFailed" xml:space="preserve"><value>取得できませんでした: </value></data>
   <data name="LegacyCounts" xml:space="preserve"><value>固定コマンド {0} 件、動的拡張 {1} 件</value></data>
   <data name="UnreadableCount" xml:space="preserve"><value>（読み取り不可 {0} 件）</value></data>
@@ -745,6 +782,19 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="TemporaryCopyOpened" xml:space="preserve"><value>一時コピーを開きました</value></data>
   <data name="TemporaryCopyWarning" xml:space="preserve"><value>編集内容はスマートフォンに反映されません。残す場合は別の場所に保存してください。</value></data>
   <data name="PropertiesFailed" xml:space="preserve"><value>プロパティを開けませんでした</value></data>
+  <data name="PortableProperties" xml:space="preserve"><value>プロパティ</value></data>
+  <data name="PortablePropertyUnavailable" xml:space="preserve"><value>取得不可</value></data>
+  <data name="PortablePropertyBytes" xml:space="preserve"><value>{0:N0} バイト</value></data>
+  <data name="PortablePropertySelection" xml:space="preserve"><value>選択項目</value></data>
+  <data name="PortablePropertyCounts" xml:space="preserve"><value>ファイル {0:N0} 件、フォルダー {1:N0} 件</value></data>
+  <data name="PortablePropertyFileSize" xml:space="preserve"><value>選択ファイルの合計サイズ</value></data>
+  <data name="PortableAddressAmbiguous" xml:space="preserve"><value>同じ名前の端末があります。ツリーから端末を選んでください。</value></data>
+  <data name="PortableAddressInvalid" xml:space="preserve"><value>端末のアドレスが不正です。</value></data>
+  <data name="PortableBenchSelectFolder" xml:space="preserve"><value>スマートフォンの画像フォルダーを開いてください。</value></data>
+  <data name="PortableDeviceDisplayName" xml:space="preserve"><value>携帯端末</value></data>
+  <data name="PortableBenchRunning" xml:space="preserve"><value>画像の取得速度を測定中…</value></data>
+  <data name="PortableBenchDone" xml:space="preserve"><value>測定完了（JPEG {0} 件）。結果はログに記録しました。</value></data>
+  <data name="PortableBenchFailed" xml:space="preserve"><value>測定を完了できませんでした。結果はログを確認してください。</value></data>
   <data name="CommandFailed" xml:space="preserve"><value>実行できませんでした</value></data>
   <data name="LegacyLoadFailed" xml:space="preserve"><value>旧メニューの項目を取得できませんでした</value></data>
   <data name="WindowsMenuFailed" xml:space="preserve"><value>Windowsメニューを開けませんでした</value></data>

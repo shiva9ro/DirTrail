@@ -122,13 +122,29 @@ helper projects unless a clear technical need is demonstrated.
 ## Development workflow
 
 1. Inspect git status and the existing implementation.
-2. Identify the actual problem and its reproducible conditions.
-3. Review relevant reference code.
-4. Choose a small, testable change.
-5. Implement the change without unrelated refactoring.
-6. Build and run applicable automated checks.
-7. Review the diff for unintended modifications.
-8. Report results and any remaining physical test requirements.
+2. Record the expected and observed behavior, reproduction conditions, and
+   existing evidence. Trace the affected path from the user action to its result.
+3. Review relevant reference code and prior incident notes in `docs/issues` and
+   `docs/development`.
+4. Choose a small, testable change based on the evidence. If the failing stage
+   or bottleneck is unclear, reproduce it first or propose targeted diagnostics.
+5. Present the exact changes for approval before editing any project file.
+   List the proposed changes to behavior, appearance, settings and diagnostics.
+   State which existing behavior the change will preserve when it is relevant to
+   the request.
+6. Wait for explicit approval of that list. Implement only the approved changes.
+   If another change is needed, explain its purpose and user-visible effect and
+   get separate approval before editing it.
+7. Build and run applicable automated checks.
+8. Compare your actual diff with the approved list before reporting completion.
+   Remove any unapproved changes you introduced and preserve all existing user
+   changes.
+9. Report results and any remaining physical test requirements.
+
+Investigation and design requests are read-only. Approval of an outcome or
+design covers the specific changes described to the user. Changes to control
+layout, alignment, labels, defaults, settings, or existing workflows require
+explicit approval when they fall outside that description.
 
 Do not delete or reset existing work.
 Do not overwrite user changes.
@@ -141,6 +157,24 @@ Keep temporary investigation files and logs under Downloads.
 Keep durable project documentation under the project repository.
 
 Do not use Jupyter notebooks for project workflows.
+
+### Diagnostics and performance
+
+- Reuse existing logs when they identify the failing stage. Add targeted logs
+  when needed to distinguish request, acceptance, progress, and actual outcome.
+  Include a correlation ID where events overlap, the stage, elapsed time, and
+  any error or HRESULT. Keep high-volume tracing opt-in or sampled, especially
+  on hot paths.
+- For performance changes, measure the current behavior before choosing the
+  fix. Start with a short run, then test a representative size and environment.
+  Compare old and new with the same input and success criteria, record cache
+  conditions and execution order, and distinguish end-to-end from stage times.
+  Keep partial results when a run stops. Use
+  [speed-comparison.md](docs/development/speed-comparison.md) for existing
+  comparison procedures.
+- Before changing a fixed delay, timeout, or concurrency limit, establish what
+  it protects and measure its impact. If the target environment is unavailable,
+  report the gap and label any expected improvement as unverified.
 
 ## Reporting
 
@@ -155,9 +189,13 @@ Distinguish:
 - Build/test results
 - Remaining risks
 
-Do not claim success for GUI functionality that has not been
-validated in the actual Windows environment.
+Report build, automated tests, and real-environment checks separately. Claim
+GUI success only after validation in the actual Windows environment. For
+file operations, verify the resulting files or state at the destination, as
+applicable. An accepted drop or a finished worker alone does not establish
+transfer success. Record untested directions and environments explicitly.
+See [release-testing.md](docs/development/release-testing.md).
 
-When the next technical step is clear, proceed without unnecessary
-clarification. Ask for approval before substantial architectural
-changes or security-sensitive system modifications.
+Proceed with read-only investigation and work within the approved scope.
+Follow the approval steps above for any project edits. Ask for approval
+before security-sensitive system modifications.

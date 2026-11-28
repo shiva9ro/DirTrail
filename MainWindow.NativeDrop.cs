@@ -198,16 +198,16 @@ public sealed partial class MainWindow
         uint effect;
         bool sameParent = false;
 
-        if (data.IsDelayedDrop)
+        bool toPortable = PortableLocation.IsPortable(target.Destination);
+        bool fromPortable = data.Paths.Any(PortableLocation.IsPortable) ||
+            (data.IsVirtual && _localDragSource is not null && _localDragSource.IsPortableLocation);
+        if (toPortable && (!PortableLocation.CanWriteTo(target.Destination) || fromPortable))
+            return 0;
+        if (fromPortable && !data.Paths.All(PortableLocation.CanModify))
+            return 0;
+        if (data.IsDelayedDrop || data.IsVirtual || toPortable || fromPortable)
         {
-            // Delayed rendering (Chromium / New Outlook): allow copy if destination is eligible
-            if ((GetKeyState(0x12) & 0x8000) != 0 || (keys & 4) != 0) // Alt(link) or Shift(move)
-                effect = 0;
-            else
-                effect = (allowed & 1u) != 0 ? 1u : 0u; // DROPEFFECT_COPY only
-        }
-        else if (data.IsVirtual)
-        {
+            // Virtual items and portable transfers use the copy effect.
             if ((GetKeyState(0x12) & 0x8000) != 0 || (keys & 4) != 0) // Alt(link) or Shift(move)
                 effect = 0;
             else

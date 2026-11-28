@@ -103,6 +103,7 @@ foreach($arch in @('arm64','x64')){
  }
  foreach($required in @('DirTrail.exe','DirTrail.dll','DirTrail.runtimeconfig.json','DirTrail.pri','coreclr.dll','Assets\DirTrail.ico','Assets\DirTrail-Manual.html',
    'DirTrail.PdfWorker.exe','DirTrail.PdfWorker.dll','DirTrail.PdfWorker.deps.json','DirTrail.PdfWorker.runtimeconfig.json',
+   'licenses\dotnet-runtime\LICENSE.TXT','licenses\dotnet-runtime\THIRD-PARTY-NOTICES.TXT',
    'PdfOxide.dll','pdf_oxide.dll','OfficeOxide.dll','office_oxide.dll','licenses\office-oxide\NOTICE','licenses\pdf-oxide\NOTICE','licenses\pdf-oxide\LICENSE-DejaVu')){
   if(!(Test-Path -LiteralPath (Join-Path $publish $required))){throw "Missing deployment file ($arch): $required"}
  }

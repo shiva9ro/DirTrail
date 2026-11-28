@@ -487,7 +487,10 @@ public static partial class ShellCopyService
             try
             {
                 string source = _movingSources.TryGetValue(item, out var original) ? original : ItemPath(item);
-                AppLog.Write("file-operation-item", $"phase=post-transfer id={_status:N} source={source} hr=0x{hr:X8} created={created != IntPtr.Zero}");
+                if (AppLog.DetailedLogging)
+                    AppLog.Write("file-operation-item", $"phase=post-transfer id={_status:N} source={source} hr=0x{hr:X8} created={created != IntPtr.Zero}");
+                else if (hr < 0)
+                    AppLog.Write("file-operation", $"phase=post-transfer id={_status:N} hr=0x{hr:X8}");
                 if (hr < 0 && _status is { } id)
                     OperationCenter.Issue(id, $"処理できなかった項目: {source} (0x{hr:X8})");
                 if (!_sources.Contains(source)) return 0;

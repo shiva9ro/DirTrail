@@ -15,7 +15,7 @@ public sealed partial class FilePane
     private readonly ObservableCollection<DateGroup> _dateGroups = new();
     private DateTime GroupDate(FileItem item) => _sortColumn switch { "Modified" => item.Modified, "Deleted" => item.Deleted, _ => item.Created };
 
-    public sealed class DateGroup : ObservableCollection<FileItem>
+    public sealed class DateGroup : BulkObservableCollection<FileItem>
     {
         public int Key { get; }
         public string Title { get; }
@@ -30,7 +30,7 @@ public sealed partial class FilePane
         SaveFolderViewSettings();
     }
 
-    private void UpdateDateGroups()
+    private void UpdateDateGroups(bool replaceSortedGroupRows = false)
     {
         if (!GroupByCreated)
         {
@@ -46,7 +46,11 @@ public sealed partial class FilePane
             {
                 if (!previous.TryGetValue(group.Key, out var existing))
                     return new DateGroup(group.Key, UiText.DateGroupTitle(group.Key), group);
-                CollectionReconciler.Apply(existing, group.ToArray());
+                if (replaceSortedGroupRows)
+                {
+                    if (!existing.SequenceEqual(group)) existing.ReplaceAll(group);
+                }
+                else CollectionReconciler.Apply(existing, group.ToArray());
                 return existing;
             }).ToArray();
         CollectionReconciler.Apply(_dateGroups, groups);

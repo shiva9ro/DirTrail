@@ -41,7 +41,10 @@ internal static class MenuDiscoveryStore
         try { await LoadAsync(); return new((MenuCandidate[])_known!.Legacy.Clone(), (MenuCandidate[])_known.Modern.Clone()); }
         finally { Gate.Release(); }
     }
-    internal static async Task RememberAsync(bool modern, IEnumerable<MenuCandidate> entries)
+    internal static Task RememberModernAsync(IEnumerable<MenuCandidate> entries) => RememberAsync(entries, modern: true);
+    internal static Task RememberLegacyAsync(IEnumerable<MenuCandidate> entries) => RememberAsync(entries, modern: false);
+
+    private static async Task RememberAsync(IEnumerable<MenuCandidate> entries, bool modern)
     {
         var candidates = entries.ToArray();
         if (candidates.Length == 0) return;
@@ -53,15 +56,20 @@ internal static class MenuDiscoveryStore
             var merged = Merge(previous, candidates);
             if (previous.SequenceEqual(merged)) return;
             _known = modern ? _known! with { Modern = merged } : _known! with { Legacy = merged };
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                string temporary = FilePath + ".tmp";
-                await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(_known));
-                File.Move(temporary, FilePath, true);
-            }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
+            await PersistAsync();
         }
         finally { Gate.Release(); }
+    }
+
+    private static async Task PersistAsync()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            string temporary = FilePath + ".tmp";
+            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(_known));
+            File.Move(temporary, FilePath, true);
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
     }
 }

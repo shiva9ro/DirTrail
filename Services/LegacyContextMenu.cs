@@ -19,7 +19,7 @@ internal static partial class LegacyContextMenu
             return null;
         return Array.Find(entries, entry => entry.Verb.Equals("opencontaining", StringComparison.OrdinalIgnoreCase));
     }
-    internal static async System.Threading.Tasks.Task<Entry[]> GetEntriesAsync(string[] paths, bool backgroundSubmenu = false)
+    internal static System.Threading.Tasks.Task<Entry[]> GetEntriesAsync(string[] paths, bool backgroundSubmenu = false)
     {
         var snapshot = (string[])paths.Clone();
         Entry[] Query()
@@ -28,10 +28,7 @@ internal static partial class LegacyContextMenu
             Show(snapshot, IntPtr.Zero, false, collected: entries);
             return entries.ToArray();
         }
-        var found = await (backgroundSubmenu ? ShellWorkLimits.SubmenuQueryAsync(Query) : ShellWorkLimits.QueryAsync(Query));
-        await MenuDiscoveryStore.RememberAsync(false,
-            System.Linq.Enumerable.Select(found, entry => new MenuCandidate(entry.Verb, entry.Title)));
-        return found;
+        return backgroundSubmenu ? ShellWorkLimits.SubmenuQueryAsync(Query) : ShellWorkLimits.QueryAsync(Query);
     }
     internal static System.Threading.Tasks.Task InvokePinnedAsync(string[] paths, IntPtr owner, string verb)
     {

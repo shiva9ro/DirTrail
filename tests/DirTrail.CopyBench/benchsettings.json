@@ -1,8 +1,8 @@
 {
   "localSource": "%TEMP%\\DirTrail_CopyBench\\source",
   "localDestination": "%TEMP%\\DirTrail_CopyBench\\destination",
-  "uncSource": "\\\\192.168.1.253\\share\\DirTrail_CopyBench\\source",
-  "uncDestination": "\\\\192.168.1.253\\share\\DirTrail_CopyBench\\destination",
+  "uncSource": "\\\\server.example.invalid\\share\\DirTrail_CopyBench\\source",
+  "uncDestination": "\\\\server.example.invalid\\share\\DirTrail_CopyBench\\destination",
   "pcp": "%USERPROFILE%\\.cargo\\bin\\pcp.exe",
   "results": "%USERPROFILE%\\Downloads\\DirTrail_CopyBench_Results",
   "parallelism": 8,

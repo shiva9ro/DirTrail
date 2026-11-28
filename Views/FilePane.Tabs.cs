@@ -114,7 +114,7 @@ public sealed partial class FilePane
             if (next.Items is not null) _directoryItems.AddRange(next.Items);
             _selectionAfterRefresh = next.Selection;
             ApplySort();
-            PathBox.Text = next.Path; UpdateAddressCrumbs();
+            UpdateAddressCrumbs();
             PaneTitle.Text = target.Header?.ToString() ?? next.Path;
             SetTabSelection(target);
             BackButton.IsEnabled = _history.BackTarget is not null;

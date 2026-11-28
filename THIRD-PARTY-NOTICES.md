@@ -3,10 +3,14 @@
 DirTrail本体のコード・資料は、別途の表示があるものを除き[MIT](LICENSE)です。依存製品のライセンスをMITへ変更するものではありません。
 
 ## Windows / .NET
-WinUI 3とWindows App SDKを利用します。復元したMicrosoft.WindowsAppSDK 2.5.1の配布条件と第三者表示を原文のまま保管しています。
+WinUI 3とWindows App SDKを利用します。配布物にMicrosoft.WindowsAppSDK 2.5.1の配布条件と第三者表示を原文のまま収録しています。
 
 - [Microsoft Windows App SDK license](licenses/windows-app-sdk-2.5.1/license.txt)
 - [Microsoft Windows App SDK third-party notices](licenses/windows-app-sdk-2.5.1/NOTICE.txt)
+- WebView2 SDK 1.0.3719.77の [ライセンス](licenses/webview2-1.0.3719.77/LICENSE.txt) と [第三者表示](licenses/webview2-1.0.3719.77/NOTICE.txt)
+- System.Numerics.Tensors 9.0.0の [ライセンス](licenses/system-numerics-tensors-9.0.0/LICENSE.TXT) と [第三者表示](licenses/system-numerics-tensors-9.0.0/THIRD-PARTY-NOTICES.TXT)
+
+.NETランタイムをアプリ本体に同梱する配布物には、同梱版のランタイムパックから `LICENSE.TXT` と `THIRD-PARTY-NOTICES.TXT` を `licenses/dotnet-runtime/` に収録します。
 
 
 SDKリポジトリのソースライセンスと、NuGet配布物の利用条件は区別してください。上記2文書だけで全依存物の表示が完結するという意味ではありません。.NETランタイムや依存DLLを含む配布物では、実際に収録した各コンポーネントのライセンス・通知を維持してください。
@@ -46,11 +50,10 @@ PdfOxideのWindows x64・ARM64 DLLに埋め込まれているDejaVu Sans / DejaV
 - 推移依存の [Microsoft.Management.Infrastructure 3.0.0](https://www.nuget.org/packages/Microsoft.Management.Infrastructure/3.0.0) の [ライセンス](licenses/robosharp/LICENSE-Microsoft.Management.Infrastructure)
 
 ## 外部ツール
-現在のソースツリーには以下の実行ファイルを同梱していません。利用者が用意したツールを別プロセスとして呼び出します。
+Store提出版にはripgrepとzoxideの実行ファイルを同梱します。いずれも別プロセスとして実行します。
 
-- [ripgrep](https://github.com/BurntSushi/ripgrep): MIT OR Unlicense。
-- [Office Oxide](https://github.com/yfedoseev/office_oxide): ローカルのoffice_oxide / office_oxide_cli 0.1.15はMIT OR Apache-2.0。
-- [zoxide](https://github.com/ajeetdsouza/zoxide/blob/main/LICENSE): MIT。同梱する Windows ARM64・x64 版は [上流 PR #1277 のビルド](https://github.com/shiva9ro/zoxide/releases/tag/v0.10.0-pr1277) です。同梱の LICENSE と SOURCE.txt にライセンスおよびビルド元を記載しています。
+- [ripgrep](https://github.com/BurntSushi/ripgrep): MIT OR Unlicense。同梱先の `Tools/<CPU>/ripgrep/` に `COPYING`、`LICENSE-MIT`、`UNLICENSE` を収録しています。
+- [zoxide](https://github.com/ajeetdsouza/zoxide/blob/main/LICENSE): MIT。同梱する Windows ARM64・x64 版は、shiva9roによるUNC対応修正を含む [v0.10.0-pr1277](https://github.com/shiva9ro/zoxide/releases/tag/v0.10.0-pr1277) です。`Tools/<CPU>/zoxide/` に `LICENSE` と `SOURCE.txt` を収録しています。
 
 外部プロセスであることだけを理由に、ツール自体の再配布条件を免除されたとは扱いません。
 

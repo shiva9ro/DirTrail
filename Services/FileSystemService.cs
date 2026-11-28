@@ -15,10 +15,8 @@ public class FileSystemService
         }
         // Reuse metadata cached by enumeration; never query each path a second time.
         var root = new DirectoryInfo(path);
-        foreach (var info in root.EnumerateDirectories())
-            if (ReadEntry(info) is { } directory) yield return directory;
-        foreach (var info in root.EnumerateFiles())
-            if (ReadEntry(info) is { } file) yield return file;
+        foreach (var info in root.EnumerateFileSystemInfos())
+            if (ReadEntry(info) is { } entry) yield return entry;
     }
 
     private static FileItem? ReadEntry(FileSystemInfo info)

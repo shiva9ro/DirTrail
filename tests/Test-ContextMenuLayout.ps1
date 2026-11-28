@@ -1,5 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
-$sources = 'ContextMenuLayout.cs','WindowPlacementSettings.cs','AppPreferences.cs' | ForEach-Object { Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw }
+$sources = @('ContextMenuLayout.cs','WindowPlacementSettings.cs','AppPreferences.cs','SearchConditions.cs' | ForEach-Object { Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw })
+$searchSource = Get-Content -LiteralPath "$PSScriptRoot/../Services/FileSearch.Coordinator.cs" -Raw
+$sources += [regex]::Match($searchSource, '(?ms)^internal enum SearchMode\b.*?(?=^internal static partial class FileSearch\b)').Value
 $usings = [regex]::Matches(($sources -join "`n"), '(?m)^using .*;') | ForEach-Object Value | Sort-Object -Unique
 $body = ($sources | ForEach-Object { $_ -replace '(?m)^using .*;\r?\n','' -replace 'namespace DirTrail.Services;','' }) -join "`n"
 $source = ($usings -join "`n") + "`nnamespace DirTrail.Services;`n" + $body
@@ -14,12 +16,29 @@ public static class MenuChecks
             restored.HiddenModernCommands != prefs.HiddenModernCommands || restored.ModernCommandOrder != prefs.ModernCommandOrder ||
             !System.Linq.Enumerable.SequenceEqual(restored.PinnedLegacyVerbs, prefs.PinnedLegacyVerbs))
             throw new Exception("Menu persistence failed");
-        if (ContextMenuLayout.Parse(null).Length != 14) throw new Exception("Default menu lost commands");
+        var defaultOrder = ContextMenuLayout.Parse(null);
+        if (defaultOrder.Length != 15 || !defaultOrder.Take(2).SequenceEqual(new[] { "open", "open-with" }))
+            throw new Exception("Default menu must place Open with after Open");
         if (ContextMenuLayout.Parse("").Length != 0) throw new Exception("Empty selection ignored");
         if (string.Join(",", ContextMenuLayout.Parse("delete,unknown,copy,delete")) != "delete,copy") throw new Exception("Order or validation failed");
         foreach (var entry in ContextMenuLayout.Commands)
             if (ContextMenuLayout.IdForLabel(entry.Label) != entry.Id) throw new Exception("Label mapping failed");
         if (ContextMenuLayout.IdForLabel("Windowsの旧メニュー") != null) throw new Exception("Shell menu captured");
+        foreach (string verb in new[] { "COPY", "delete", "properties", "copyaspath", "session-command:42", "" })
+            if (ContextMenuLayout.CanPinLegacyCommand(verb)) throw new Exception($"Unexpected pin candidate: {verb}");
+        if (!ContextMenuLayout.CanPinLegacyCommand("SevenZipCompressToZip") ||
+            ContextMenuLayout.LegacyPinLabelKey("sevenZIPcompressTOzip") != "LegacyPin7ZipToZip" ||
+            !ContextMenuLayout.CanPinLegacyCommand("OpenFileLocation"))
+            throw new Exception("Known Shell operations failed pin discovery");
+        var oldSettings = System.Text.Json.JsonSerializer.Deserialize<AppPreferences>(
+            """{"PinnedLegacyVerbs":["SevenZipCompressToZip"]}""")!;
+        if (!oldSettings.PinnedLegacyVerbs.SequenceEqual(new[] { "SevenZipCompressToZip" }) || oldSettings.PinnedLegacyLabels.Count != 0)
+            throw new Exception("Old pins could not be read");
+        oldSettings.PinnedLegacyLabels["SevenZipCompressToZip"] = "Personal ZIP action";
+        var updated = System.Text.Json.JsonSerializer.Deserialize<AppPreferences>(
+            System.Text.Json.JsonSerializer.Serialize(oldSettings))!;
+        if (updated.PinnedLegacyLabels["SevenZipCompressToZip"] != "Personal ZIP action")
+            throw new Exception("A user-defined title was not saved");
     }
 }
 '@

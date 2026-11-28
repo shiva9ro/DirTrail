@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
-$files = @('OleStaWork.cs', 'ShellWorkLimits.cs', 'LegacyContextMenu.cs')
+$files = @('OleStaWork.cs', 'ShellWorkLimits.cs', 'LegacyContextMenu.cs', 'LegacyContextMenu.Session.cs', 'LegacyContextMenu.RestoreDialog.cs')
 $usings = [Collections.Generic.HashSet[string]]::new()
 $parts = foreach ($file in $files) {
     $text = Get-Content (Join-Path $PSScriptRoot "../Services/$file") -Raw
@@ -14,8 +14,10 @@ internal static class ShellProperties {
  internal static Task ShowAsync(string[] paths, IntPtr owner) => throw new InvalidOperationException("Unexpected property window");
 }
 internal static class AppLog {
+ internal static bool DetailedLogging => false;
  internal static void Write(string category, string message, Exception? error = null) {}
 }
+internal static class UiText { internal static string Get(string key) => key; }
 internal sealed record MenuCandidate(string Id, string Title);
 internal static class MenuDiscoveryStore {
  internal static Task RememberAsync(bool modern, System.Collections.Generic.IEnumerable<MenuCandidate> items) => Task.CompletedTask;

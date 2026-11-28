@@ -62,6 +62,8 @@ public sealed partial class MainWindow
         LeftPane.RefreshFileNames(); RightPane.RefreshFileNames();
         OperationCenter.ApplyRetention(_preferences.CompletedOperationLimit);
         LeftPane.PinnedLegacyVerbs = RightPane.PinnedLegacyVerbs = _preferences.PinnedLegacyVerbs;
+        LeftPane.PinnedLegacyLabels = RightPane.PinnedLegacyLabels = new System.Collections.Generic.Dictionary<string, string>(
+            _preferences.PinnedLegacyLabels, StringComparer.OrdinalIgnoreCase);
         LeftPane.ContextMenuCommands = RightPane.ContextMenuCommands = _preferences.ContextMenuCommands;
         LeftPane.NewItemOrder = RightPane.NewItemOrder = _preferences.NewItemOrder;
         LeftPane.HiddenModernCommands = RightPane.HiddenModernCommands = _preferences.HiddenModernCommands;
@@ -432,72 +434,66 @@ public sealed partial class MainWindow
                     .Concat(_preferences.ModernCommandOrder.Split(',', StringSplitOptions.RemoveEmptyEntries)));
             var knownMenus = await MenuDiscoveryStore.ReadAsync();
             var legacyRows = new StackPanel { Spacing = 4 };
-            var legacyChosen = _preferences.PinnedLegacyVerbs.ToList();
-            foreach (string verb in legacyChosen.Concat(knownMenus.Legacy.Select(item => item.Id)).Distinct(StringComparer.OrdinalIgnoreCase))
+            var legacyChosen = _preferences.PinnedLegacyVerbs.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            void AddLegacyCandidates(System.Collections.Generic.IEnumerable<MenuCandidate> candidates)
             {
-                string title = knownMenus.Legacy.FirstOrDefault(item => item.Id.Equals(verb, StringComparison.OrdinalIgnoreCase))?.Title ?? UiText.Get("LegacyUnknown");
-                legacyRows.Children.Add(new CheckBox { Content = title, Tag = verb,
-                    IsChecked = legacyChosen.Contains(verb, StringComparer.OrdinalIgnoreCase) });
-            }
-            var loadLegacy = new Button { Content = UiText.Get("AddDynamicCommands") };
-            var scanLegacy = new Button { Content = UiText.Get("LoadLegacyCommands") };
-            var dynamicLegacy = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            scanLegacy.Click += async (_, _) =>
-            {
-                scanLegacy.IsEnabled = false;
-                loadLegacy.IsEnabled = false;
-                try
+                foreach (var entry in candidates.Where(entry => ContextMenuLayout.CanPinLegacyCommand(entry.Id)))
                 {
-                    var result = await LegacyMenuCatalog.ReadAsync();
-                    // Preserve names learned from an actual Shell menu in preference to registry fallbacks.
-                    var saved = await MenuDiscoveryStore.ReadAsync();
-                    var candidates = MenuDiscoveryStore.Merge(result.Commands, saved.Legacy);
-                    await MenuDiscoveryStore.RememberAsync(false, candidates);
-                    foreach (var entry in candidates)
-                    {
-                        var row = legacyRows.Children.OfType<CheckBox>().FirstOrDefault(c =>
-                            string.Equals(c.Tag as string, entry.Id, StringComparison.OrdinalIgnoreCase));
-                        if (row is null) legacyRows.Children.Add(new CheckBox { Content = entry.Title, Tag = entry.Id,
-                            IsChecked = legacyChosen.Contains(entry.Id, StringComparer.OrdinalIgnoreCase) });
-                        else row.Content = entry.Title;
-                    }
-                    dynamicLegacy.Text = UiText.Format("LegacyCounts", result.Commands.Length, result.DynamicExtensions.Length)
-                        + (result.Skipped > 0 ? UiText.Format("UnreadableCount", result.Skipped) : "")
-                        + UiText.Get("DynamicPrefix") + string.Join("、", result.DynamicExtensions)
-                        + UiText.Get("DynamicHelp");
-                    AppLog.Write("legacy-discovery", $"commands={result.Commands.Length} handlers={result.DynamicExtensions.Length} skipped={result.Skipped}");
+                    var existing = legacyRows.Children.OfType<CheckBox>().FirstOrDefault(row =>
+                        string.Equals((string)row.Tag, entry.Id, StringComparison.OrdinalIgnoreCase));
+                    if (existing is not null) existing.Content = entry.Title;
+                    else legacyRows.Children.Add(new CheckBox { Content = entry.Title, Tag = entry.Id,
+                        IsChecked = legacyChosen.Contains(entry.Id) });
                 }
-                catch (Exception ex) { dynamicLegacy.Text = UiText.Get("LoadCommandsFailed") + UiText.ErrorMessage(ex.Message); AppLog.Write("legacy-discovery", "failed", ex); }
-                finally { scanLegacy.IsEnabled = true; loadLegacy.IsEnabled = true; refreshSettingsHooks(); }
-            };
-            var legacyNote = new TextBlock {
-                Text = UiText.Get("LegacyPinsHelp"),
-                TextWrapping = TextWrapping.Wrap };
+            }
+
+            AddLegacyCandidates(MenuDiscoveryStore.Merge(
+                _preferences.PinnedLegacyVerbs.Select(verb => new MenuCandidate(verb,
+                    _preferences.PinnedLegacyLabels.TryGetValue(verb, out var label) && !string.IsNullOrWhiteSpace(label)
+                        ? label : Views.FilePane.DefaultLegacyPinLabel(verb))), knownMenus.Legacy));
+
+            var scanLegacy = new Button { Content = UiText.Get("LoadLegacyCommands") };
+            var loadLegacy = new Button { Content = UiText.Get("AddDynamicCommands") };
+            var dynamicLegacy = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var legacyNote = new TextBlock { Text = UiText.Get("LegacyPinsHelp"), TextWrapping = TextWrapping.Wrap };
             extensionPanel.Children.Add(new TextBlock { Text = UiText.Get("PinnedLegacy"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             extensionPanel.Children.Add(legacyNote);
             extensionPanel.Children.Add(scanLegacy);
             extensionPanel.Children.Add(dynamicLegacy);
             extensionPanel.Children.Add(loadLegacy);
             extensionPanel.Children.Add(legacyRows);
-            loadLegacy.Click += async (_, _) =>
+
+            async Task LoadLegacyCandidatesAsync(TextBlock status, Func<Task> load)
             {
-                loadLegacy.IsEnabled = false;
-                try
-                {
-                    var entries = await ActivePane.GetLegacyCustomizationEntriesAsync();
-                    foreach (var entry in entries)
-                    {
-                        var existing = legacyRows.Children.OfType<CheckBox>()
-                            .FirstOrDefault(row => string.Equals((string)row.Tag, entry.Verb, StringComparison.OrdinalIgnoreCase));
-                        if (existing is not null) existing.Content = entry.Title;
-                        else legacyRows.Children.Add(new CheckBox { Content = entry.Title, Tag = entry.Verb, IsChecked = false });
-                    }
-                    legacyNote.Text = entries.Length == 0 ? UiText.Get("NoNewCommands")
-                        : UiText.Get("PinnedLegacyHelp");
-                }
-                catch (Exception ex) { legacyNote.Text = UiText.Get("LoadCommandsFailed") + UiText.ErrorMessage(ex.Message); }
-                finally { loadLegacy.IsEnabled = true; refreshSettingsHooks(); }
-            };
+                scanLegacy.IsEnabled = loadLegacy.IsEnabled = false;
+                status.Text = UiText.Get("Loading");
+                try { await load(); }
+                catch (Exception ex) { status.Text = UiText.Get("LoadCommandsFailed") + UiText.ErrorMessage(ex.Message); }
+                finally { scanLegacy.IsEnabled = loadLegacy.IsEnabled = true; refreshSettingsHooks(); }
+            }
+
+            scanLegacy.Click += async (_, _) => await LoadLegacyCandidatesAsync(dynamicLegacy, async () =>
+            {
+                var result = await LegacyMenuCatalog.ReadAsync();
+                var saved = await MenuDiscoveryStore.ReadAsync();
+                var candidates = MenuDiscoveryStore.Merge(result.Commands, saved.Legacy);
+                await MenuDiscoveryStore.RememberLegacyAsync(candidates);
+                AddLegacyCandidates(candidates);
+                dynamicLegacy.Text = UiText.Format("LegacyCounts", result.Commands.Length, result.DynamicExtensions.Length)
+                    + (result.Skipped > 0 ? UiText.Format("UnreadableCount", result.Skipped) : "")
+                    + UiText.Get("DynamicPrefix") + string.Join("、", result.DynamicExtensions)
+                    + UiText.Get("DynamicHelp");
+                AppLog.Write("legacy-discovery", $"commands={result.Commands.Length} handlers={result.DynamicExtensions.Length} skipped={result.Skipped}");
+            });
+            loadLegacy.Click += async (_, _) => await LoadLegacyCandidatesAsync(legacyNote, async () =>
+            {
+                var entries = await ActivePane.GetLegacyCustomizationEntriesAsync();
+                var candidates = entries.Where(entry => ContextMenuLayout.CanPinLegacyCommand(entry.Verb))
+                    .Select(entry => new MenuCandidate(entry.Verb, entry.Title)).ToArray();
+                await MenuDiscoveryStore.RememberLegacyAsync(candidates);
+                AddLegacyCandidates(candidates);
+                legacyNote.Text = UiText.Get(candidates.Length == 0 ? "NoNewCommands" : "LegacyPinsHelp");
+            });
             panel.Children.Add(new TextBlock { Text = UiText.Get("ModernExtensions"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             panel.Children.Add(new TextBlock { Text = UiText.Get("ModernExtensionsHelp"), TextWrapping = TextWrapping.Wrap });
             var modernRows = new StackPanel { Spacing = 4 };
@@ -812,8 +808,10 @@ public sealed partial class MainWindow
                     var shownIds = modernRows.Children.OfType<Grid>().Select(row => (string)row.Tag).ToArray();
                     foreach (var row in modernRows.Children.OfType<Grid>())
                         if (((CheckBox)row.Children[0]).IsChecked == true) hiddenModern.Remove((string)row.Tag); else hiddenModern.Add((string)row.Tag);
-                    next = next with { PinnedLegacyVerbs = legacyRows.Children.OfType<CheckBox>()
-                        .Where(row => row.IsChecked == true).Select(row => (string)row.Tag).ToArray() };
+                    next = next with {
+                        PinnedLegacyVerbs = legacyRows.Children.OfType<CheckBox>()
+                            .Where(row => row.IsChecked == true).Select(row => (string)row.Tag).ToArray()
+                    };
                     next = next with { HiddenModernCommands = string.Join(",", hiddenModern.OrderBy(x => x)),
                         ModernCommandOrder = string.Join(",", shownIds.Concat(modernOrder.Where(id => !shownIds.Contains(id)))) };
                     bool changed = System.Text.Json.JsonSerializer.Serialize(next) != System.Text.Json.JsonSerializer.Serialize(_preferences);

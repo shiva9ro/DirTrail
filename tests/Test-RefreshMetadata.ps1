@@ -6,7 +6,7 @@ function As-NamespaceBlock([string]$source) {
     return 'namespace ' + $match.Groups[1].Value + " {`n" + $source.Remove($match.Index, $match.Length) + "`n}"
 }
 $code = "#nullable enable`n"
-foreach ($file in @('Models/FileItem.cs','Services/CollectionReconciler.cs','Services/DownloadDateGroups.cs','Views/FilePane.Grouping.cs')) {
+foreach ($file in @('Models/FileItem.cs','Models/BulkObservableCollection.cs','Services/CollectionReconciler.cs','Services/DownloadDateGroups.cs','Views/FilePane.Grouping.cs')) {
     $code += (As-NamespaceBlock (Get-Content (Join-Path $PSScriptRoot "../$file") -Raw)) + "`n"
 }
 $code += @'
@@ -78,7 +78,20 @@ namespace DirTrail.Views {
             pane._sortColumn="Created"; pane.UpdateDateGroups();
             if(pane._dateGroups.Single(g=>g.Key==2).Single()!=recycled)
                 throw new Exception("Recycle creation date grouping failed");
-            Console.WriteLine("PASS: metadata notifications, row identity, stable grouped view, addition/deletion and date bucket changes.");
+            var unchangedGroup = pane._dateGroups.Single(g=>g.Key==2);
+            int unchangedNotices = 0;
+            unchangedGroup.CollectionChanged += (_,_) => unchangedNotices++;
+            pane._items.Move(pane._items.IndexOf(c), pane._items.IndexOf(b));
+            int beforeSort = rowChanges;
+            pane.UpdateDateGroups(replaceSortedGroupRows: true);
+            if (!group.SequenceEqual(new[]{c,b}) || rowChanges != beforeSort + 1 || resets != 1 ||
+                unchangedNotices != 0 || !ReferenceEquals(group,pane._dateGroups.Single(g=>g.Key==1)) ||
+                !ReferenceEquals(view,pane.FileList.ItemsSource))
+                throw new Exception("Explicit sort must reset only the changed group's rows.");
+            pane.UpdateDateGroups(replaceSortedGroupRows: true);
+            if (rowChanges != beforeSort + 1 || resets != 1 || unchangedNotices != 0)
+                throw new Exception("Unchanged sort must not notify groups.");
+            Console.WriteLine("PASS: incremental metadata and row changes, stable groups/view, and one reset per explicitly reordered group.");
         }
     }
 }

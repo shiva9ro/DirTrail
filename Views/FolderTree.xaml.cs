@@ -345,7 +345,7 @@ public sealed partial class FolderTree : UserControl
                 n.Content is FolderEntry entry && SamePath(entry.Path, root));
             if (current == null)
             {
-                if (!await DirectoryWork.RunAsync(() => Directory.Exists(root)) || version != _followVersion) return;
+                if (!await DirectoryWork.RunAsync(() => Directory.Exists(root), network: NetworkLocation.IsNetwork(root)) || version != _followVersion) return;
                 current = Folder(root, unc ? root.TrimEnd('\\') : root, unc ? "network" : "folder");
                 section.Children.Add(current);
             }
@@ -394,7 +394,8 @@ public sealed partial class FolderTree : UserControl
         try
         {
             var folders = await DirectoryWork.RunAsync(() => Directory.EnumerateDirectories(entry.Path)
-                .OrderBy(System.IO.Path.GetFileName, StringComparer.CurrentCultureIgnoreCase).ToArray());
+                .OrderBy(System.IO.Path.GetFileName, StringComparer.CurrentCultureIgnoreCase).ToArray(),
+                network: NetworkLocation.IsNetwork(entry.Path));
             foreach (var folder in folders)
                 node.Children.Add(Folder(folder));
             _loaded.Add(node);

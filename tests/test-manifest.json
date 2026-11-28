@@ -7,6 +7,7 @@
   {
     "Name": "BulkCollection",
     "Group": "Safe",
+    "Runner": "VSTest",
     "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
   },
   {
@@ -22,7 +23,7 @@
   {
     "Name": "CopyUndo",
     "Group": "Integration",
-    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+    "Note": "通常CIでは -NonInteractiveUndo、-RobocopyOnly、-TestNetworkCopy を個別実行。引数なしの完全試験はWindowsの削除確認を表示することがある。"
   },
   {
     "Name": "DirectoryMonitor",
@@ -37,7 +38,7 @@
   {
     "Name": "Distribution",
     "Group": "Artifact",
-    "Note": "配布物の指定が必要。ビルド後に個別実行。"
+    "Note": "既存ZIP・MSIXは配布先フォルダーを指定。Store候補は -Release -StoreBundle で一括試験に追加できる。"
   },
   {
     "Name": "DownloadDateGroups",
@@ -47,6 +48,7 @@
   {
     "Name": "DropPolicy",
     "Group": "Safe",
+    "Runner": "VSTest",
     "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
   },
   {
@@ -80,6 +82,11 @@
     "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
   },
   {
+    "Name": "FolderLauncherCleanup",
+    "Group": "Integration",
+    "Note": "一時フォルダー、テスト用レジストリ照会、子プロセスを使い、復旧ヘルパーの後始末を検証。"
+  },
+  {
     "Name": "FolderSizes",
     "Group": "Fixture",
     "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
@@ -97,12 +104,28 @@
   {
     "Name": "IncrementalRefresh",
     "Group": "Safe",
+    "Runner": "VSTest",
     "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "InstalledAppSmoke",
+    "Group": "Integration",
+    "Note": "インストール済みMSIXを起動してGUI、クリップボード、ファイルを操作する。専用デスクトップで引数を指定して実行。"
+  },
+  {
+    "Name": "InstallerDependencies",
+    "Group": "Fixture",
+    "Note": "仮の配布ディレクトリでCPU別の依存パッケージ選択を検証。インストールは実行しない。"
   },
   {
     "Name": "LegacyMenu",
     "Group": "Integration",
     "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "LocalizationResources",
+    "Group": "Safe",
+    "Note": "日英のリソースキー、書式引数、ソースの参照先を静的に検証。"
   },
   {
     "Name": "ModernMenu",
@@ -228,6 +251,11 @@
     "Name": "WindowPlacement",
     "Group": "Safe",
     "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "WinUiDropData",
+    "Group": "Toolchain",
+    "Note": "一時コンソールをビルドし、WinRT DataPackageからのドロップデータ読み出しを検証。"
   },
   {
     "Name": "WorkplaceFixes",

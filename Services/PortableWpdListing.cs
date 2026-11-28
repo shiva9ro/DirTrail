@@ -7,14 +7,15 @@ using DirTrail.Models;
 
 namespace DirTrail.Services;
 internal sealed record PortableReadProgress(FileItem[] Items, int Skipped);
-internal sealed record PortableWpdEntry(string Id, string Name, string? Alias, bool IsDirectory, bool IsStorage);
+internal sealed record PortableWpdEntry(string Id, string Name, string? Alias, bool IsDirectory, bool IsStorage,
+    long? Size = null, DateTime Created = default, DateTime Modified = default);
 
 // Keeps native calls separate from paging/publication so failure and cancellation can be tested without a phone.
 internal static class PortableWpdListing
 {
     internal static (FileItem[] Items, int Skipped) Read(string path, Func<string?> next,
         Func<string, PortableWpdEntry> read, CancellationToken token,
-        IProgress<PortableReadProgress>? progress, Action heartbeat)
+        IProgress<PortableReadProgress>? progress, Action heartbeat, string? deviceId = null, long sessionId = 0)
     {
         var items = new List<FileItem>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -38,7 +39,10 @@ internal static class PortableWpdListing
                 if (string.IsNullOrWhiteSpace(entry.Name) || entry.Name is "." or ".." || entry.Name.IndexOfAny(new[] { '/', '\\', '\0' }) >= 0)
                     throw new IOException("端末が不正な項目名を返しました。");
                 if (!names.Add(entry.Name)) throw new IOException("端末が重複した項目名を返しました。誤操作を防ぐため読み込みを中止します。");
-                items.Add(new FileItem { Name = entry.Name, FullPath = PortableLocation.Child(path, entry.Name), IsDirectory = entry.IsDirectory });
+                items.Add(new FileItem { Name = entry.Name, FullPath = PortableLocation.Child(path, entry.Name),
+                    IsDirectory = entry.IsDirectory, Size = entry.IsDirectory ? 0 : entry.Size ?? -1,
+                    Created = entry.Created, Modified = entry.Modified,
+                    WpdObject = entry.IsDirectory || deviceId is null ? null : new(deviceId, sessionId, id) });
             }
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException &&
                 (ex.HResult == unchecked((int)0x80070490) || ex.HResult == unchecked((int)0x80070002) || ex.HResult == unchecked((int)0x80070005)))

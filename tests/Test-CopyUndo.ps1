@@ -1,18 +1,91 @@
-param([string]$ParentDirectory = (Join-Path $env:USERPROFILE 'Downloads'), [switch]$TestRecycle, [switch]$RobocopyOnly)
+[CmdletBinding(DefaultParameterSetName = 'Full')]
+param(
+    [string]$ParentDirectory = (Join-Path $env:USERPROFILE 'Downloads'),
+    [Parameter(ParameterSetName = 'Full')][switch]$TestRecycle,
+    [Parameter(Mandatory, ParameterSetName = 'Robocopy')][switch]$RobocopyOnly,
+    [Parameter(Mandatory, ParameterSetName = 'Network')][switch]$TestNetworkCopy,
+    [Parameter(Mandatory, ParameterSetName = 'NonInteractive')][switch]$NonInteractiveUndo
+)
 
 $ErrorActionPreference = 'Stop'
-$packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
-$framework = if ([Environment]::Version.Major -ge 10) { 'net10.0' } else { 'net8.0' }
-$robosharp = Join-Path $packages "robosharp/1.6.3/lib/$framework/RoboSharp.dll"
-if (-not (Test-Path -LiteralPath $robosharp)) { throw 'Run dotnet restore DirTrail.csproj before this test.' }
-[void][Reflection.Assembly]::LoadFrom($robosharp)
-$references = @(Get-ChildItem (Join-Path $PSHOME 'ref') -Filter '*.dll' | Select-Object -ExpandProperty FullName) + $robosharp
-$sources = @('ShellCopyService.cs','ShellCopyService.History.cs','ShellCopyService.RoboSharp.cs','NewItemService.cs','BlankOfficeDocument.cs','OperationCenter.cs') | ForEach-Object {
+if ($PSCmdlet.ParameterSetName -eq 'Full') {
+    Write-Warning 'The full undo test may show Windows Shell deletion confirmations for files in its test folder.'
+}
+[xml]$appProject = Get-Content -LiteralPath "$PSScriptRoot/../DirTrail.csproj" -Raw
+$robosharpVersion = $appProject.SelectSingleNode("//PackageReference[@Include='RoboSharp']").GetAttribute('Version')
+$sources = @('ShellCopyService.cs','ShellCopyService.History.cs','ShellCopyService.RoboSharp.cs','NetworkLocation.cs','NewItemService.cs','BlankOfficeDocument.cs','OperationCenter.cs') | ForEach-Object {
     $text = Get-Content (Join-Path $PSScriptRoot "../Services/$_") -Raw
+    if ($TestNetworkCopy -and $_ -eq 'ShellCopyService.RoboSharp.cs') {
+        # Exercise the network planning branch even when the test host has no SMB share.
+        $text = $text.Replace('NetworkLocation.IsNetwork(target)', 'true')
+    }
     "namespace DirTrail.Services {`n" + $text.Replace('namespace DirTrail.Services;','') + "`n}"
 }
 $checks = @'
 public static class UndoChecks {
+    public static void Main(string[] args)
+    {
+        string root = args[0];
+        Console.WriteLine($"Copy tests: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; fixtures: {root}");
+        switch (args[1])
+        {
+            case "noninteractive":
+                RunNonInteractiveUndo(root);
+                break;
+            case "network":
+                RunNetworkCopy(root);
+                break;
+            case "robocopy":
+                RunRobocopy(root, replay: false);
+                break;
+            case "full":
+            case "recycle":
+                Run(root, testRecycle: args[1] == "recycle");
+                RunRobocopy(root, replay: true);
+                break;
+            default:
+                throw new ArgumentException($"Unknown copy test mode: {args[1]}");
+        }
+    }
+
+    public static void RunNetworkCopy(string root) {
+        string source = Path.Combine(root, "source", "folder"), target = Path.Combine(root, "target");
+        string excluded = Path.Combine(source, "left", "同名 file.txt");
+        string included = Path.Combine(source, "right", "同名 file.txt");
+        string left = Path.Combine(target, "folder", "left");
+        string right = Path.Combine(target, "folder", "right");
+        Directory.CreateDirectory(Path.GetDirectoryName(excluded)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(included)!);
+        Directory.CreateDirectory(left);
+        Directory.CreateDirectory(right);
+        File.WriteAllText(excluded, "skip me");
+        File.WriteAllText(included, "copy me");
+        string old = Path.Combine(left, Path.GetFileName(excluded));
+        File.WriteAllText(old, "preserve me");
+        File.WriteAllText(Path.Combine(left, "destination-only.txt"), "destination only");
+        for (int i = 0; i < 20; i++)
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(excluded)!, $"f{i}.txt"), i.ToString());
+        int started = 0;
+        AppLog.OnRobocopy = () => started++;
+        AppLog.OnRoboFallback = () => throw new Exception("The filtered Robocopy job unexpectedly fell back.");
+        try {
+            using var locked = File.Open(excluded, FileMode.Open, FileAccess.Read, FileShare.None);
+            var copy = ShellCopyService.CopyAsync(new[] { source }, target, IntPtr.Zero);
+            OperationSnapshot? prompt = null;
+            if (!System.Threading.SpinWait.SpinUntil(() => copy.IsCompleted ||
+                (prompt = OperationCenter.Snapshot().FirstOrDefault(item => item.Prompt is not null)) is not null, 10000) ||
+                prompt?.Prompt?.Paths.SingleOrDefault() != old)
+                throw new Exception("Expected exactly one conflict from the destination listing.");
+            OperationCenter.Decide(prompt.Id, OperationDecision.Skip);
+            if (!copy.GetAwaiter().GetResult() || started != 1 || AppLog.CopyFile2Files != 0 ||
+                File.ReadAllText(old) != "preserve me" ||
+                File.ReadAllText(Path.Combine(right, Path.GetFileName(included))) != "copy me" ||
+                File.ReadAllText(Path.Combine(left, "destination-only.txt")) != "destination only" ||
+                Directory.GetFiles(left).Length != 22)
+                throw new Exception("Filtered network copy did not preserve the exact transfer plan.");
+        } finally { AppLog.OnRobocopy = AppLog.OnRoboFallback = null; }
+        Console.WriteLine("PASS: bulk destination lookup, exact full-path exclusions, same basename in another directory and locked skipped source.");
+    }
     public static void RunRobocopy(string root, bool replay) {
         var failure = new IOException("reported by service");
         Guid failed = OperationCenter.Begin("コピー", Array.Empty<string>(), null);
@@ -113,15 +186,49 @@ public static class UndoChecks {
                     throw new Exception("Destination did not respect the confirmation decision");
         }
         File.WriteAllText(Path.Combine(folderTarget, "folder", "nested.txt"), "preserve destination");
+        string destinationOnly = Path.Combine(folderTarget, "folder", "destination-only.txt");
+        File.WriteAllText(destinationOnly, "keep");
+        Directory.CreateDirectory(Path.Combine(nested, "new-empty"));
         var mixed = ShellCopyService.CopyAsync(new[] { nested, inputs[0] }, folderTarget, IntPtr.Zero);
+        OperationSnapshot? mergePrompt = null;
         if (!System.Threading.SpinWait.SpinUntil(() => mixed.IsCompleted ||
-            OperationCenter.Snapshot().Any(item => item.Prompt is not null), 10000) ||
-            !mixed.IsCompleted || !mixed.GetAwaiter().GetResult() ||
-            File.ReadAllText(Path.Combine(folderTarget, "folder", "nested.txt")) != "preserve destination" ||
+            (mergePrompt = OperationCenter.Snapshot().FirstOrDefault(item => item.Prompt is not null)) is not null, 10000) ||
+            mergePrompt?.Prompt?.Paths.SingleOrDefault() != Path.Combine(folderTarget, "folder", "nested.txt"))
+            throw new Exception("Folder merge must prompt for the conflicting child file");
+        OperationCenter.Decide(mergePrompt!.Id, OperationDecision.Proceed);
+        if (!mixed.GetAwaiter().GetResult() ||
+            File.ReadAllText(Path.Combine(folderTarget, "folder", "nested.txt")) != "nested" ||
+            File.ReadAllText(destinationOnly) != "keep" ||
+            !Directory.Exists(Path.Combine(folderTarget, "folder", "new-empty")) ||
             File.ReadAllText(Path.Combine(folderTarget, "日本語.txt")) != "first" ||
-            !OperationCenter.Snapshot().Any(item => item.Issues?.Any(issue => issue.Kind == OperationIssueKind.Unsupported &&
-                issue.Message.Contains("CopyUnsupportedConflict")) == true))
-            throw new Exception("Folder conflict should be skipped while the unrelated file is copied");
+            !Directory.Exists(Path.Combine(folderTarget, "folder", "empty")))
+            throw new Exception("Folder merge must replace approved files and preserve the destination tree");
+        if (replay) {
+            ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
+            if (File.ReadAllText(Path.Combine(folderTarget, "folder", "nested.txt")) != "nested" ||
+                File.ReadAllText(destinationOnly) != "keep" ||
+                Directory.Exists(Path.Combine(folderTarget, "folder", "new-empty")) ||
+                File.Exists(Path.Combine(folderTarget, "日本語.txt")))
+                throw new Exception("Undo must only remove new items from the merged destination");
+        }
+        string skipTarget = Path.Combine(root, "skip-merge");
+        string skipFolder = Path.Combine(skipTarget, "folder");
+        Directory.CreateDirectory(skipFolder);
+        string oldChild = Path.Combine(skipFolder, "nested.txt");
+        File.WriteAllText(oldChild, "keep on skip");
+        using (File.Open(Path.Combine(nested, "nested.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var merge = ShellCopyService.CopyAsync(new[] { nested }, skipTarget, IntPtr.Zero);
+            mergePrompt = null;
+            if (!System.Threading.SpinWait.SpinUntil(() => merge.IsCompleted ||
+                (mergePrompt = OperationCenter.Snapshot().FirstOrDefault(item => item.Prompt is not null)) is not null, 10000) ||
+                mergePrompt?.Prompt?.Paths.SingleOrDefault() != oldChild)
+                throw new Exception("Expected an overwrite prompt for the nested file");
+            OperationCenter.Decide(mergePrompt!.Id, OperationDecision.Skip);
+            if (!merge.GetAwaiter().GetResult() || File.ReadAllText(oldChild) != "keep on skip" ||
+                !Directory.Exists(Path.Combine(skipFolder, "new-empty")))
+                throw new Exception("Skipping a nested conflict must not read that file or skip unrelated items");
+        }
         Console.WriteLine("PASS: RoboSharp and CopyFile2 copy, progress, cleanup, and batch conflict decisions.");
     }
     private static System.Threading.Tasks.Task Restore(string recyclePath, IntPtr owner) {
@@ -166,20 +273,8 @@ public static class UndoChecks {
         ShellCopyService.CopyAsync(new[]{file},source,IntPtr.Zero).GetAwaiter().GetResult();
         ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
         if(Directory.GetFiles(source).Length!=1 || !File.Exists(file)) throw new Exception("Duplicate undo failed");
-        string movedTo = Path.Combine(root,"moved"); Directory.CreateDirectory(movedTo);
-        ShellCopyService.MoveAsync(new[]{file,folder},movedTo,IntPtr.Zero).GetAwaiter().GetResult();
-        if(ShellCopyService.HistoryAction(false, out _)!="移動") throw new Exception("Move history missing");
-        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
-        if(!File.Exists(file) || !Directory.Exists(folder) || File.Exists(Path.Combine(movedTo,"sample.txt"))) throw new Exception("Move undo failed");
-        ShellCopyService.UndoCopyAsync(IntPtr.Zero,true).GetAwaiter().GetResult();
-        if(File.Exists(file) || !File.Exists(Path.Combine(movedTo,"sample.txt"))) throw new Exception("Move redo failed");
-        File.WriteAllText(file,"new occupant");
-        refused=false;
-        try { ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult(); } catch(IOException) { refused=true; }
-        if(!refused || File.ReadAllText(file)!="new occupant") throw new Exception("Move undo overwrote new file");
-        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
-        if(!Directory.Exists(folder)) throw new Exception("Remaining move history was lost");
-        if(ShellCopyService.HistoryAction(false, out _)!=null) throw new Exception("Unavailable history must not prompt");
+        string movedTo = Path.Combine(root, "moved");
+        CheckMoveHistory(file, folder, movedTo);
         string stackSource = Path.Combine(root,"stack-source"), stackTarget = Path.Combine(root,"stack-target");
         Directory.CreateDirectory(stackSource); Directory.CreateDirectory(stackTarget);
         for(int i=0;i<21;i++) {
@@ -209,9 +304,91 @@ public static class UndoChecks {
         ShellCopyService.UndoCopyAsync(IntPtr.Zero,true).GetAwaiter().GetResult();
         if(!File.Exists(Path.Combine(movedTo,"branch.txt")) || File.Exists(branchCopy)) throw new Exception("Copy/move chain redo failed");
         Console.WriteLine("PASS: 20-level cap, LIFO undo/redo, redo branch invalidation, copy/move chain.");
-        Console.WriteLine("PASS: file/folder move undo/redo, occupied-origin protection, history availability.");
         Console.WriteLine("PASS: copy undo, redo, changed-target refusal, collision-renamed duplicate undo.");
 
+        CheckDirectoryHistory(source);
+        string text = NewItemService.CreateAsync(source, "undo-create.txt", false).GetAwaiter().GetResult();
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
+        if (File.Exists(text)) throw new Exception("Text creation undo failed");
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero, true).GetAwaiter().GetResult();
+        if (new FileInfo(text).Length != 0) throw new Exception("Text creation redo failed");
+        Console.WriteLine("PASS: file creation undo/redo.");
+        if (testRecycle) CheckRecycleHistory(source);
+    }
+
+    public static void RunNonInteractiveUndo(string root)
+    {
+        string source = Path.Combine(root, "source");
+        string folder = Path.Combine(source, "folder");
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(source, "sample.txt");
+        File.WriteAllText(file, "test");
+        File.WriteAllText(Path.Combine(folder, "child.txt"), "child");
+        CheckMoveHistory(file, folder, Path.Combine(root, "moved"));
+        CheckDirectoryHistory(source);
+
+        string copyTarget = Path.Combine(root, "copied");
+        Directory.CreateDirectory(copyTarget);
+        if (!ShellCopyService.CopyAsync(new[] { file }, copyTarget, IntPtr.Zero).GetAwaiter().GetResult() ||
+            ShellCopyService.HistoryAction(false, out _) != "コピー")
+            throw new Exception("Copy history missing.");
+        string copiedFile = Path.Combine(copyTarget, Path.GetFileName(file));
+        File.WriteAllText(copiedFile, "copy changed after the operation");
+        bool refused = false;
+        try { ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult(); }
+        catch (IOException) { refused = true; }
+        if (!refused || File.ReadAllText(file) != "new occupant" ||
+            File.ReadAllText(copiedFile) != "copy changed after the operation" ||
+            ShellCopyService.HistoryAction(true, out _) is not null)
+            throw new Exception("Undo changed a modified copy or the source, or added redo history.");
+        Console.WriteLine("PASS: copy undo refused a modified destination and preserved both files.");
+    }
+
+    private static void CheckMoveHistory(string file, string folder, string movedTo)
+    {
+        Directory.CreateDirectory(movedTo);
+        string marker = Path.Combine(movedTo, "destination-marker.txt");
+        File.WriteAllText(marker, "unrelated content");
+        string movedFile = Path.Combine(movedTo, Path.GetFileName(file));
+        string movedFolder = Path.Combine(movedTo, Path.GetFileName(folder));
+        byte[] fileBytes = File.ReadAllBytes(file);
+        byte[] childBytes = File.ReadAllBytes(Path.Combine(folder, "child.txt"));
+        void CheckMoved()
+        {
+            if (File.Exists(file) || Directory.Exists(folder) ||
+                !File.ReadAllBytes(movedFile).SequenceEqual(fileBytes) ||
+                !File.ReadAllBytes(Path.Combine(movedFolder, "child.txt")).SequenceEqual(childBytes))
+                throw new Exception("Move/redo did not transfer the original file and folder contents.");
+        }
+
+        if (!ShellCopyService.MoveAsync(new[] { file, folder }, movedTo, IntPtr.Zero).GetAwaiter().GetResult() ||
+            ShellCopyService.HistoryAction(false, out _) != "移動")
+            throw new Exception("Move history missing.");
+        CheckMoved();
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
+        if (File.Exists(movedFile) || Directory.Exists(movedFolder) ||
+            !File.ReadAllBytes(file).SequenceEqual(fileBytes) ||
+            !File.ReadAllBytes(Path.Combine(folder, "child.txt")).SequenceEqual(childBytes))
+            throw new Exception("Move undo did not restore the original file and folder contents.");
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero, true).GetAwaiter().GetResult();
+        CheckMoved();
+
+        File.WriteAllText(file, "new occupant");
+        bool refused = false;
+        try { ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult(); }
+        catch (IOException) { refused = true; }
+        if (!refused || File.ReadAllText(file) != "new occupant" ||
+            !File.ReadAllBytes(movedFile).SequenceEqual(fileBytes))
+            throw new Exception("Conflicting move undo changed either file.");
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
+        if (Directory.Exists(movedFolder) || !File.ReadAllBytes(Path.Combine(folder, "child.txt")).SequenceEqual(childBytes) ||
+            File.ReadAllText(marker) != "unrelated content" || ShellCopyService.HistoryAction(false, out _) is not null)
+            throw new Exception("Move undo lost the remaining history or changed unrelated content.");
+        Console.WriteLine("PASS: move/undo/redo, file contents, occupied-origin protection and remaining history.");
+    }
+
+    private static void CheckDirectoryHistory(string source)
+    {
         string created = NewItemService.CreateAsync(source, "undo-create", true).GetAwaiter().GetResult();
         string renamed = Path.Combine(source, "undo-rename");
         ShellCopyService.RenameAsync(created, Path.GetFileName(renamed), IntPtr.Zero).GetAwaiter().GetResult();
@@ -224,17 +401,19 @@ public static class UndoChecks {
         ShellCopyService.UndoCopyAsync(IntPtr.Zero, true).GetAwaiter().GetResult();
         if (!Directory.Exists(renamed)) throw new Exception("Rename redo failed");
         ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
+        if (!Directory.Exists(created) || Directory.Exists(renamed) ||
+            ShellCopyService.HistoryAction(false, out _) != "新規作成")
+            throw new Exception("Rename undo did not restore the created folder and its history.");
         File.WriteAllText(Path.Combine(created, "keep.txt"), "keep");
-        refused = false;
+        bool refused = false;
         try { ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult(); } catch (IOException) { refused = true; }
-        if (!refused || !File.Exists(Path.Combine(created, "keep.txt"))) throw new Exception("Create undo removed user data");
-        string text = NewItemService.CreateAsync(source, "undo-create.txt", false).GetAwaiter().GetResult();
-        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
-        if (File.Exists(text)) throw new Exception("Text creation undo failed");
-        ShellCopyService.UndoCopyAsync(IntPtr.Zero, true).GetAwaiter().GetResult();
-        if (new FileInfo(text).Length != 0) throw new Exception("Text creation redo failed");
-        Console.WriteLine("PASS: creation undo/redo, rename undo and nonempty folder protection.");
-        if (!testRecycle) return;
+        if (!refused || File.ReadAllText(Path.Combine(created, "keep.txt")) != "keep" || Directory.Exists(renamed))
+            throw new Exception("Create undo changed a nonempty folder.");
+        Console.WriteLine("PASS: directory creation and rename undo/redo; nonempty folder protection.");
+    }
+
+    private static void CheckRecycleHistory(string source)
+    {
         string deleted = Path.Combine(source, "delete-undo.txt");
         string second = Path.Combine(source, "delete-undo-second.txt");
         File.WriteAllText(deleted, "first");
@@ -250,7 +429,7 @@ public static class UndoChecks {
             ShellCopyService.HistoryAction(false, out _)!="削除" || File.Exists(deleted) || File.Exists(second))
             throw new Exception("Delete batch not recorded");
         File.WriteAllText(deleted,"new occupant");
-        refused=false;
+        bool refused=false;
         try { ShellCopyService.UndoCopyAsync(IntPtr.Zero, false, Restore).GetAwaiter().GetResult(); }
         catch(IOException) { refused=true; }
         if (!refused || File.ReadAllText(deleted)!="new occupant" || File.Exists(second))
@@ -294,8 +473,32 @@ internal static class AppLog {
     }
 }
 '@
-Add-Type -ReferencedAssemblies $references -TypeDefinition ("#pragma warning disable CS1701`n#nullable enable`n" + ($sources -join "`n") + $log + $checks + '}')
-$testRoot = Join-Path $ParentDirectory ('DirTrail-UndoTest-' + [guid]::NewGuid().ToString('N'))
-if (-not $RobocopyOnly) { [DirTrail.Services.UndoChecks]::Run($testRoot, [bool]$TestRecycle) }
-[DirTrail.Services.UndoChecks]::RunRobocopy($testRoot, -not $RobocopyOnly)
+$runName = 'DirTrail-UndoTest-' + [guid]::NewGuid().ToString('N')
+$testDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ParentDirectory)
+$testRoot = Join-Path $testDirectory $runName
+# Keep generated C# outside the app project's source glob.
+$buildRoot = Join-Path ([IO.Path]::GetTempPath()) $runName
+[void][IO.Directory]::CreateDirectory($buildRoot)
+$project = Join-Path $buildRoot 'CopyUndoChecks.csproj'
+@"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RoboSharp" Version="$robosharpVersion" />
+  </ItemGroup>
+</Project>
+"@ | Set-Content -LiteralPath $project -Encoding utf8
+(($sources -join "`n") + "`n" + $log + $checks + '}') |
+    Set-Content -LiteralPath (Join-Path $buildRoot 'CopyUndoChecks.cs') -Encoding utf8
+$mode = if ($NonInteractiveUndo) { 'noninteractive' }
+elseif ($TestNetworkCopy) { 'network' }
+elseif ($RobocopyOnly) { 'robocopy' }
+elseif ($TestRecycle) { 'recycle' }
+else { 'full' }
+& dotnet run --project $project -c Release -- $testRoot $mode
+if ($LASTEXITCODE -ne 0) { throw "Copy tests failed with exit code $LASTEXITCODE. Test build: $buildRoot" }
 Write-Output $testRoot

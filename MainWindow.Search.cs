@@ -200,7 +200,7 @@ public sealed partial class MainWindow
         try
         {
             var query = new TextBox { PlaceholderText = UiText.Get("SearchQuery"), Text = retained?.Query ?? "", MaxLength = 4096 };
-            bool network = FileSearch.IsNetworkLocation(root);
+            bool network = NetworkLocation.IsNetwork(root);
             SearchConditions SavedConditions() => (network ? _preferences.NetworkSearchConditions : _preferences.LocalSearchConditions)
                 ?? new SearchConditions { Contents = network ? (_preferences.NetworkSearchMode >= 0 ? _preferences.NetworkSearchMode != 0 : _preferences.NetworkSearchContents)
                     : (_preferences.LocalSearchMode >= 0 ? _preferences.LocalSearchMode != 0 : _preferences.LocalSearchContents),
@@ -420,7 +420,7 @@ public sealed partial class MainWindow
                 if (running is not null) return;
                 RememberConditions();
                 root = ActivePane.CurrentPath;
-                network = FileSearch.IsNetworkLocation(root);
+                network = NetworkLocation.IsNetwork(root);
                 scope.Text = (network ? UiText.Get("NetworkPrefix") : UiText.Get("LocalPrefix")) + root;
                 saved = SavedConditions();
                 contents.IsChecked = saved.Contents;
@@ -478,7 +478,9 @@ public sealed partial class MainWindow
                     item.Click += (_, _) => Execute(() => ActivePane.ExecuteSearchOperationAsync(command, selected));
                     menu.Items.Add(item);
                 }
-                Add(UiText.Get("Open"), "Open"); Add(UiText.Get("OpenLocation"), "Locate", selected.Length == 1);
+                Add(UiText.Get("Open"), "Open");
+                if (ActivePane.ShowSearchOpenWith(selected)) Add(UiText.Get("MenuOpenWith"), "OpenWith");
+                Add(UiText.Get("OpenLocation"), "Locate", selected.Length == 1);
                 Add(UiText.Get("Copy"), "Copy"); Add(UiText.Get("Cut"), "Cut"); Add(UiText.Get("CopyPathSearch"), "CopyPath");
                 Add(UiText.Get("Rename"), "Rename", selected.Length == 1); Add(UiText.Get("Delete"), "Delete"); Add(UiText.Get("Properties"), "Properties");
                 ActivePane.AddSearchExtensions(menu, selected);

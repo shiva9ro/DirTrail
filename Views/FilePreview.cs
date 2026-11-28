@@ -157,9 +157,9 @@ public sealed class FilePreview : Grid
             if (item.IsPortable)
             {
                 // Let rapid scrolling settle, and never send virtual portable paths to Win32 icon APIs.
-                await System.Threading.Tasks.Task.Delay(180, token);
+                await System.Threading.Tasks.Task.Delay(60, token);
                 if (!_portableInViewport || !IsLoaded) return;
-                var bytes = await ThumbnailService.GetPortableAsync(item, token, size);
+                var bytes = await ThumbnailService.GetPortableAsync(item, token);
                 token.ThrowIfCancellationRequested();
                 _needsRetry = bytes is null;
                 await ShowImageAsync(bytes, token);

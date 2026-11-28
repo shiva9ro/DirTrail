@@ -18,16 +18,49 @@ namespace DirTrail.Views;
 public sealed partial class FilePane
 {
     internal string[] PinnedLegacyVerbs { get; set; } = Array.Empty<string>();
+    internal System.Collections.Generic.Dictionary<string, string> PinnedLegacyLabels { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     internal Task<LegacyContextMenu.Entry[]> GetLegacyCustomizationEntriesAsync()
     {
+        if (IsPortableLocation || IsRecycleBinOpen) return Task.FromResult(Array.Empty<LegacyContextMenu.Entry>());
         var selection = SelectedEntries();
-        return LegacyContextMenu.GetEntriesAsync(selection.Length > 0
-            ? selection.Select(item => item.FullPath).ToArray() : new[] { _currentPath });
+        var paths = selection.Length > 0 ? selection.Select(item => item.FullPath).ToArray() : new[] { _currentPath };
+        return paths.All(Path.IsPathFullyQualified)
+            ? LegacyContextMenu.GetEntriesAsync(paths, backgroundSubmenu: true)
+            : Task.FromResult(Array.Empty<LegacyContextMenu.Entry>());
     }
-    private async Task PopulatePinnedLegacyAsync(string[] paths, MenuFlyoutSubItem menu, MenuFlyoutItem placeholder, Func<bool> isCurrent, MenuFlyout rootMenu)
+
+    private Func<Task>? AddLegacyMenuItems(MenuFlyout root, FileItem[] selection, Func<bool> isCurrent)
     {
+        if (selection.Length == 0 || selection.Any(item => item.IsPortable || item.RecycleEntry is not null)) return null;
+        var paths = selection.Select(item => item.FullPath).ToArray();
+        Func<Task>? loadPins = null;
+        var pinned = PinnedLegacyVerbs.Where(ContextMenuLayout.CanPinLegacyCommand).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (pinned.Length > 0)
+        {
+            var menu = new MenuFlyoutSubItem { Text = UiText.Get("PinnedWindowsActions") };
+            var placeholder = new MenuFlyoutItem { Text = UiText.Get("Loading"), IsEnabled = false };
+            menu.Items.Add(placeholder);
+            root.Items.Add(menu);
+            loadPins = () => PopulatePinnedLegacyAsync(paths, pinned, menu, placeholder, isCurrent, root);
+        }
+        if (ShowLegacyShellMenu)
+        {
+            var native = new MenuFlyoutItem { Text = UiText.Get("OpenClassicMenu") };
+            native.Click += async (_, _) => await ShowLegacyMenuAsync(paths);
+            root.Items.Add(native);
+        }
+
+        return loadPins;
+    }
+
+    internal static string DefaultLegacyPinLabel(string verb) =>
+        ContextMenuLayout.LegacyPinLabelKey(verb) is { } key ? UiText.Get(key) : verb;
+
+    private async Task PopulatePinnedLegacyAsync(string[] paths, string[] pinned, MenuFlyoutSubItem menu,
+        MenuFlyoutItem placeholder, Func<bool> isCurrent, MenuFlyout rootMenu)
+    {
+        if (!isCurrent()) return;
         LegacyContextMenu.Session? session = null;
-        var pinned = (string[])PinnedLegacyVerbs.Clone();
         AppLog.Write("legacy-pinned", "query requested=" + string.Join(",", pinned)
             + " count=" + paths.Length + " types=" + string.Join(",", paths.Select(Path.GetExtension).Distinct()));
         try
@@ -47,13 +80,16 @@ public sealed partial class FilePane
             if (position < 0) { session.Dispose(); AppLog.Write("legacy-pinned", "discard: menu request expired"); return; }
             menu.Items.RemoveAt(position);
             var inserted = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string verb in pinned.Concat(ShowLegacyShellMenu ? entries.Select(entry => entry.Verb) : Array.Empty<string>()))
+            foreach (string verb in pinned)
             {
                 var entry = LegacyContextMenu.FindPinnedEntry(entries, verb, paths);
                 if (entry is null) { AppLog.Write("legacy-pinned", "missing verb=" + verb); continue; }
                 if (!inserted.Add(entry.Verb)) continue;
                 AppLog.Write("legacy-pinned", $"insert requested={verb} verb={entry.Verb} enabled={entry.Enabled}");
-                var item = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8A5", FontSize = 16 }, Text = entry.Title, IsEnabled = entry.Enabled && !_modernCommandRunning };
+                var item = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8A5", FontSize = 16 },
+                    Text = PinnedLegacyLabels.TryGetValue(verb, out var label) && !string.IsNullOrWhiteSpace(label)
+                        ? label : DefaultLegacyPinLabel(verb),
+                    IsEnabled = entry.Enabled && !_modernCommandRunning };
                 item.Click += async (_, _) =>
                 {
                     if (_modernCommandRunning) return;
@@ -61,24 +97,15 @@ public sealed partial class FilePane
                     item.IsEnabled = false;
                     try
                     {
-                        if (entry.Verb.Equals("properties", StringComparison.OrdinalIgnoreCase))
-                            await LegacyContextMenu.InvokePinnedAsync(paths, OwnerWindowHandle, entry.Verb);
-                        else await activeSession.InvokeAsync(entry);
+                        await activeSession.InvokeAsync(entry);
                     }
                     catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("CommandFailed"), UiText.ErrorMessage(ex.Message), ex); }
                     finally { _modernCommandRunning = false; RefreshLocation(); }
                 };
-                var segments = entry.Title.Split(" › ", StringSplitOptions.RemoveEmptyEntries);
-                System.Collections.Generic.IList<MenuFlyoutItemBase> children = menu.Items;
-                for (int i = 0; i < segments.Length - 1; i++)
-                {
-                    var group = children.OfType<MenuFlyoutSubItem>().FirstOrDefault(candidate => candidate.Text == segments[i]);
-                    if (group is null) { group = new MenuFlyoutSubItem { Text = segments[i] }; children.Add(group); }
-                    children = group.Items;
-                }
-                item.Text = segments.Length > 0 ? segments[^1] : entry.Title;
-                children.Add(item);
+                menu.Items.Add(item);
             }
+            if (menu.Items.Count == 0)
+                menu.Items.Add(new MenuFlyoutItem { Text = UiText.Get("NoAvailableCommands"), IsEnabled = false });
         }
         catch (Exception ex)
         {
@@ -180,7 +207,7 @@ public sealed partial class FilePane
         if (IsRecycleBinOpen) return () => Task.CompletedTask;
         var entries = SelectedEntries();
         string parent = _currentPath;
-        if (IsPortableLocation && command is not ("Open" or "Copy" or "CopyPath" or "CopyNames" or "FolderPath" or "Paste" or "Rename" or "Delete")) return () => Task.CompletedTask;
+        if (IsPortableLocation && command is not ("Open" or "Properties" or "Copy" or "CopyPath" or "CopyNames" or "FolderPath" or "Paste" or "Rename" or "Delete")) return () => Task.CompletedTask;
         if (NetworkShares.IsServer(parent) && command is "Cut" or "Copy" or "Paste" or "Rename" or "Delete")
             return () => Task.CompletedTask;
         return command switch
@@ -254,7 +281,7 @@ public sealed partial class FilePane
             var paths = currentFolder ? new[] { parent ?? _currentPath } : (selection ?? SelectedEntries()).Select(x => x.FullPath).ToArray();
             if (paths.Length == 0 || paths.Any(string.IsNullOrEmpty)) return Task.CompletedTask;
             var data = new DataPackage();
-            data.SetText(string.Join(Environment.NewLine, paths.Select(p => $"\"{p}\"")));
+            data.SetText(string.Join(Environment.NewLine, paths.Select(p => $"\"{PortableDeviceService.DisplayAddress(p)}\"")));
             Clipboard.SetContent(data);
             Clipboard.Flush();
             PaneStatus.Text = UiText.Get("PathCopied");
@@ -367,7 +394,8 @@ public sealed partial class FilePane
         var timer = System.Diagnostics.Stopwatch.StartNew();
         string stage = "start";
         void Trace(string message, Exception? ex = null) => AppLog.Write("paste",
-            $"id={operationId} stage={stage} elapsed={timer.ElapsedMilliseconds}ms destination={destination} {message}", ex);
+            $"id={operationId} stage={stage} elapsed={timer.ElapsedMilliseconds}ms {message}"
+            + (AppLog.DetailedLogging ? $" destination={destination}" : ""), ex);
         Trace($"busy={_copyInProgress}");
         if (_copyInProgress || string.IsNullOrEmpty(destination)) { Trace("ignored"); return; }
         bool portableBusy = false;
@@ -621,7 +649,8 @@ public sealed partial class FilePane
         }
         else FileList.SelectedItems.Clear();
         if (IsRecycleBinOpen) { ShowRecycleMenu(e); return; }
-        int count = SelectedEntries().Length;
+        var shellSelection = SelectedEntries();
+        int count = shellSelection.Length;
         var menu = new MenuFlyout();
         var actions = new System.Collections.Generic.Dictionary<MenuFlyoutItem, Func<Task>>();
         void Add(string text, Func<Task> action, bool enabled)
@@ -629,7 +658,7 @@ public sealed partial class FilePane
             if (IsPortableLocation)
             {
                 string? id = ContextMenuLayout.IdForLabel(text);
-                enabled &= id is "copy" or "path" or "folder-path" or "other-copy" or "paste" or "rename" or "delete" || text is "開く (Enter)" or "新しいタブで開く" or "ファイル名のコピー";
+                enabled &= id is "copy" or "path" or "folder-path" or "other-copy" or "paste" or "rename" or "delete" or "properties" || text is "開く (Enter)" or "新しいタブで開く" or "ファイル名のコピー";
                 if (id is "copy" or "other-copy") enabled &= CanCopySelection;
                 if (id is "rename" or "delete") enabled &= SelectedEntries().All(item => PortableLocation.CanModify(item.FullPath));
                 if (id == "rename") enabled &= count == 1;
@@ -640,6 +669,7 @@ public sealed partial class FilePane
             menu.Items.Add(command);
         }
         if (count > 0) Add("開く (Enter)", CaptureOperation("Open"), count > 0);
+        if (CanOpenWith(shellSelection)) Add(ContextMenuLayout.OpenWithLabel, () => OpenWithAsync(shellSelection), true);
         if (count == 1) Add("プレビュー", ShowQuickLookAsync, true);
         if (SelectedEntries() is { Length: 1 } selected && selected[0].IsDirectory)
         {
@@ -673,23 +703,10 @@ public sealed partial class FilePane
         Add("現在のフォルダーのパスをコピー", CaptureOperation("FolderPath"), !string.IsNullOrEmpty(_currentPath));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(NewItemMenu(menu));
-        var shellSelection = SelectedEntries();
         bool closed = false;
         menu.Closed += (_, _) => closed = true;
         bool IsCurrent() => !closed && request == _contextMenuRequest && IsLoaded && location == _currentPath &&
             shellSelection.Select(item => item.FullPath).SequenceEqual(SelectedEntries().Select(item => item.FullPath));
-        if (!IsPortableLocation && (ShowLegacyShellMenu || PinnedLegacyVerbs.Length > 0) && shellSelection.Length > 0)
-        {
-            var sub = new MenuFlyoutSubItem { Text = UiText.Get("MenuLegacy") };
-            var loading = new MenuFlyoutItem { Text = UiText.Get("Loading"), IsEnabled = false };
-            sub.Items.Add(loading);
-            string[] paths = shellSelection.Select(item => item.FullPath).ToArray();
-            var native = new MenuFlyoutItem { Text = UiText.Get("OpenClassicMenu") };
-            native.Click += async (_, _) => await ShowLegacyMenuAsync(paths);
-            sub.Items.Add(native);
-            menu.Items.Add(sub);
-            pending.Add(() => PopulatePinnedLegacyAsync(paths, sub, loading, IsCurrent, menu));
-        }
         if (!IsPortableLocation && ShowModernShellMenu && shellSelection.Length > 0)
         {
             var sub = new MenuFlyoutSubItem { Text = UiText.Get("MenuModern") };
@@ -698,6 +715,8 @@ public sealed partial class FilePane
             menu.Items.Add(sub);
             pending.Add(() => PopulateModernMenuAsync(shellSelection, sub, loading, IsCurrent));
         }
+        if (!IsPortableLocation && AddLegacyMenuItems(menu, shellSelection, IsCurrent) is { } loadPins)
+            pending.Add(loadPins);
         var built = menu.Items.Where(item => item is not MenuFlyoutSeparator).ToArray();
         menu.Items.Clear();
         string Label(MenuFlyoutItemBase item) => item switch { MenuFlyoutItem command => command.Text, MenuFlyoutSubItem sub => sub.Text, _ => "" };

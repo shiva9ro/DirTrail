@@ -15,6 +15,9 @@ public static partial class ShellCopyService
     private static bool CanReplaceCopyDestination(CopyItemPlan item, CopyDestination destination) =>
         !item.Directory && (destination.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0;
 
+    private static bool IsMergeDirectory(CopyDestination? destination) => destination is not null &&
+        (destination.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
+
     private static CopyDestination? ReadCopyDestination(string path)
     {
         try
@@ -30,7 +33,42 @@ public static partial class ShellCopyService
     }
     private sealed record CopyFilePlan(string Source, string Staged, long Length, DateTime LastWrite);
     private sealed record CopyJob(string Source, string Staging, bool Recursive,
-        List<CopyFilePlan> Files, List<(string Source, string Staged)> Directories);
+        List<CopyFilePlan> Files, List<(string Source, string Staged)> Directories)
+    {
+        internal string[] RoboExclusions { get; set; } = Array.Empty<string>();
+    }
+
+    private static Dictionary<string, (string Name, CopyDestination State)>? ListCopyDestinations(
+        string directory, long maxEntries, Func<bool> cancelled)
+    {
+        try
+        {
+            var entries = new Dictionary<string, (string Name, CopyDestination State)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+            {
+                if (cancelled() || entries.Count == maxEntries) return null;
+                var attributes = entry.Attributes;
+                long length = (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0 &&
+                    entry is FileInfo file ? file.Length : 0;
+                if (!entries.TryAdd(entry.Name, (entry.Name, new(attributes, length, entry.LastWriteTimeUtc)))) return null;
+            }
+            return entries;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool CanUseRoboExclusions(CopyJob job, List<string> excludedFiles)
+    {
+        // Use literal full paths so a file with the same name elsewhere can still be copied.
+        // Leave room for RoboSharp's other switches in the Windows command line.
+        if (excludedFiles.Count == 0 || job.Files.Count == 0 ||
+            job.Source.Length + job.Staging.Length + excludedFiles.Sum(path => (long)path.Length + 3) > 24000 ||
+            excludedFiles.Any(path => path.IndexOfAny(['*', '?', '"']) >= 0))
+            return false;
+        var excluded = new HashSet<string>(excludedFiles, StringComparer.OrdinalIgnoreCase);
+        return !job.Files.Any(file => excluded.Contains(file.Source));
+    }
 
     private static string CopyStagingPath(string target, Guid status)
         => Path.Combine(target, $".DirTrail-copy-{status:N}");
@@ -39,6 +77,7 @@ public static partial class ShellCopyService
         Guid status, ref bool? result)
     {
         string staging = CopyStagingPath(target, status);
+        bool networkTarget = NetworkLocation.IsNetwork(target);
         bool Cancelled() => OperationCenter.IsCancellationRequested(status);
 
         var jobs = new List<CopyJob>();
@@ -92,12 +131,65 @@ public static partial class ShellCopyService
             }
         }
 
+        // Publish whole new subtrees by rename. For existing directories publish only their children.
+        var publish = new List<CopyItemPlan>();
+        var mergeParents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var preflightListings = new Dictionary<string, Dictionary<string, (string Name, CopyDestination State)>>(StringComparer.OrdinalIgnoreCase);
+        ILookup<string?, CopyItemPlan>? plannedChildren = null;
+        IEnumerable<CopyItemPlan> MergeChildren(CopyItemPlan item)
+        {
+            plannedChildren ??= jobs.Where(job => job.Recursive)
+                .SelectMany(job => job.Directories.Skip(1).Select(entry => new CopyItemPlan(entry.Source, entry.Staged, "", true))
+                    .Concat(job.Files.Select(entry => new CopyItemPlan(entry.Source, entry.Staged, "", false))))
+                .ToLookup(entry => Path.GetDirectoryName(entry.Staged), StringComparer.OrdinalIgnoreCase);
+            mergeParents.Add(item.Target);
+            return plannedChildren[item.Staged].Select(child =>
+                child with { Target = Path.Combine(item.Target, Path.GetFileName(child.Staged)) });
+        }
+        bool MergeParentsAreCurrent(string path)
+        {
+            for (string? parent = Path.GetDirectoryName(path);
+                parent is not null && mergeParents.Contains(parent); parent = Path.GetDirectoryName(parent))
+                if (!IsMergeDirectory(ReadCopyDestination(parent))) return false;
+            return true;
+        }
+        CopyDestination? PreflightDestination(string path)
+        {
+            string? parent = Path.GetDirectoryName(path);
+            string leaf = Path.GetFileName(path);
+            if (parent is not null && !leaf.Contains('~') && !leaf.EndsWith('.') && !leaf.EndsWith(' ') &&
+                preflightListings.TryGetValue(parent, out var listing))
+            {
+                if (!listing.TryGetValue(leaf, out var entry)) return null;
+                if (entry.Name == leaf) return entry.State;
+            }
+            // Ask the filesystem about short-name aliases and case differences.
+            return ReadCopyDestination(path);
+        }
+        void PlanPublication(CopyItemPlan item)
+        {
+            if (Cancelled()) return;
+            if (!item.Directory || !IsMergeDirectory(PreflightDestination(item.Target)))
+            {
+                publish.Add(item);
+                return;
+            }
+            var children = MergeChildren(item).ToArray();
+            // Avoid scanning a large, mostly unrelated directory for a small selection.
+            if (networkTarget && children.Length >= 8 && !preflightListings.ContainsKey(item.Target) &&
+                ListCopyDestinations(item.Target, Math.Max(256, 4L * children.Length), Cancelled) is { } listing)
+                preflightListings.Add(item.Target, listing);
+            foreach (var child in children) PlanPublication(child);
+        }
+        foreach (var item in items) PlanPublication(item);
+        if (Cancelled()) { result = false; return; }
+
         var existing = new Dictionary<string, CopyDestination>(StringComparer.OrdinalIgnoreCase);
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in items)
+        foreach (var item in publish)
         {
             if (Cancelled()) { result = false; return; }
-            if (ReadCopyDestination(item.Target) is not { } state) continue;
+            if (PreflightDestination(item.Target) is not { } state) continue;
             if (CanReplaceCopyDestination(item, state))
                 existing[item.Target] = state;
             else
@@ -106,25 +198,51 @@ public static partial class ShellCopyService
                 OperationCenter.Issue(status, UiText.Format("CopyUnsupportedConflict", item.Target), OperationIssueKind.Unsupported);
             }
         }
+        preflightListings.Clear();
         OperationDecision decision = existing.Count == 0 ? OperationDecision.Proceed
             : OperationCenter.Confirm(status, new("CopyConflictPrompt", "OperationReplace", existing.Keys.ToArray(), CanSkip: true,
-                Items: items.Where(item => !skipped.Contains(item.Staged) && existing.ContainsKey(item.Target))
+                Items: publish.Where(item => !skipped.Contains(item.Staged) && existing.ContainsKey(item.Target))
                     .Select(item => new OperationPromptItem(item.Source, item.Target, item.Directory)).ToArray()));
         if (decision == OperationDecision.Cancel) { result = false; return; }
         if (decision == OperationDecision.Skip)
         {
-            skipped.UnionWith(items.Where(item => existing.ContainsKey(item.Target)).Select(item => item.Staged));
+            skipped.UnionWith(publish.Where(item => existing.ContainsKey(item.Target)).Select(item => item.Staged));
         }
+        var filteredJobs = new HashSet<CopyJob>();
         if (skipped.Count > 0)
         {
-            items.RemoveAll(item => skipped.Contains(item.Staged));
-            if (items.Count == 0) { result = true; return; }
-            foreach (var job in jobs.Where(job => !job.Recursive))
-                job.Files.RemoveAll(file => skipped.Contains(file.Staged));
+            publish.RemoveAll(item => skipped.Contains(item.Staged));
+            bool IsSkipped(string path)
+            {
+                for (string? current = path; current is not null && current != staging; current = Path.GetDirectoryName(current))
+                    if (skipped.Contains(current)) return true;
+                return false;
+            }
+            foreach (var job in jobs)
+            {
+                if (!job.Recursive)
+                    job.Files.RemoveAll(file => skipped.Contains(file.Staged));
+                else if (!skipped.Contains(job.Staging))
+                {
+                    var excludedFiles = new List<string>();
+                    job.Files.RemoveAll(file =>
+                    {
+                        if (!IsSkipped(file.Staged)) return false;
+                        excludedFiles.Add(file.Source);
+                        return true;
+                    });
+                    int removedDirectories = job.Directories.RemoveAll(dir => IsSkipped(dir.Staged));
+                    if (removedDirectories == 0 && networkTarget && CanUseRoboExclusions(job, excludedFiles))
+                        job.RoboExclusions = excludedFiles.ToArray();
+                    else if (removedDirectories > 0 || excludedFiles.Count > 0)
+                        filteredJobs.Add(job);
+                }
+            }
             jobs.RemoveAll(job => job.Recursive ? skipped.Contains(job.Staging) : job.Files.Count == 0);
         }
+        if (publish.Count == 0) { result = true; return; }
 
-        bool preferRoboSharp = items.Count > 1 || items[0].Directory;
+        bool preferRoboSharp = jobs.Any(job => job.Recursive) || jobs.Sum(job => job.Files.Count) > 1;
         long totalBytes = jobs.SelectMany(job => job.Files).Sum(file => file.Length);
         long doneBytes = 0;
         double displayedBytes = 0;
@@ -156,7 +274,9 @@ public static partial class ShellCopyService
             {
                 if (Cancelled()) { result = false; return; }
                 Directory.CreateDirectory(job.Staging);
-                bool complete = preferRoboSharp && RunRoboSharp(job, status, bytes => Report(doneBytes + bytes));
+                // Filtered jobs without exact exclusions use only the selected CopyFile2 paths.
+                bool complete = preferRoboSharp && !filteredJobs.Contains(job) &&
+                    RunRoboSharp(job, status, bytes => Report(doneBytes + bytes));
                 if (Cancelled()) { result = false; return; }
 
                 foreach (var directory in job.Directories)
@@ -205,9 +325,15 @@ public static partial class ShellCopyService
             }
 
             OperationCenter.Progress(status, 100, 99);
-            foreach (var item in items)
+            for (int index = 0; index < publish.Count; index++)
             {
+                var item = publish[index];
                 if (Cancelled()) { result = false; return; }
+                if (!MergeParentsAreCurrent(item.Target))
+                {
+                    OperationCenter.Issue(status, $"コピー先フォルダーが変更されました: {item.Target}");
+                    continue;
+                }
                 var current = ReadCopyDestination(item.Target);
                 existing.TryGetValue(item.Target, out var approved);
                 if (current is null)
@@ -227,6 +353,11 @@ public static partial class ShellCopyService
                     }
                 }
 
+                if (item.Directory && IsMergeDirectory(current))
+                {
+                    publish.InsertRange(index + 1, MergeChildren(item));
+                    continue;
+                }
                 if (!CanReplaceCopyDestination(item, current!))
                 {
                     OperationCenter.Issue(status, UiText.Format("CopyUnsupportedConflict", item.Target), OperationIssueKind.Unsupported);
@@ -241,7 +372,7 @@ public static partial class ShellCopyService
                     if (lateDecision == OperationDecision.Skip) continue;
                 }
                 if (Cancelled()) { result = false; return; }
-                if (ReadCopyDestination(item.Target) != current)
+                if (!MergeParentsAreCurrent(item.Target) || ReadCopyDestination(item.Target) != current)
                 {
                     OperationCenter.Issue(status, $"確認後にコピー先が変更されました: {item.Target}");
                     continue;
@@ -312,6 +443,8 @@ public static partial class ShellCopyService
             command.CopyOptions.CopySubdirectoriesIncludingEmpty = true;
             command.CopyOptions.DirectoryCopyFlags = "DAT";
             command.SelectionOptions.ExcludeJunctionPoints = true;
+            if (job.RoboExclusions.Length > 0)
+                command.SelectionOptions.AddFileExclusion(job.RoboExclusions);
         }
         else
             command.CopyOptions.AddFileFilter(job.Files.Select(file => Path.GetFileName(file.Source)));

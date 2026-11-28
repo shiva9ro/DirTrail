@@ -12,11 +12,13 @@ public class FileItem : INotifyPropertyChanged
     // Called on the UI thread. Keep the row identity and only notify changed display values.
     public bool UpdateFrom(FileItem value)
     {
-        bool previewChanged = Name != value.Name || Size != value.Size || Modified != value.Modified || Attributes != value.Attributes;
+        bool previewChanged = Name != value.Name || Size != value.Size || Modified != value.Modified ||
+            Attributes != value.Attributes || WpdObject != value.WpdObject;
         string sizeText = SizeText, modifiedText = ModifiedText, createdText = CreatedText, attributesText = AttributesText;
         bool renamed = Name != value.Name;
         Name = value.Name; FullPath = value.FullPath;
         Size = value.Size; Modified = value.Modified; Created = value.Created; Attributes = value.Attributes;
+        WpdObject = value.WpdObject;
         if (renamed) { Notify(nameof(Name)); Notify(nameof(DisplayName)); Notify(nameof(Type)); Notify(nameof(Extension)); }
         if (sizeText != SizeText) { Notify(nameof(SizeText)); Notify(nameof(FolderSizeState)); }
         if (modifiedText != ModifiedText) Notify(nameof(ModifiedText));
@@ -56,6 +58,8 @@ public class FileItem : INotifyPropertyChanged
     public string DisplayName => ShowExtensions || IsDirectory || Name.StartsWith('.') && Name.IndexOf('.', 1) < 0 ? Name : Path.GetFileNameWithoutExtension(Name);
     internal void RefreshDisplayName() => Notify(nameof(DisplayName));
     public bool IsPortable => FullPath.StartsWith("portable://", StringComparison.OrdinalIgnoreCase);
+    internal sealed record PortableObject(string DeviceId, long SessionId, string ObjectId);
+    internal PortableObject? WpdObject { get; set; }
     public string Name { get; set; } = string.Empty;
     public string FullPath { get; set; } = string.Empty;
     public bool IsDirectory { get; set; }
@@ -114,7 +118,7 @@ public class FileItem : INotifyPropertyChanged
         Notify(nameof(SizeText)); Notify(nameof(FolderSizeDescription)); Notify(nameof(FolderSizeState));
     }
     public string SizeText => RecycleEntry is { } recycled ? (recycled.Size is long size ? FormatSize(size) : "") :
-        IsPortable ? "" : !IsDirectory ? FormatSize(Size) : _sizeBusy ? "Calculating..."
+        IsPortable && (IsDirectory || Size < 0) ? "" : !IsDirectory ? FormatSize(Size) : _sizeBusy ? "Calculating..."
         : FolderBytes is { } bytes ? FormatSize(bytes) + (_sizePartial ? "（一部）" : "") : "View size";
 
     private static readonly string[] SizeUnits = { "B", "KB", "MB", "GB", "TB" };
