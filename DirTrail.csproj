@@ -1,0 +1,203 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Remove="PdfWorker/**/*.cs" />
+    <None Remove="PdfWorker/**/*" />
+    <PackageReference Include="OfficeOxide" Version="0.1.15" />
+    <PackageReference Include="RoboSharp" Version="1.6.3" />
+    <Compile Remove="tests/**/*.cs" />
+    <EmbeddedResource Remove="tests/**/*" />
+    <EmbeddedResource Include="Assets/BlankPresentation.pptx" LogicalName="DirTrail.BlankPresentation.pptx" />
+    <Content Remove="tests/**/*" />
+    <None Remove="tests/**/*" />
+  </ItemGroup>
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>DirTrail</RootNamespace>
+    <AssemblyName>DirTrail</AssemblyName>
+    <AssemblyTitle>DirTrail</AssemblyTitle>
+    <Product>DirTrail</Product>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\DirTrail.ico</ApplicationIcon>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- Visual Studio packages the app; command-line development stays unpackaged.
+         An explicit /p:WindowsPackageType value overrides either default. -->
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == '' and '$(BuildingInsideVisualStudio)' == 'true'">MSIX</WindowsPackageType>
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <!-- Resolve only the native NuGet assets for each architecture in the MSIX bundle. -->
+    <RuntimeIdentifier Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(WindowsPackageType)' == 'MSIX' and '$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <AppxBundle Condition="'$(WindowsPackageType)' == 'MSIX'">Always</AppxBundle>
+    <!-- Visual Studio sideload packages use installed runtimes. The release script selects its own runtime mode. -->
+    <SelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(SelfContained)' == ''">false</SelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'MSIX' and '$(WindowsAppSDKSelfContained)' == ''">false</WindowsAppSDKSelfContained>
+    <AppxBundlePlatforms Condition="'$(WindowsPackageType)' == 'MSIX'">x64|ARM64</AppxBundlePlatforms>
+    <DefaultLanguage>ja-JP</DefaultLanguage>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="PdfWorker/DirTrail.PdfWorker.csproj">
+      <AdditionalProperties Condition="'$(WindowsPackageType)' == 'MSIX' and '$(SelfContained)' == 'true'">SelfContained=true;RuntimeIdentifier=$(RuntimeIdentifier)</AdditionalProperties>
+      <!-- Framework probing strips the RID and SelfContained before inspecting executable references. -->
+      <SkipGetTargetFrameworkProperties Condition="'$(WindowsPackageType)' == 'MSIX' and '$(SelfContained)' == 'true'">true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\DirTrail.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Remove="Assets\DirTrail-Manual.html" />
+    <Content Include="Assets\DirTrail-Manual.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="THIRD-PARTY-NOTICES.md;licenses\office-oxide\*;licenses\pdf-oxide\*;licenses\robosharp\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="LICENSE;licenses\windows-app-sdk-2.5.1\*;licenses\webview2-1.0.3719.77\*;licenses\system-numerics-tensors-9.0.0\*;licenses\files-mit\LICENSE;licenses\waydir\LICENSE;licenses\edenexplorer\LICENSE"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\DirTrail.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\SplashScreen.scale-200.png" />
+    <Content Include="Assets\LockScreenLogo.scale-200.png" />
+    <Content Include="Assets\Square150x150Logo.scale-200.png" />
+    <Content Include="Assets\Square44x44Logo.scale-200.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
+    <Content Include="Assets\StoreLogo.png" />
+    <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <Content Update="Assets\*.png" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!--
+    Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
+    Tools extension to be activated for this project even if the Windows App SDK Nuget
+    package has not yet been restored.
+  -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <!-- The SDK metapackage includes AI/ML. DirTrail does not use these APIs.
+         Exclude the transitive ML implementation explicitly as well; excluding
+         only its parent package does not exclude all dependency assets. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.5.5" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.1.94" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.1.74" ExcludeAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Update="Views\FilePane.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+
+  <!--
+    Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
+    Explorer "Package and Publish" context menu entry to be enabled for this project even if
+    the Windows App SDK Nuget package has not yet been restored.
+  -->
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+
+  <!-- Audited search redistributables are staged separately for each bundle payload. -->
+  <PropertyGroup>
+    <SearchToolArchitecture Condition="'$(Platform)' == 'ARM64' or '$(RuntimeIdentifier)' == 'win-arm64'">arm64</SearchToolArchitecture>
+    <SearchToolArchitecture Condition="'$(SearchToolArchitecture)' == '' and ('$(Platform)' == 'x64' or '$(RuntimeIdentifier)' == 'win-x64')">x64</SearchToolArchitecture>
+    <BundleRipgrep Condition="'$(BundleRipgrep)' == '' and '$(WindowsPackageType)' == 'MSIX' and '$(SearchToolArchitecture)' != ''">true</BundleRipgrep>
+    <BundleZoxide Condition="'$(BundleZoxide)' == '' and '$(SearchToolArchitecture)' != ''">true</BundleZoxide>
+    <RipgrepVersion>15.2.0</RipgrepVersion>
+    <RipgrepCache>artifacts\ripgrep\$(RipgrepVersion)\$(SearchToolArchitecture)</RipgrepCache>
+    <ZoxideCache>artifacts\zoxide\0.10.0-pr1277\$(SearchToolArchitecture)</ZoxideCache>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SearchToolArchitecture)' != ''">
+    <Content Include="Tools\$(SearchToolArchitecture)\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BundleRipgrep)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Content Include="$(RipgrepCache)\rg.exe;$(RipgrepCache)\COPYING;$(RipgrepCache)\LICENSE-MIT;$(RipgrepCache)\UNLICENSE"
+             Link="Tools\$(SearchToolArchitecture)\ripgrep\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrepareBundledRipgrep" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BundleRipgrep)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="pwsh -NoProfile -File &quot;scripts\Get-Ripgrep.ps1&quot; -Architecture $(SearchToolArchitecture) -Version $(RipgrepVersion) -OutputDirectory &quot;$(RipgrepCache)&quot;" />
+  </Target>
+
+  <ItemGroup Condition="'$(BundleZoxide)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Content Include="$(ZoxideCache)\zoxide.exe;$(ZoxideCache)\LICENSE;$(ZoxideCache)\SOURCE.txt"
+             Link="Tools\$(SearchToolArchitecture)\zoxide\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrepareBundledZoxide" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BundleZoxide)' == 'true' and '$(SearchToolArchitecture)' != ''">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="pwsh -NoProfile -File &quot;scripts\Get-Zoxide.ps1&quot; -Architecture $(SearchToolArchitecture) -OutputDirectory &quot;$(ZoxideCache)&quot;" />
+  </Target>
+
+  <!-- Publish Properties -->
+  <PropertyGroup>
+    <!-- Avoid architecture-specific ReadyToRun compiler packs during multi-architecture packaging. -->
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <!-- Reflection-based JSON and built-in Shell/OLE COM interop require untrimmed assemblies. -->
+    <PublishTrimmed>False</PublishTrimmed>
+    <GenerateAppInstallerFile>False</GenerateAppInstallerFile>
+    <AppxPackageSigningEnabled>True</AppxPackageSigningEnabled>
+    <PackageCertificateThumbprint>40A7B8F73905B722506AEB1273E888A6BBCCA5A9</PackageCertificateThumbprint>
+    <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
+    <AppxAutoIncrementPackageRevision>True</AppxAutoIncrementPackageRevision>
+    <GenerateTestArtifacts>False</GenerateTestArtifacts>
+    <AppxTestLayoutEnabled>False</AppxTestLayoutEnabled>
+    <AppxSymbolPackageEnabled>False</AppxSymbolPackageEnabled>
+    <IncludeDebugSymbolsProjectOutputGroup Condition="'$(WindowsPackageType)' == 'MSIX'">False</IncludeDebugSymbolsProjectOutputGroup>
+    <AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
+    <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
+  </PropertyGroup>
+
+  <Target Name="SkipSideloadSymbolPackage" BeforeTargets="_GenerateAppxSymbolPackage"
+          Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <ItemGroup>
+      <PDBPayload Remove="@(PDBPayload)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="IncludeDotNetRuntimeNotices" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <_DotNetRuntimePack Include="@(ResolvedRuntimePack)"
+                          Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' and '%(ResolvedRuntimePack.RuntimeIdentifier)' == '$(RuntimeIdentifier)'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_DotNetRuntimePackDirectory>@(_DotNetRuntimePack->'%(PackageDirectory)')</_DotNetRuntimePackDirectory>
+    </PropertyGroup>
+    <Error Condition="'$(_DotNetRuntimePackDirectory)' == ''" Text="Could not locate the resolved .NET runtime pack for $(RuntimeIdentifier)." />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(_DotNetRuntimePackDirectory)\LICENSE.TXT">
+        <RelativePath>licenses\dotnet-runtime\LICENSE.TXT</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="$(_DotNetRuntimePackDirectory)\THIRD-PARTY-NOTICES.TXT">
+        <RelativePath>licenses\dotnet-runtime\THIRD-PARTY-NOTICES.TXT</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <PropertyGroup>
+    <BuildPackagedShellCommand Condition="'$(BuildPackagedShellCommand)' == '' and '$(WindowsPackageType)' == 'MSIX'">true</BuildPackagedShellCommand>
+    <ShellCommandPlatform Condition="'$(Platform)' == 'x86'">Win32</ShellCommandPlatform>
+    <ShellCommandPlatform Condition="'$(ShellCommandPlatform)' == ''">$(Platform)</ShellCommandPlatform>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildPackagedShellCommand)' == 'true'">
+    <Content Include="scripts\Cleanup-FolderLauncher.ps1" Link="Cleanup-FolderLauncher.ps1" TargetPath="Cleanup-FolderLauncher.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Native\FolderLauncher\bin\$(ShellCommandPlatform)\$(Configuration)\DirTrail.FolderLauncher.exe" Link="DirTrail.FolderLauncher.exe" TargetPath="DirTrail.FolderLauncher.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Native\ShellCommand\bin\$(ShellCommandPlatform)\$(Configuration)\DirTrail.ShellCommand.dll" Link="DirTrail.ShellCommand.dll" TargetPath="DirTrail.ShellCommand.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildShellCommand" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildPackagedShellCommand)' == 'true'">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)\scripts\Build-ShellCommand.ps1&quot; -Platform $(Platform) -Configuration $(Configuration)" />
+  </Target>
+</Project>

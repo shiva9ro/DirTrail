@@ -1,0 +1,270 @@
+[
+  {
+    "Name": "BackgroundServices",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "BulkCollection",
+    "Group": "Safe",
+    "Runner": "VSTest",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "ClipboardDiscovery",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "ContextMenuLayout",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "CopyUndo",
+    "Group": "Integration",
+    "Note": "通常CIでは -NonInteractiveUndo、-RobocopyOnly、-TestNetworkCopy を個別実行。引数なしの完全試験はWindowsの削除確認を表示することがある。"
+  },
+  {
+    "Name": "DirectoryMonitor",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "DirectoryWork",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "Distribution",
+    "Group": "Artifact",
+    "Note": "既存ZIP・MSIXは配布先フォルダーを指定。Store候補は -Release -StoreBundle で一括試験に追加できる。"
+  },
+  {
+    "Name": "DownloadDateGroups",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "DropPolicy",
+    "Group": "Safe",
+    "Runner": "VSTest",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "ExplorerCommandCatalog",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "ExplorerFavorites",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "FileDropPayload",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "FileDropStream",
+    "Group": "Toolchain",
+    "Note": "外部ツール・SDK・ビルド環境に依存。引数と依存環境を確認して個別実行。"
+  },
+  {
+    "Name": "FolderAppLauncher",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "FolderComparison",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "FolderLauncherCleanup",
+    "Group": "Integration",
+    "Note": "一時フォルダー、テスト用レジストリ照会、子プロセスを使い、復旧ヘルパーの後始末を検証。"
+  },
+  {
+    "Name": "FolderSizes",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "FolderViewSettings",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "FullTextSearch",
+    "Group": "Toolchain",
+    "Note": "外部ツール・SDK・ビルド環境に依存。引数と依存環境を確認して個別実行。"
+  },
+  {
+    "Name": "IncrementalRefresh",
+    "Group": "Safe",
+    "Runner": "VSTest",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "InstalledAppSmoke",
+    "Group": "Integration",
+    "Note": "インストール済みMSIXを起動してGUI、クリップボード、ファイルを操作する。専用デスクトップで引数を指定して実行。"
+  },
+  {
+    "Name": "InstallerDependencies",
+    "Group": "Fixture",
+    "Note": "仮の配布ディレクトリでCPU別の依存パッケージ選択を検証。インストールは実行しない。"
+  },
+  {
+    "Name": "LegacyMenu",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "LocalizationResources",
+    "Group": "Safe",
+    "Note": "日英のリソースキー、書式引数、ソースの参照先を静的に検証。"
+  },
+  {
+    "Name": "ModernMenu",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "MultiRename",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "Navigation",
+    "Group": "Integration",
+    "Note": "実際のプロジェクト一覧を列挙する読み取り試験。環境依存のため個別実行。"
+  },
+  {
+    "Name": "NewItems",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "OfficeTextPreview",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "OleFileSender",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "OleStaWork",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "OperationCenter",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "PortableDevices",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "Previews",
+    "Group": "Integration",
+    "Note": "キャッシュ試験に加え実ドライブの列挙・応答確認を行うため個別実行。"
+  },
+  {
+    "Name": "RefreshMetadata",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "SessionEnd",
+    "Group": "Safe",
+    "Note": "実際の通知処理を代替Applicationで実行。OS終了・ウィンドウ操作なし。"
+  },
+  {
+    "Name": "SettingsManagement",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "ShellCopy",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "ShellIcons",
+    "Group": "Toolchain",
+    "Note": "外部ツール・SDK・ビルド環境に依存。引数と依存環境を確認して個別実行。"
+  },
+  {
+    "Name": "ShellRegistrationToggles",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "ShellWorkLimits",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "SidebarLayout",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "SidebarSelection",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "SignaturePropertyFilter",
+    "Group": "Safe",
+    "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "StartupSearch",
+    "Group": "Toolchain",
+    "Note": "外部ツール・SDK・ビルド環境に依存。引数と依存環境を確認して個別実行。"
+  },
+  {
+    "Name": "Thumbnails",
+    "Group": "Toolchain",
+    "Note": "外部ツール・SDK・ビルド環境に依存。引数と依存環境を確認して個別実行。"
+  },
+  {
+    "Name": "TreeDiagnostics",
+    "Group": "Fixture",
+    "Note": "DownloadsのGUID付き専用フォルダーへ診断ログを作成する試験。"
+  },
+  {
+    "Name": "VisitHistory",
+    "Group": "Fixture",
+    "Note": "専用ファイルを作成する試験。保存先・後片付けを確認して個別実行。"
+  },
+  {
+    "Name": "WindowPlacement",
+    "Group": "Safe",
+    "Note": "本番コードのロジックを独立プロセスで検証。Shell操作・ファイル更新・GUI起動なし。"
+  },
+  {
+    "Name": "WinUiDropData",
+    "Group": "Toolchain",
+    "Note": "一時コンソールをビルドし、WinRT DataPackageからのドロップデータ読み出しを検証。"
+  },
+  {
+    "Name": "WorkplaceFixes",
+    "Group": "Integration",
+    "Note": "Windows API・Shell・レジストリ等の試験。副作用と実行環境を確認して個別実行。"
+  },
+  {
+    "Name": "Zoxide",
+    "Group": "Toolchain",
+    "Note": "外部ツール・SDK・ビルド環境に依存。引数と依存環境を確認して個別実行。"
+  }
+]

@@ -1,0 +1,1046 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <data name="New" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="Cut" xml:space="preserve">
+    <value>Cut</value>
+  </data>
+  <data name="CutTip" xml:space="preserve">
+    <value>Cut (Ctrl+X)</value>
+  </data>
+  <data name="Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="CopyTip" xml:space="preserve">
+    <value>Copy (Ctrl+C)</value>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>Paste</value>
+  </data>
+  <data name="PasteTip" xml:space="preserve">
+    <value>Paste (Ctrl+V)</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="RenameTip" xml:space="preserve">
+    <value>Rename (F2)</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="DeleteTip" xml:space="preserve">
+    <value>Delete (Delete)</value>
+  </data>
+  <data name="CopyPath" xml:space="preserve">
+    <value>Copy path</value>
+  </data>
+  <data name="CopySelectedPaths" xml:space="preserve">
+    <value>Copy selected paths</value>
+  </data>
+  <data name="CopyFolderPath" xml:space="preserve">
+    <value>Copy current folder path</value>
+  </data>
+  <data name="ComparePanes" xml:space="preserve">
+    <value>Compare items in both panes</value>
+  </data>
+  <data name="OpenPowerShell" xml:space="preserve">
+    <value>Open PowerShell</value>
+  </data>
+  <data name="OpenVSCode" xml:space="preserve">
+    <value>Open in VS Code</value>
+  </data>
+  <data name="OpenFolderVSCode" xml:space="preserve">
+    <value>Open current folder in VS Code</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Operations" xml:space="preserve">
+    <value>Operations</value>
+  </data>
+  <data name="OperationsTip" xml:space="preserve">
+    <value>File operation progress and results</value>
+  </data>
+  <data name="Sort" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="OnePane" xml:space="preserve">
+    <value>Switch to one pane</value>
+  </data>
+  <data name="TwoPanes" xml:space="preserve">
+    <value>Restore two panes</value>
+  </data>
+  <data name="CloseLeftPane" xml:space="preserve">
+    <value>Close left pane</value>
+  </data>
+  <data name="CloseRightPane" xml:space="preserve">
+    <value>Close right pane</value>
+  </data>
+  <data name="TogglePanes" xml:space="preserve">
+    <value>Toggle one/two panes (Ctrl+Shift+S)</value>
+  </data>
+  <data name="Preview" xml:space="preserve">
+    <value>Preview</value>
+  </data>
+  <data name="ShowPreview" xml:space="preserve">
+    <value>Show preview pane</value>
+  </data>
+  <data name="View" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="ViewMode" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="SearchTip" xml:space="preserve">
+    <value>Search names and contents (Ctrl+Shift+F)</value>
+  </data>
+  <data name="SidebarWidth" xml:space="preserve">
+    <value>Sidebar width</value>
+  </data>
+  <data name="ResizeTip" xml:space="preserve">
+    <value>Drag to resize. Double-click to reset.</value>
+  </data>
+  <data name="PreviewWidth" xml:space="preserve">
+    <value>Preview width</value>
+  </data>
+  <data name="ClosePreview" xml:space="preserve">
+    <value>Close preview</value>
+  </data>
+  <data name="Folder" xml:space="preserve">
+    <value>Folder</value>
+  </data>
+  <data name="BackTip" xml:space="preserve">
+    <value>Back (Alt+Left)</value>
+  </data>
+  <data name="Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="ForwardTip" xml:space="preserve">
+    <value>Forward (Alt+Right)</value>
+  </data>
+  <data name="Forward" xml:space="preserve">
+    <value>Forward</value>
+  </data>
+  <data name="UpTip" xml:space="preserve">
+    <value>Up (Alt+Up)</value>
+  </data>
+  <data name="Up" xml:space="preserve">
+    <value>Up</value>
+  </data>
+  <data name="RefreshTip" xml:space="preserve">
+    <value>Refresh (F5)</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="EditAddress" xml:space="preserve">
+    <value>Edit address (Ctrl+L)</value>
+  </data>
+  <data name="FilterTip" xml:space="preserve">
+    <value>Filter this list by name (Ctrl+F)</value>
+  </data>
+  <data name="Filter" xml:space="preserve">
+    <value>Filter this list by name</value>
+  </data>
+  <data name="FolderPath" xml:space="preserve">
+    <value>Folder path</value>
+  </data>
+  <data name="Address" xml:space="preserve">
+    <value>Address</value>
+  </data>
+  <data name="NameAscending" xml:space="preserve">
+    <value>Name ▲</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Modified" xml:space="preserve">
+    <value>Date modified</value>
+  </data>
+  <data name="Type" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="Size" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="Created" xml:space="preserve">
+    <value>Date created</value>
+  </data>
+  <data name="Extension" xml:space="preserve">
+    <value>Extension</value>
+  </data>
+  <data name="Attributes" xml:space="preserve">
+    <value>Attributes</value>
+  </data>
+  <data name="ResizeColumn" xml:space="preserve">
+    <value>Drag to resize column. Double-click to reset.</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RestoreNetwork" xml:space="preserve">
+    <value>Open previous network folder</value>
+  </data>
+  <data name="Preparing" xml:space="preserve">
+    <value>Preparing</value>
+  </data>
+  <data name="SettingsSaveFailed" xml:space="preserve">
+    <value>Could not save settings</value>
+  </data>
+  <data name="PlacesExpanded" xml:space="preserve">
+    <value>▾ Places</value>
+  </data>
+  <data name="PlacesCollapsed" xml:space="preserve">
+    <value>▸ Places</value>
+  </data>
+  <data name="CollapsePlaces" xml:space="preserve">
+    <value>Collapse Places</value>
+  </data>
+  <data name="ExpandPlaces" xml:space="preserve">
+    <value>Expand Places</value>
+  </data>
+  <data name="CollapsePlaceBranches" xml:space="preserve">
+    <value>Collapse all branches in Places</value>
+  </data>
+  <data name="ExpandPlaceBranches" xml:space="preserve">
+    <value>Expand all branches in Places</value>
+  </data>
+  <data name="SidebarHeight" xml:space="preserve">
+    <value>Adjust Places and History heights</value>
+  </data>
+  <data name="SidebarHeightTip" xml:space="preserve">
+    <value>Drag or use Up/Down to resize. Double-click to split equally.</value>
+  </data>
+  <data name="HistoryExpanded" xml:space="preserve">
+    <value>▾ History</value>
+  </data>
+  <data name="HistoryCollapsed" xml:space="preserve">
+    <value>▸ History</value>
+  </data>
+  <data name="CollapseHistory" xml:space="preserve">
+    <value>Collapse History</value>
+  </data>
+  <data name="ExpandHistory" xml:space="preserve">
+    <value>Expand History</value>
+  </data>
+  <data name="CollapseHistoryBranches" xml:space="preserve">
+    <value>Collapse all history branches</value>
+  </data>
+  <data name="ExpandHistoryBranches" xml:space="preserve">
+    <value>Expand all history branches</value>
+  </data>
+  <data name="SearchHistory" xml:space="preserve">
+    <value>Search history</value>
+  </data>
+  <data name="SearchVisits" xml:space="preserve">
+    <value>Search visited folders</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Favorites" xml:space="preserve">
+    <value>Favorites</value>
+  </data>
+  <data name="Network" xml:space="preserve">
+    <value>Network</value>
+  </data>
+  <data name="RecycleBin" xml:space="preserve">
+    <value>Recycle Bin</value>
+  </data>
+  <data name="AddFavorite" xml:space="preserve">
+    <value>Add favorite</value>
+  </data>
+  <data name="AddNetwork" xml:space="preserve">
+    <value>Add network location</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Language / 表示言語</value>
+  </data>
+  <data name="LanguageSystem" xml:space="preserve">
+    <value>Use Windows language</value>
+  </data>
+  <data name="LanguageRestart" xml:space="preserve">
+    <value>Restart DirTrail to apply the language change. Exit it from the notification area first.</value>
+  </data>
+  <data name="Startup" xml:space="preserve">
+    <value>Startup</value>
+  </data>
+  <data name="FileOperations" xml:space="preserve">
+    <value>File operations</value>
+  </data>
+  <data name="History" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="ContextMenu" xml:space="preserve">
+    <value>Context menu</value>
+  </data>
+  <data name="Terminal" xml:space="preserve">
+    <value>Terminal</value>
+  </data>
+  <data name="ExternalApps" xml:space="preserve">
+    <value>External apps</value>
+  </data>
+  <data name="WindowsIntegration" xml:space="preserve">
+    <value>Windows integration</value>
+  </data>
+  <data name="Diagnostics" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="ExternalTools" xml:space="preserve">
+    <value>External tools</value>
+  </data>
+  <data name="UserManual" xml:space="preserve"><value>User manual</value></data>
+  <data name="AppInformation" xml:space="preserve"><value>About</value></data>
+  <data name="AppVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="UserManualOpenFailed" xml:space="preserve"><value>The bundled user manual could not be opened.</value></data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="OpenWithApp" xml:space="preserve">
+    <value>Open in {0}</value>
+  </data>
+  <data name="OpenFolderWithApp" xml:space="preserve">
+    <value>Open current folder in {0}</value>
+  </data>
+  <data name="ViewLabel" xml:space="preserve">
+    <value>View: {0}</value>
+  </data>
+  <data name="Details" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="List" xml:space="preserve">
+    <value>List</value>
+  </data>
+  <data name="MediumIcons" xml:space="preserve">
+    <value>Medium icons</value>
+  </data>
+  <data name="LargeIcons" xml:space="preserve">
+    <value>Large icons</value>
+  </data>
+  <data name="ExtraLargeIcons" xml:space="preserve">
+    <value>Extra large icons</value>
+  </data>
+  <data name="ZoxideFilter" xml:space="preserve"><value>Filter zoxide suggestions</value></data>
+  <data name="LocationFilter" xml:space="preserve"><value>Search history and favorites</value></data>
+  <data name="ZoxideLoading" xml:space="preserve"><value>Loading zoxide suggestions…</value></data>
+  <data name="FavoriteHistory" xml:space="preserve"><value>Favorites and history</value></data>
+  <data name="ZiTitle" xml:space="preserve"><value>zi — Select a folder</value></data>
+  <data name="OpenHistory" xml:space="preserve"><value>Open a folder from history</value></data>
+  <data name="Open" xml:space="preserve"><value>Open</value></data>
+  <data name="ConfigureTools" xml:space="preserve"><value>Configure external tools</value></data>
+  <data name="ZoxideMissing" xml:space="preserve"><value>zoxide is unavailable. History and favorites are still available.</value></data>
+  <data name="LocationLoadFailed" xml:space="preserve"><value>Could not load location suggestions</value></data>
+  <data name="SearchTitle" xml:space="preserve"><value>Search — DirTrail</value></data>
+  <data name="SearchQuery" xml:space="preserve"><value>Search text (contains)</value></data>
+  <data name="SearchContents" xml:space="preserve"><value>Also search file contents</value></data>
+  <data name="SearchContentsTip" xml:space="preserve"><value>Search Office, PDF and text contents in addition to names.</value></data>
+  <data name="SearchRecursive" xml:space="preserve"><value>Include subfolders</value></data>
+  <data name="SearchIgnoreCase" xml:space="preserve"><value>Ignore case</value></data>
+  <data name="SearchRegex" xml:space="preserve"><value>Regular expression (contents: line by line)</value></data>
+  <data name="SearchRegexTip" xml:space="preserve"><value>Names, Office and PDF use .NET expressions; text uses ripgrep. Example: invoice.*2026. Contents are matched line by line.</value></data>
+  <data name="SearchExtensions" xml:space="preserve"><value>Extensions (leave blank for all)</value></data>
+  <data name="SearchTypes" xml:space="preserve"><value>File types</value></data>
+  <data name="All" xml:space="preserve"><value>All</value></data>
+  <data name="TextCsv" xml:space="preserve"><value>Text and CSV</value></data>
+  <data name="Custom" xml:space="preserve"><value>Custom</value></data>
+  <data name="SearchLimit" xml:space="preserve"><value>Maximum results</value></data>
+  <data name="SearchOptions" xml:space="preserve"><value>Search options</value></data>
+  <data name="NotSearched" xml:space="preserve"><value>Not searched</value></data>
+  <data name="ExportCsv" xml:space="preserve"><value>Export to CSV</value></data>
+  <data name="ChangeSearchFolder" xml:space="preserve"><value>Use the current folder for search</value></data>
+  <data name="SearchHelp" xml:space="preserve"><value>Enable content search to search inside Office, PDF and text files.</value></data>
+  <data name="NetworkPrefix" xml:space="preserve"><value>Network: </value></data>
+  <data name="LocalPrefix" xml:space="preserve"><value>Local: </value></data>
+  <data name="TextRg" xml:space="preserve"><value>Text (rg)</value></data>
+  <data name="MissingSearchTools" xml:space="preserve"><value>Configure tools for content search: </value></data>
+  <data name="MissingSearchToolsSuffix" xml:space="preserve"><value>. Contents of these formats cannot be searched until configured. Name search is available.</value></data>
+  <data name="OpenLocation" xml:space="preserve"><value>Open file location</value></data>
+  <data name="ExportRetry" xml:space="preserve"><value>Export failed (retry)</value></data>
+  <data name="CloseMainDialog" xml:space="preserve"><value>Close the dialog in the main window before continuing.</value></data>
+  <data name="OperationFailedPrefix" xml:space="preserve"><value>Operation failed: </value></data>
+  <data name="CopyPathSearch" xml:space="preserve"><value>Copy path</value></data>
+  <data name="Properties" xml:space="preserve"><value>Properties</value></data>
+  <data name="SearchLimitInvalid" xml:space="preserve"><value>Enter a whole number from 1 to 100,000 for the result limit.</value></data>
+  <data name="SearchConditionsInvalid" xml:space="preserve"><value>Check the search conditions: </value></data>
+  <data name="SearchingEllipsis" xml:space="preserve"><value>Searching…</value></data>
+  <data name="Searching" xml:space="preserve"><value>Searching</value></data>
+  <data name="SearchError" xml:space="preserve"><value>Search error: </value></data>
+  <data name="SearchWindowFailed" xml:space="preserve"><value>Could not open the search window</value></data>
+  <data name="RegexLine" xml:space="preserve"><value>Regular expression (line by line)</value></data>
+  <data name="Contains" xml:space="preserve"><value>Contains</value></data>
+  <data name="ZoxideCount" xml:space="preserve"><value>zoxide history: {0:N0} entries</value></data>
+  <data name="LocationCount" xml:space="preserve"><value>Favorites, history and zoxide ({0:N0} entries)</value></data>
+  <data name="SearchEnumerated" xml:space="preserve"><value>{0:N0} folders examined · {1:N0} files found</value></data>
+  <data name="SearchContentProgress" xml:space="preserve"><value>
+Office/PDF: {0:N0} / {1:N0} files (including skipped and failed)</value></data>
+  <data name="SearchContentDiscovering" xml:space="preserve"><value>
+Office/PDF: {0:N0} files processed · discovering files</value></data>
+  <data name="SearchElapsed" xml:space="preserve"><value>Searching… {0:N0} matches · {1:N0}s elapsed
+</value></data>
+  <data name="SearchUnchecked" xml:space="preserve"><value> · {0:N0} items could not be checked</value></data>
+  <data name="SearchCompleted" xml:space="preserve"><value>Search complete: {0:N0} results · {1:F1}s</value></data>
+  <data name="SearchSummaryFiles" xml:space="preserve"><value>Files found: {0:N0}</value></data>
+  <data name="SearchSummaryCounts" xml:space="preserve"><value>Files found: {0:N0} · Text candidates: about {1:N0} · Office/PDF candidates: {2:N0}
+Excluded from content search: {3:N0} · Unsupported types: {4:N0}</value></data>
+  <data name="SearchLimited" xml:space="preserve"><value> (stopped at {0:N0} results; partial results)</value></data>
+  <data name="SearchFailedFiles" xml:space="preserve"><value>Items not checked: {0:N0}</value></data>
+  <data name="SearchSkippedFolders" xml:space="preserve"><value> · {0:N0} unreadable folders</value></data>
+  <data name="SearchCanceled" xml:space="preserve"><value>Canceled: {0:N0} results · {1:F1}s</value></data>
+  <data name="SearchClosed" xml:space="preserve"><value>Canceled: {0:N0} results (before closing the window)</value></data>
+  <data name="ZoxideFailed" xml:space="preserve"><value>Could not load zoxide.
+</value></data>
+  <data name="ZoxideFailedFallback" xml:space="preserve"><value>Could not load zoxide. Existing suggestions are still available.
+</value></data>
+  <data name="StateNoTargets" xml:space="preserve"><value>No applicable files</value></data>
+  <data name="StateNotConfigured" xml:space="preserve"><value>Not configured</value></data>
+  <data name="StateWaiting" xml:space="preserve"><value>Waiting</value></data>
+  <data name="StateCompleted" xml:space="preserve"><value>Completed</value></data>
+  <data name="StateIncomplete" xml:space="preserve"><value>Partially incomplete</value></data>
+  <data name="StateRunning" xml:space="preserve"><value>In progress</value></data>
+  <data name="StateFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="StatePartialFailure" xml:space="preserve"><value>Partially failed</value></data>
+  <data name="StateCanceled" xml:space="preserve"><value>Canceled</value></data>
+  <data name="MenuOpen" xml:space="preserve"><value>Open (Enter)</value></data>
+  <data name="MenuOpenWith" xml:space="preserve"><value>Open with…</value></data>
+  <data name="MenuTab" xml:space="preserve"><value>Open in new tab</value></data>
+  <data name="MenuProperties" xml:space="preserve"><value>Properties (Alt+Enter)</value></data>
+  <data name="MenuCopy" xml:space="preserve"><value>Copy (Ctrl+C)</value></data>
+  <data name="MenuCut" xml:space="preserve"><value>Cut (Ctrl+X)</value></data>
+  <data name="MenuPaste" xml:space="preserve"><value>Paste here (Ctrl+V)</value></data>
+  <data name="MenuRename" xml:space="preserve"><value>Rename (F2)</value></data>
+  <data name="MenuDelete" xml:space="preserve"><value>Delete (Delete)</value></data>
+  <data name="MenuPath" xml:space="preserve"><value>Copy path (Ctrl+Shift+C)</value></data>
+  <data name="MenuNames" xml:space="preserve"><value>Copy file names</value></data>
+  <data name="MenuOtherCopy" xml:space="preserve"><value>Copy to other pane</value></data>
+  <data name="MenuOtherMove" xml:space="preserve"><value>Move to other pane</value></data>
+  <data name="MenuFolderPath" xml:space="preserve"><value>Copy current folder path</value></data>
+  <data name="MenuFolderSize" xml:space="preserve"><value>Calculate folder size</value></data>
+  <data name="MenuRevealTree" xml:space="preserve"><value>Show current location in tree</value></data>
+  <data name="SearchTarget" xml:space="preserve"><value>Search target</value></data>
+  <data name="SearchTargetFiles" xml:space="preserve"><value>Files only</value></data>
+  <data name="SearchTargetFolders" xml:space="preserve"><value>Folders only</value></data>
+  <data name="SearchConditionsSummary" xml:space="preserve"><value>{0}; Contents={1}; Subfolders={2}; IgnoreCase={3}; Extensions={4}; Limit={5}; Target={6}</value></data>
+  <data name="SearchTextProgress" xml:space="preserve"><value>
+Text: {0}</value></data>
+  <data name="SearchTextCount" xml:space="preserve"><value> {0:N0} processed (about {1:N0} candidates)</value></data>
+  <data name="SearchTextCountDiscovering" xml:space="preserve"><value> {0:N0} files searched · discovering targets</value></data>
+  <data name="SearchTextCountFinal" xml:space="preserve"><value> {0:N0} files examined</value></data>
+  <data name="MenuLegacy" xml:space="preserve"><value>Windows classic menu</value></data>
+  <data name="MenuModern" xml:space="preserve"><value>Windows 11 menu</value></data>
+  <data name="Loading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="OpenClassicMenu" xml:space="preserve"><value>Open classic Windows menu…</value></data>
+  <data name="ChooseMenuItems" xml:space="preserve"><value>Choose menu items in Settings</value></data>
+  <data name="NewFolderShortcut" xml:space="preserve"><value>Folder (Ctrl+Shift+N)</value></data>
+  <data name="TextDocument" xml:space="preserve"><value>Text document</value></data>
+  <data name="RestoreSession" xml:space="preserve"><value>Restore both panes and the active pane</value></data>
+  <data name="LeaveRunning" xml:space="preserve"><value>Keep running in the notification area when closed (right-click its icon and choose Exit to quit)</value></data>
+  <data name="RestoreWindow" xml:space="preserve"><value>Restore window position, size and maximized state</value></data>
+  <data name="StartLeft" xml:space="preserve"><value>Starting folder: left (blank for home)</value></data>
+  <data name="StartRight" xml:space="preserve"><value>Starting folder: right (blank for home)</value></data>
+  <data name="ToolRg" xml:space="preserve"><value>ripgrep (rg.exe) — Search text contents</value></data>
+  <data name="ToolOffice" xml:space="preserve"><value>Office Oxide (office-oxide.exe) — Office text preview</value></data>
+  <data name="SearchExcluded" xml:space="preserve"><value>Extensions excluded from content search (separated by semicolons)</value></data>
+  <data name="SearchExcludedReset" xml:space="preserve"><value>Reset excluded extensions</value></data>
+  <data name="LocalSearchParallelism" xml:space="preserve"><value>Local search parallelism</value></data>
+  <data name="NetworkSearchParallelism" xml:space="preserve"><value>Network search parallelism</value></data>
+  <data name="LocalSearchAllocation" xml:space="preserve"><value>Initial full-text search allocation on local drives</value></data>
+  <data name="NetworkSearchAllocation" xml:space="preserve"><value>Initial full-text search allocation on network shares</value></data>
+  <data name="SearchAllocationDocuments" xml:space="preserve"><value>More slots for documents (default)</value></data>
+  <data name="SearchAllocationText" xml:space="preserve"><value>More slots for text</value></data>
+  <data name="SearchTimeout" xml:space="preserve"><value>Search timeout per file (seconds)</value></data>
+  <data name="ToolZoxide" xml:space="preserve"><value>zoxide (zoxide.exe) — Share visited locations</value></data>
+  <data name="RecordVisits" xml:space="preserve"><value>Record visited folders</value></data>
+  <data name="HistoryLimit" xml:space="preserve"><value>History limit (100–10,000)</value></data>
+  <data name="HistoryExclude" xml:space="preserve"><value>Folders excluded from history (including subfolders; one per line)</value></data>
+  <data name="RememberView" xml:space="preserve"><value>Remember view and sort order for each folder</value></data>
+  <data name="ShowExtensions" xml:space="preserve"><value>Show file name extensions</value></data>
+  <data name="ShowHiddenActive" xml:space="preserve"><value>Show hidden files in the active pane</value></data>
+  <data name="ShowSystemActive" xml:space="preserve"><value>Show system files in the active pane</value></data>
+  <data name="CompletedLimit" xml:space="preserve"><value>Completed operations to retain (5–100)</value></data>
+  <data name="ToolPowerShell" xml:space="preserve"><value>PowerShell — Terminal</value></data>
+  <data name="ToolFullPath" xml:space="preserve"><value>Full executable path (optional)</value></data>
+  <data name="Redetect" xml:space="preserve"><value>Detect again</value></data>
+  <data name="CheckExecutable" xml:space="preserve"><value>Check executable</value></data>
+  <data name="Checking" xml:space="preserve"><value>Checking…</value></data>
+  <data name="AutoDetect" xml:space="preserve"><value>Automatic detection</value></data>
+  <data name="SpecifiedPath" xml:space="preserve"><value>Specified path</value></data>
+  <data name="PathChanged" xml:space="preserve"><value>The path changed. Use the button below to check it again.</value></data>
+  <data name="OpenToolsFolder" xml:space="preserve"><value>Open tools folder</value></data>
+  <data name="DisplayName" xml:space="preserve"><value>Display name</value></data>
+  <data name="ExecutablePath" xml:space="preserve"><value>Executable (full .exe path)</value></data>
+  <data name="LaunchArguments" xml:space="preserve"><value>Arguments (usually blank)</value></data>
+  <data name="HomeFolders" xml:space="preserve"><value>Folders shown in Home</value></data>
+  <data name="HomeImportHelp" xml:space="preserve"><value>Importing favorites skips folders already shown here.</value></data>
+  <data name="LegacyMenuSetting" xml:space="preserve"><value>Show “Open classic Windows menu…”</value></data>
+  <data name="ModernMenuSetting" xml:space="preserve"><value>Show app extensions in the context menu (Windows 11; experimental)</value></data>
+  <data name="DefaultWindowHelp" xml:space="preserve"><value>When off, start centered at a default size that fits the screen.</value></data>
+  <data name="ToolsHelp" xml:space="preserve"><value>Configure only the tools you need. Name search and regular history need no external tools.</value></data>
+  <data name="SearchSettingsHelp" xml:space="preserve"><value>Choose search conditions in the search window. Local and network conditions are saved separately. Adjust workload and exclusions here.</value></data>
+  <data name="SearchExcludeHelp" xml:space="preserve"><value>Full-text search uses ripgrep, which reads files to determine whether they can be searched as text. Listing extensions for images, videos, or ZIP archives skips those files before opening them, saving the reads needed for that check. Removing ZIP from the list lets ripgrep check the archive file itself. File names and text inside ZIP archives are outside the search scope.</value></data>
+  <data name="ClearHistory" xml:space="preserve"><value>Clear DirTrail history…</value></data>
+  <data name="ClearHistoryHelp" xml:space="preserve"><value>Clear all DirTrail history. zoxide history is kept.</value></data>
+  <data name="ClearHistoryConfirm" xml:space="preserve"><value>Clear history</value></data>
+  <data name="MenuOrder" xml:space="preserve"><value>Context menu items and order</value></data>
+  <data name="MenuReset" xml:space="preserve"><value>Reset context menu</value></data>
+  <data name="LogRetention" xml:space="preserve"><value>Log retention (1–90 days)</value></data>
+  <data name="DetailedLogs" xml:space="preserve"><value>Record detailed logs (tree, drag and drop, icons and focus)</value></data>
+  <data name="LogPrivacy" xml:space="preserve"><value>Logs are stored on this device. They contain paths and errors, but not file contents.</value></data>
+  <data name="OpenLogs" xml:space="preserve"><value>Close Settings and open the logs folder</value></data>
+  <data name="OpenLogsHelp" xml:space="preserve"><value>Settings are saved before the logs folder opens.</value></data>
+  <data name="SettingsAutoSave" xml:space="preserve"><value>Changes are saved automatically. Text entries, such as executable paths, are saved when you leave the field.</value></data>
+  <data name="SettingsCategories" xml:space="preserve"><value>Settings categories</value></data>
+  <data name="DiscardSettings" xml:space="preserve"><value>Discard unsaved changes and close</value></data>
+  <data name="ClearCompleted" xml:space="preserve"><value>Clear completed</value></data>
+  <data name="DismissResult" xml:space="preserve"><value>Dismiss result</value></data>
+  <data name="ShowDetails" xml:space="preserve"><value>Show details</value></data>
+  <data name="HideDetails" xml:space="preserve"><value>Hide details</value></data>
+  <data name="DestinationPrefix" xml:space="preserve"><value>Destination: </value></data>
+  <data name="SourcePrefix" xml:space="preserve"><value>Source: </value></data>
+  <data name="DestinationLine" xml:space="preserve"><value>
+Destination: </value></data>
+  <data name="NoOperations" xml:space="preserve"><value>No current operations.</value></data>
+  <data name="RunningCount" xml:space="preserve"><value>{0} in progress</value></data>
+  <data name="ErrorsSuffix" xml:space="preserve"><value> · {0} failed</value></data>
+  <data name="ErrorsCount" xml:space="preserve"><value>{0} failed</value></data>
+  <data name="CanceledCount" xml:space="preserve"><value>{0} canceled</value></data>
+  <data name="OperationCanceledResult" xml:space="preserve"><value>Canceled</value></data>
+  <data name="OperationDetailCount" xml:space="preserve"><value>{0} details</value></data>
+  <data name="OperationItemsCompleted" xml:space="preserve"><value>{0} items processed</value></data>
+  <data name="OperationUserSkipped" xml:space="preserve"><value>Skipped by choice: {0}</value></data>
+  <data name="OperationUnsupported" xml:space="preserve"><value>Unsupported: {0}</value></data>
+  <data name="OperationFailedDetail" xml:space="preserve"><value>Failed: {0}</value></data>
+  <data name="UnreadCompleted" xml:space="preserve"><value>{0} completed (unread)</value></data>
+  <data name="ViewSettingsHelp" xml:space="preserve"><value>Hidden-file settings apply to the active pane's folder. Column widths are not saved. Change the view, columns and sort order from the pane's View menu.</value></data>
+  <data name="CompletionHelp" xml:space="preserve"><value>Completion notifications remain until you open Operations. Dismiss results individually or clear them all.</value></data>
+  <data name="TerminalHelp" xml:space="preserve"><value>Settings for opening PowerShell in a separate window.</value></data>
+  <data name="FolderAppHelp" xml:space="preserve"><value>The toolbar button opens the active pane's folder in the app selected here. You can configure one app.</value></data>
+  <data name="FolderAppDetection" xml:space="preserve"><value>Leave blank to detect VS Code automatically. To use another app, specify its full executable path.</value></data>
+  <data name="FolderAppArgs" xml:space="preserve"><value>Leave blank to pass the folder path as one argument. Otherwise include {folder}. VS Code's Code.exe and Visual Studio's devenv.exe normally work with blank arguments. Solutions are not detected automatically.</value></data>
+  <data name="SearchAllocationSummary" xml:space="preserve"><value>Text {0} / Folder discovery, Office and PDF {1}</value></data>
+  <data name="SearchParallelHelp" xml:space="preserve"><value>The search parallelism limit applies to name and full-text searches. Higher values can increase memory and network usage. The allocations below apply while rg is running.</value></data>
+  <data name="HistoryRetentionHelp" xml:space="preserve"><value>Reducing the limit removes the oldest entries. The sidebar shows up to 100 entries; search uses all retained history. Exclusions apply to future visits and records sent to zoxide.</value></data>
+  <data name="ZoxideSharing" xml:space="preserve"><value>Jump to folders with z and share history with PowerShell</value></data>
+  <data name="ZoxideLegacyRead" xml:space="preserve"><value>Previous setting: show PowerShell locations only. Turn sharing on and then off to disable it.</value></data>
+  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>Previous setting: record DirTrail visits only. Turn sharing on and then off to disable it.</value></data>
+  <data name="ZoxideSharingTip" xml:space="preserve"><value>Enter zi in the address bar to see candidates. After opening another folder, use z followed by the folder name to return.</value></data>
+  <data name="ZoxideHelp" xml:space="preserve"><value>Folders visited in PowerShell appear in DirTrail history. Folder visits recorded by DirTrail are available to PowerShell. DirTrail sets this up when you open PowerShell from the app.</value></data>
+  <data name="ShellMenuHelp" xml:space="preserve"><value>7-Zip appears in the Windows classic menu; apps such as Office PDF Binder appear in the Windows 11 menu.</value></data>
+  <data name="LegacyUnknown" xml:space="preserve"><value>Classic menu item (name unavailable)</value></data>
+  <data name="AddDynamicCommands" xml:space="preserve"><value>Add an action from the current selection</value></data>
+  <data name="LoadLegacyCommands" xml:space="preserve"><value>Load registered classic menu commands</value></data>
+  <data name="LegacyPinsHelp" xml:space="preserve"><value>Checked commands appear under Pinned actions in the context menu when supported by the selected files.</value></data>
+  <data name="PinnedLegacy" xml:space="preserve"><value>Pinned actions</value></data>
+  <data name="PinnedWindowsActions" xml:space="preserve"><value>Pinned actions</value></data>
+  <data name="LegacyPinLabel" xml:space="preserve"><value>Pinned action name</value></data>
+  <data name="RemoveLegacyPin" xml:space="preserve"><value>Unpin action</value></data>
+  <data name="LegacyPin7ZipCompress" xml:space="preserve"><value>Compress with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipToZip" xml:space="preserve"><value>Compress to ZIP with 7-Zip</value></data>
+  <data name="LegacyPin7ZipTo7z" xml:space="preserve"><value>Compress to 7z with 7-Zip</value></data>
+  <data name="LegacyPin7ZipCompressEmail" xml:space="preserve"><value>Compress and email with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipToZipEmail" xml:space="preserve"><value>Compress to ZIP and email with 7-Zip</value></data>
+  <data name="LegacyPin7ZipTo7zEmail" xml:space="preserve"><value>Compress to 7z and email with 7-Zip</value></data>
+  <data name="LegacyPin7ZipExtract" xml:space="preserve"><value>Extract with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipExtractHere" xml:space="preserve"><value>Extract here with 7-Zip</value></data>
+  <data name="LegacyPin7ZipExtractTo" xml:space="preserve"><value>Extract to a folder with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpen" xml:space="preserve"><value>Open with 7-Zip</value></data>
+  <data name="LegacyPin7ZipTest" xml:space="preserve"><value>Test archive with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenChoose" xml:space="preserve"><value>Open as a specified format with 7-Zip…</value></data>
+  <data name="LegacyPin7ZipOpen7Z" xml:space="preserve"><value>Open as 7Z with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenCAB" xml:space="preserve"><value>Open as CAB with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenRAR" xml:space="preserve"><value>Open as RAR with 7-Zip</value></data>
+  <data name="LegacyPin7ZipOpenZIP" xml:space="preserve"><value>Open as ZIP with 7-Zip</value></data>
+  <data name="LegacyPin7ZipChecksumAll" xml:space="preserve"><value>Calculate all checksums</value></data>
+  <data name="LegacyPin7ZipChecksumGenerate" xml:space="preserve"><value>Create SHA-256 file</value></data>
+  <data name="LegacyPin7ZipChecksumTest" xml:space="preserve"><value>Verify checksum</value></data>
+  <data name="LegacyPin7ZipChecksumCRC32" xml:space="preserve"><value>Calculate CRC-32</value></data>
+  <data name="LegacyPin7ZipChecksumCRC64" xml:space="preserve"><value>Calculate CRC-64</value></data>
+  <data name="LegacyPin7ZipChecksumXXH64" xml:space="preserve"><value>Calculate XXH64</value></data>
+  <data name="LegacyPin7ZipChecksumMD5" xml:space="preserve"><value>Calculate MD5</value></data>
+  <data name="LegacyPin7ZipChecksumSHA1" xml:space="preserve"><value>Calculate SHA-1</value></data>
+  <data name="LegacyPin7ZipChecksumSHA256" xml:space="preserve"><value>Calculate SHA-256</value></data>
+  <data name="LegacyPin7ZipChecksumSHA384" xml:space="preserve"><value>Calculate SHA-384</value></data>
+  <data name="LegacyPin7ZipChecksumSHA512" xml:space="preserve"><value>Calculate SHA-512</value></data>
+  <data name="LegacyPin7ZipChecksumSHA3256" xml:space="preserve"><value>Calculate SHA3-256</value></data>
+  <data name="LegacyPin7ZipChecksumBLAKE2sp" xml:space="preserve"><value>Calculate BLAKE2sp</value></data>
+  <data name="LegacyPinOpenLocation" xml:space="preserve"><value>Open file location</value></data>
+  <data name="LegacyPin7ZipOpenHash" xml:space="preserve"><value>7-Zip › Open › #</value></data>
+  <data name="LegacyPin7ZipOpenHashE" xml:space="preserve"><value>7-Zip › Open › #:e</value></data>
+  <data name="LegacyPinOpenAs" xml:space="preserve"><value>Choose another app</value></data>
+  <data name="NoNewCommands" xml:space="preserve"><value>No new commands are available. You can still configure saved suggestions.</value></data>
+  <data name="PinnedLegacyHelp" xml:space="preserve"><value>Checked commands appear at the top level, when supported by the current selection.</value></data>
+  <data name="ModernExtensions" xml:space="preserve"><value>Windows 11 app extensions</value></data>
+  <data name="ModernExtensionsHelp" xml:space="preserve"><value>Suggestions are collected from context menus and loading commands. Uncheck an extension to hide it for all files. You can also configure suggestions unavailable for the current selection.</value></data>
+  <data name="LoadModernCommands" xml:space="preserve"><value>Add Windows 11 commands from the current selection</value></data>
+  <data name="ResetModernCommands" xml:space="preserve"><value>Reset app extension visibility and order</value></data>
+  <data name="OtherAppCommands" xml:space="preserve"><value>Other app commands and Windows classic menu</value></data>
+  <data name="WindowsImmediate" xml:space="preserve"><value>Changes apply to Windows immediately, for this user only.</value></data>
+  <data name="RegisterContext" xml:space="preserve"><value>Show “Open in DirTrail” in context menus</value></data>
+  <data name="OpenFoldersDirTrail" xml:space="preserve"><value>Open folders in DirTrail</value></data>
+  <data name="Registered" xml:space="preserve"><value>Registered</value></data>
+  <data name="NotRegistered" xml:space="preserve"><value>Not registered</value></data>
+  <data name="RegistrationCheckFailed" xml:space="preserve"><value>Could not check registration: </value></data>
+  <data name="Changing" xml:space="preserve"><value>Applying…</value></data>
+  <data name="RegistrationUnconfirmed" xml:space="preserve"><value>Could not verify the change. Showing the current Windows state.</value></data>
+  <data name="RegistrationRestoreHelp" xml:space="preserve"><value>Turning this off restores the previous settings. Context menu registration is controlled separately.</value></data>
+  <data name="FavoritesTransferHelp" xml:space="preserve"><value>Add folders between Explorer and DirTrail. Existing entries are kept and duplicates skipped. Deletions and order are not synchronized.</value></data>
+  <data name="ImportFavorites" xml:space="preserve"><value>Import favorites from Explorer</value></data>
+  <data name="Importing" xml:space="preserve"><value>Importing…</value></data>
+  <data name="NoNewFolders" xml:space="preserve"><value>No new folders to add.</value></data>
+  <data name="ImportFailed" xml:space="preserve"><value>Import failed: </value></data>
+  <data name="ExportFavorites" xml:space="preserve"><value>Add to Explorer…</value></data>
+  <data name="SelectExportFavorites" xml:space="preserve"><value>Select folders to add to Explorer Quick access</value></data>
+  <data name="ExportFavoritesTitle" xml:space="preserve"><value>Favorites to add to Explorer</value></data>
+  <data name="AddSelectedFolders" xml:space="preserve"><value>Add selected folders</value></data>
+  <data name="NoFavorites" xml:space="preserve"><value>DirTrail has no favorites.</value></data>
+  <data name="AddingToExplorer" xml:space="preserve"><value>Adding to Explorer…</value></data>
+  <data name="AddFailed" xml:space="preserve"><value>Could not add: </value></data>
+  <data name="ExternalFolderHelp" xml:space="preserve"><value>Folders opened externally appear in a new tab in the existing window's active pane. Apps that explicitly launch Explorer may bypass this registration.</value></data>
+  <data name="SettingsReadFailed" xml:space="preserve"><value>Settings could not be loaded and cannot be overwritten.</value></data>
+  <data name="StartPathInvalid" xml:space="preserve"><value>Enter absolute paths for starting folders.</value></data>
+  <data name="SearchPathInvalid" xml:space="preserve"><value>Enter absolute paths for search tools.</value></data>
+  <data name="SearchNumbersInvalid" xml:space="preserve"><value>Enter a search timeout.</value></data>
+  <data name="ZoxidePathInvalid" xml:space="preserve"><value>Enter the absolute path to zoxide.exe.</value></data>
+  <data name="RgPathInvalid" xml:space="preserve"><value>Enter the absolute path to rg.exe.</value></data>
+  <data name="PowerShellPathInvalid" xml:space="preserve"><value>Enter an absolute path for PowerShell.</value></data>
+  <data name="HistoryPathInvalid" xml:space="preserve"><value>Enter absolute paths for folders excluded from history.</value></data>
+  <data name="RetentionInvalid" xml:space="preserve"><value>Enter a retention limit.</value></data>
+  <data name="LogsOpenFailed" xml:space="preserve"><value>Could not open the logs folder.</value></data>
+  <data name="LogsOpenError" xml:space="preserve"><value>Could not open the logs folder</value></data>
+  <data name="AutomaticToolHelp" xml:space="preserve"><value>Leave blank for automatic detection. If the tool is not found, enter its full executable path.</value></data>
+  <data name="DeleteBehaviorHelp" xml:space="preserve"><value>Deletion: no confirmation when items can go to the Recycle Bin. Windows asks before permanent deletion.
+Name conflicts: choose an action in the Windows dialog. Files are not overwritten automatically.</value></data>
+  <data name="ToolNotFoundSuffix" xml:space="preserve"><value>: not found.</value></data>
+  <data name="CheckFailedPrefix" xml:space="preserve"><value>Could not check: </value></data>
+  <data name="ToolDirectoryPrefix" xml:space="preserve"><value>Location: </value></data>
+  <data name="ToolDirectoryHelp" xml:space="preserve"><value>
+Place the extracted tool folders here and detect again. Keep Poppler DLLs and data files. Manually specified paths take priority.</value></data>
+  <data name="OpenFailedPrefix" xml:space="preserve"><value>Could not open: </value></data>
+  <data name="ArgsExample" xml:space="preserve"><value>Example: --new-window {folder}</value></data>
+  <data name="DynamicPrefix" xml:space="preserve"><value>
+Dynamic extensions: </value></data>
+  <data name="DynamicHelp" xml:space="preserve"><value>
+Use “Add an action from the current selection” to find individual dynamic commands.</value></data>
+  <data name="LoadCommandsFailed" xml:space="preserve"><value>Could not load: </value></data>
+  <data name="LegacyCounts" xml:space="preserve"><value>{0} static commands, {1} dynamic extensions</value></data>
+  <data name="UnreadableCount" xml:space="preserve"><value> ({0} unreadable)</value></data>
+  <data name="UnknownExtension" xml:space="preserve"><value>Extension {0} (name unavailable)</value></data>
+  <data name="AddedCount" xml:space="preserve"><value>Added {0} folders.</value></data>
+  <data name="FavoritesAddedCounts" xml:space="preserve"><value>{0} added · {1} already registered</value></data>
+  <data name="FavoritesUnconfirmed" xml:space="preserve"><value>
+Could not confirm adding {0} folders:
+</value></data>
+  <data name="Move" xml:space="preserve"><value>Move</value></data>
+  <data name="DeviceRename" xml:space="preserve"><value>Rename on device</value></data>
+  <data name="DeviceDelete" xml:space="preserve"><value>Permanently delete from device</value></data>
+  <data name="DeviceCopyTo" xml:space="preserve"><value>Copy to device</value></data>
+  <data name="DeviceCopyFrom" xml:space="preserve"><value>Copy from device</value></data>
+  <data name="HistoryLoadFailed" xml:space="preserve"><value>Could not load history.</value></data>
+  <data name="HistorySaveFailed" xml:space="preserve"><value>Could not load or save history</value></data>
+  <data name="HistoryEmpty" xml:space="preserve"><value>No history</value></data>
+  <data name="HistoryNoMatches" xml:space="preserve"><value>No matching history.</value></data>
+  <data name="ParentLocations" xml:space="preserve"><value>Go to parent folder</value></data>
+  <data name="RemoveHistory" xml:space="preserve"><value>Remove this location from history</value></data>
+  <data name="ImportBusy" xml:space="preserve"><value>An import is in progress.</value></data>
+  <data name="FavoritesSaveFailed" xml:space="preserve"><value>Could not save favorites.</value></data>
+  <data name="SidebarSaveFailed" xml:space="preserve"><value>Could not load or save sidebar layout</value></data>
+  <data name="AddEllipsis" xml:space="preserve"><value>Add…</value></data>
+  <data name="RemoveFavorite" xml:space="preserve"><value>Remove from favorites</value></data>
+  <data name="MoveUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="MoveDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="ResetFavoriteOrder" xml:space="preserve"><value>Sort by drive and folder</value></data>
+  <data name="RemoveNetwork" xml:space="preserve"><value>Remove from Network</value></data>
+  <data name="AddCurrentNetwork" xml:space="preserve"><value>Add current network location</value></data>
+  <data name="AddCurrentLocation" xml:space="preserve"><value>Add current location</value></data>
+  <data name="AddByPath" xml:space="preserve"><value>Add by path…</value></data>
+  <data name="NetworkSharePath" xml:space="preserve"><value>Network share path</value></data>
+  <data name="Add" xml:space="preserve"><value>Add</value></data>
+  <data name="CancelDialog" xml:space="preserve"><value>Cancel</value></data>
+  <data name="AbsoluteFolderRequired" xml:space="preserve"><value>Enter an absolute folder path.</value></data>
+  <data name="NetworkShareRequired" xml:space="preserve"><value>Enter a network share path.</value></data>
+  <data name="FolderInaccessible" xml:space="preserve"><value>Cannot access the folder.</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>Could not save.</value></data>
+  <data name="DetailColumns" xml:space="preserve"><value>Details columns</value></data>
+  <data name="InlineEditFailed" xml:space="preserve"><value>Could not start editing. Press F2 to try again.</value></data>
+  <data name="ViewLoadFailed" xml:space="preserve"><value>Could not load view settings</value></data>
+  <data name="DuplicateTab" xml:space="preserve"><value>Duplicate tab</value></data>
+  <data name="ReopenTab" xml:space="preserve"><value>Reopen closed tab</value></data>
+  <data name="WatchPaused" xml:space="preserve"><value>Automatic refresh paused. Waiting to reconnect (F5 to retry).</value></data>
+  <data name="ExternalToolsNotice" xml:space="preserve"><value>External tool settings</value></data>
+  <data name="ConnectionWaiting" xml:space="preserve"><value>Waiting for connection…</value></data>
+  <data name="FolderPathRequired" xml:space="preserve"><value>Enter a folder path.</value></data>
+  <data name="SomeItemsUnreadable" xml:space="preserve"><value>Some items could not be read</value></data>
+  <data name="LoadingCanceled" xml:space="preserve"><value>Loading canceled.</value></data>
+  <data name="ReconnectTip" xml:space="preserve"><value>Retry connecting to the saved network folder.</value></data>
+  <data name="LoadingFailed" xml:space="preserve"><value>Loading failed</value></data>
+  <data name="FolderOpenFailed" xml:space="preserve"><value>Could not open folder</value></data>
+  <data name="ViewSaveFailed" xml:space="preserve"><value>Could not save view settings</value></data>
+  <data name="NavigateFailed" xml:space="preserve"><value>Could not navigate to the location</value></data>
+  <data name="HistoryCount" xml:space="preserve"><value>History: {0} entries · showing up to 100</value></data>
+  <data name="SelectedCount" xml:space="preserve"><value>{0:N0} items selected</value></data>
+  <data name="ItemsLoaded" xml:space="preserve"><value>{0:N0} items loaded…</value></data>
+  <data name="ItemsSkipped" xml:space="preserve"><value>{0} items skipped. Only readable items are listed.</value></data>
+  <data name="LoadingCanceledPartial" xml:space="preserve"><value>Loading canceled (partial list: {0:N0} items)</value></data>
+  <data name="LoadingFailedPartial" xml:space="preserve"><value>Loading failed (partial list: {0:N0} items)</value></data>
+  <data name="ItemCount" xml:space="preserve"><value>{0:N0} items</value></data>
+  <data name="FilteredCount" xml:space="preserve"><value>{0:N0} / {1:N0} items</value></data>
+  <data name="RestoreBranches" xml:space="preserve"><value>Restore previous expansion of {0}</value></data>
+  <data name="CollapseBranches" xml:space="preserve"><value>Collapse all branches in {0}</value></data>
+  <data name="ExternalAppFallback" xml:space="preserve"><value>External app</value></data>
+  <data name="FilesOnly" xml:space="preserve"><value>Files only</value></data>
+  <data name="ShowHidden" xml:space="preserve"><value>Show hidden items</value></data>
+  <data name="ShowSystem" xml:space="preserve"><value>Show system items</value></data>
+  <data name="Descending" xml:space="preserve"><value>Descending</value></data>
+  <data name="Ascending" xml:space="preserve"><value>Ascending</value></data>
+  <data name="GroupModified" xml:space="preserve"><value>Group by date modified</value></data>
+  <data name="GroupCreated" xml:space="preserve"><value>Group by date created</value></data>
+  <data name="BusyTitle" xml:space="preserve"><value>Operations in progress</value></data>
+  <data name="ExitConfirm" xml:space="preserve"><value>Exiting may interrupt copying and other operations. Exit now?</value></data>
+  <data name="Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="CompareTitle" xml:space="preserve"><value>Compare visible items in both panes</value></data>
+  <data name="CompareHelp" xml:space="preserve"><value>Only visible items are compared. Hidden, filtered-out and nested items are excluded.
+</value></data>
+  <data name="CompareTimeHelp" xml:space="preserve"><value>Modification times may differ by up to 2 seconds. This does not verify file contents.</value></data>
+  <data name="SelectDifferences" xml:space="preserve"><value>Select differences in both panes</value></data>
+  <data name="CompareFailed" xml:space="preserve"><value>Could not compare folders</value></data>
+  <data name="DropInitFailed" xml:space="preserve"><value>Could not initialize external drag and drop</value></data>
+  <data name="DropFailed" xml:space="preserve"><value>Could not complete drag and drop</value></data>
+  <data name="SettingsLoadFailed" xml:space="preserve"><value>Could not load settings. The original file is preserved.</value></data>
+  <data name="Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="PermanentDelete" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="EmptyRecycleBin" xml:space="preserve"><value>Empty</value></data>
+  <data name="RecycleColumns" xml:space="preserve"><value>Name / Original location / Date deleted</value></data>
+  <data name="RecycleRestore" xml:space="preserve"><value>Restore selected</value></data>
+  <data name="RecycleFilter" xml:space="preserve"><value>Filter by name or original location</value></data>
+  <data name="RecycleOriginalLocation" xml:space="preserve"><value>Original location</value></data>
+  <data name="RecycleDeletedDate" xml:space="preserve"><value>Date deleted</value></data>
+  <data name="GroupDeleted" xml:space="preserve"><value>Group by date deleted</value></data>
+  <data name="Working" xml:space="preserve"><value>Working…</value></data>
+  <data name="OperationRefreshError" xml:space="preserve"><value>Operation failed. Refresh to check the current state.
+</value></data>
+  <data name="PreviewFailed" xml:space="preserve"><value>Could not preview this file.</value></data>
+  <data name="ZoxideExecutableMissing" xml:space="preserve"><value>zoxide was not found.</value></data>
+  <data name="PowerShellFailed" xml:space="preserve"><value>Could not open PowerShell</value></data>
+  <data name="FolderAppFailed" xml:space="preserve"><value>Could not open the external app</value></data>
+  <data name="ZoxideSetupRequired" xml:space="preserve"><value>zoxide is unavailable, so history-based folder jumps are unavailable.</value></data>
+  <data name="ZoxideNoMatch" xml:space="preserve"><value>No matching location in zoxide. Visit and record folders first.</value></data>
+  <data name="ItemName" xml:space="preserve"><value>Item name</value></data>
+  <data name="PreviousPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="NextPage" xml:space="preserve"><value>Next page</value></data>
+  <data name="OpenDefaultApp" xml:space="preserve"><value>Open in default app</value></data>
+  <data name="PreviewSizeLimit" xml:space="preserve"><value>This file exceeds the preview size limit. Open it in the default app.</value></data>
+  <data name="PdfNoPages" xml:space="preserve"><value>The PDF has no pages.</value></data>
+  <data name="PreviewDefaultError" xml:space="preserve"><value>Could not preview this file. Open it in the default app.
+</value></data>
+  <data name="MediaPreviewFailed" xml:space="preserve"><value>Could not preview this video or audio. Open it in the default app.</value></data>
+  <data name="PressPlay" xml:space="preserve"><value>Press Play to begin.</value></data>
+  <data name="ExtractingText" xml:space="preserve"><value>Extracting document text…</value></data>
+  <data name="FetchingTextCopy" xml:space="preserve"><value>Retrieving a temporary copy for text extraction…</value></data>
+  <data name="NoExtractedText" xml:space="preserve"><value>No extractable text was found. Text in images is not included.</value></data>
+  <data name="TextPreviewHelp" xml:space="preserve"><value>Text preview (formatting and images are not reproduced)</value></data>
+  <data name="TextPreviewTruncated" xml:space="preserve"><value> · Showing the first 200,000 characters</value></data>
+  <data name="PreviewFileInfo" xml:space="preserve"><value>File information is shown for this format.</value></data>
+  <data name="PreviewFirstMb" xml:space="preserve"><value>Showing the first 1 MB.</value></data>
+  <data name="PreviewErrorPrefix" xml:space="preserve"><value>Could not preview this file.
+</value></data>
+  <data name="FolderSizeFailed" xml:space="preserve"><value>Could not calculate folder size</value></data>
+  <data name="RenameFind" xml:space="preserve"><value>Find text (in names including extensions)</value></data>
+  <data name="RenameReplace" xml:space="preserve"><value>Replace with</value></data>
+  <data name="Regex" xml:space="preserve"><value>Regular expression</value></data>
+  <data name="MatchCase" xml:space="preserve"><value>Match case</value></data>
+  <data name="RenameTokens" xml:space="preserve"><value>[FILENAME] Name without extension · [EXT] Extension with dot · [N] Number from 1
+[INDEX] Number from 0 · [DATE] Date (yyyy-MM-dd)</value></data>
+  <data name="RenameBeforeAfter" xml:space="preserve"><value>Before → After (in selection order)</value></data>
+  <data name="Change" xml:space="preserve"><value>Change</value></data>
+  <data name="TargetMissingPrefix" xml:space="preserve"><value>Item not found: </value></data>
+  <data name="NameExistsPrefix" xml:space="preserve"><value>An item with this name already exists: </value></data>
+  <data name="MultiRenameCanceled" xml:space="preserve"><value>Bulk rename canceled</value></data>
+  <data name="MultiRenameCompleted" xml:space="preserve"><value>Bulk rename completed</value></data>
+  <data name="MultiRenameStopped" xml:space="preserve"><value>Bulk rename stopped</value></data>
+  <data name="Moving" xml:space="preserve"><value>Moving</value></data>
+  <data name="Copying" xml:space="preserve"><value>Copying</value></data>
+  <data name="MoveCompleted" xml:space="preserve"><value>Move completed</value></data>
+  <data name="CopyCompleted" xml:space="preserve"><value>Copy completed</value></data>
+  <data name="OperationCanceled" xml:space="preserve"><value>Operation canceled</value></data>
+  <data name="OperationFailed" xml:space="preserve"><value>Operation failed</value></data>
+  <data name="GettingDropData" xml:space="preserve"><value>Retrieving data from the drag source</value></data>
+  <data name="DropStartFailed" xml:space="preserve"><value>Could not start the drop operation.</value></data>
+  <data name="FileOpenFailed" xml:space="preserve"><value>Could not open file</value></data>
+  <data name="SelectOneFolder" xml:space="preserve"><value>Select one folder and open it in a new tab</value></data>
+  <data name="FetchingTemporaryCopy" xml:space="preserve"><value>Retrieving a temporary copy</value></data>
+  <data name="TemporaryCopyReason" xml:space="preserve"><value>The file could not be opened directly. A copy will be retrieved to this PC.</value></data>
+  <data name="TemporaryCopyOpened" xml:space="preserve"><value>Opened a temporary copy</value></data>
+  <data name="TemporaryCopyWarning" xml:space="preserve"><value>Edits are not saved to the phone. Save elsewhere to keep your changes.</value></data>
+  <data name="PropertiesFailed" xml:space="preserve"><value>Could not open properties</value></data>
+  <data name="PortableProperties" xml:space="preserve"><value>Properties</value></data>
+  <data name="PortablePropertyUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="PortablePropertyBytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
+  <data name="PortablePropertySelection" xml:space="preserve"><value>Selection</value></data>
+  <data name="PortablePropertyCounts" xml:space="preserve"><value>{0:N0} files, {1:N0} folders</value></data>
+  <data name="PortablePropertyFileSize" xml:space="preserve"><value>Selected files' total size</value></data>
+  <data name="PortableAddressAmbiguous" xml:space="preserve"><value>More than one device has this name. Select a device from the folder tree.</value></data>
+  <data name="PortableAddressInvalid" xml:space="preserve"><value>The device address is invalid.</value></data>
+  <data name="PortableBenchSelectFolder" xml:space="preserve"><value>Open an image folder on the phone.</value></data>
+  <data name="PortableDeviceDisplayName" xml:space="preserve"><value>Portable device</value></data>
+  <data name="PortableBenchRunning" xml:space="preserve"><value>Measuring image retrieval…</value></data>
+  <data name="PortableBenchDone" xml:space="preserve"><value>Measurement complete ({0} JPEGs). Results are in the log.</value></data>
+  <data name="PortableBenchFailed" xml:space="preserve"><value>Measurement did not finish. Check the log for details.</value></data>
+  <data name="CommandFailed" xml:space="preserve"><value>Could not run command</value></data>
+  <data name="LegacyLoadFailed" xml:space="preserve"><value>Could not load classic menu commands</value></data>
+  <data name="WindowsMenuFailed" xml:space="preserve"><value>Could not open Windows menu</value></data>
+  <data name="NoAvailableCommands" xml:space="preserve"><value>No commands available</value></data>
+  <data name="ExtensionLoadFailed" xml:space="preserve"><value>Could not load extensions</value></data>
+  <data name="CopyFailed" xml:space="preserve"><value>Could not copy</value></data>
+  <data name="PathCopied" xml:space="preserve"><value>Path copied</value></data>
+  <data name="PathCopyFailed" xml:space="preserve"><value>Could not copy path</value></data>
+  <data name="CreateFailed" xml:space="preserve"><value>Could not create item</value></data>
+  <data name="CutReady" xml:space="preserve"><value>Ready to cut</value></data>
+  <data name="ClipboardCopied" xml:space="preserve"><value>Copied to clipboard</value></data>
+  <data name="ClipboardFailed" xml:space="preserve"><value>Could not set clipboard contents</value></data>
+  <data name="PortableClipboardInvalid" xml:space="preserve"><value>Device clipboard data is invalid.</value></data>
+  <data name="CopyFinished" xml:space="preserve"><value>Copy completed</value></data>
+  <data name="PortableCopyOnly" xml:space="preserve"><value>Use copy and paste, not cut, when transferring to a device.</value></data>
+  <data name="PartialOperationWarning" xml:space="preserve"><value>Some items may have already been processed.</value></data>
+  <data name="PasteFailed" xml:space="preserve"><value>Could not paste</value></data>
+  <data name="DeleteCompleted" xml:space="preserve"><value>Deletion completed</value></data>
+  <data name="DeleteCanceled" xml:space="preserve"><value>Deletion canceled</value></data>
+  <data name="RefreshingView" xml:space="preserve"><value>Refreshing the view.</value></data>
+  <data name="DeleteFailed" xml:space="preserve"><value>Could not delete</value></data>
+  <data name="WaitForOperation" xml:space="preserve"><value>Try again after the file operation finishes</value></data>
+  <data name="NoRedo" xml:space="preserve"><value>Nothing to redo</value></data>
+  <data name="NoUndo" xml:space="preserve"><value>Nothing to undo</value></data>
+  <data name="UndoMoveHelp" xml:space="preserve"><value>Return moved items to their original locations.</value></data>
+  <data name="UndoDeleteHelp" xml:space="preserve"><value>Restore recycled items to their original locations.</value></data>
+  <data name="UndoCopyHelp" xml:space="preserve"><value>Delete items created by the last copy. The originals are kept.</value></data>
+  <data name="Redo" xml:space="preserve"><value>Redo</value></data>
+  <data name="PortableDeleteHelp" xml:space="preserve"><value>Phone items do not go to the Recycle Bin. Folder contents are also deleted and cannot be restored.</value></data>
+  <data name="RecycleDisabledDeleteHelp" xml:space="preserve"><value>The selection includes items on a drive with the Recycle Bin disabled. Those items will be permanently deleted and cannot be restored. Delete the selection?</value></data>
+  <data name="PortableDeleteCompleted" xml:space="preserve"><value>Deletion completed</value></data>
+  <data name="PartialDeleteWarning" xml:space="preserve"><value>Some items may have already been deleted. </value></data>
+  <data name="PartialCopyWarning" xml:space="preserve"><value>Some items may have already been copied. </value></data>
+  <data name="CompareCounts" xml:space="preserve"><value>Differences: left {0} / right {1}
+</value></data>
+  <data name="CompareMatches" xml:space="preserve"><value>Matching size and modification time: {0} files
+</value></data>
+  <data name="CompareFolders" xml:space="preserve"><value>Same-name folders (contents not compared): {0}
+
+</value></data>
+  <data name="OpenFilesConfirm" xml:space="preserve"><value>Open {0} files?</value></data>
+  <data name="DeleteItemsConfirm" xml:space="preserve"><value>Permanently delete {0} items?</value></data>
+  <data name="DeleteConfirmYes" xml:space="preserve"><value>Yes</value></data>
+  <data name="DeleteFileTitle" xml:space="preserve"><value>Delete File</value></data>
+  <data name="DeleteFolderTitle" xml:space="preserve"><value>Delete Folder</value></data>
+  <data name="DeleteSingleFileConfirm" xml:space="preserve"><value>Permanently delete this file?</value></data>
+  <data name="DeleteSingleFolderConfirm" xml:space="preserve"><value>Permanently delete this folder?</value></data>
+  <data name="DeleteConfirmNo" xml:space="preserve"><value>No</value></data>
+  <data name="PreviewMetadata" xml:space="preserve"><value>{0}
+Type: {1}
+Modified: {2}</value></data>
+  <data name="MultiRenameTitle" xml:space="preserve"><value>Bulk rename — {0} items</value></data>
+  <data name="RenamePlannedCount" xml:space="preserve"><value>Rename {0} items</value></data>
+  <data name="RenameCompletedCount" xml:space="preserve"><value>{0} items have been renamed.</value></data>
+  <data name="RenameErrorCount" xml:space="preserve"><value>{0} items have been renamed.
+{1}</value></data>
+  <data name="NamesCopiedCount" xml:space="preserve"><value>Copied {0} names</value></data>
+  <data name="ClipboardCount" xml:space="preserve"><value>{0} items. Press Ctrl+V at the destination.</value></data>
+  <data name="TransferCount" xml:space="preserve"><value>{0} items → {1}</value></data>
+  <data name="RedoAction" xml:space="preserve"><value>Redo {0}</value></data>
+  <data name="UndoAction" xml:space="preserve"><value>Undo {0}</value></data>
+  <data name="RedoActionHelp" xml:space="preserve"><value>Repeat the last undone operation: {0}.</value></data>
+  <data name="RedoneAction" xml:space="preserve"><value>Redone: {0}</value></data>
+  <data name="UndoneAction" xml:space="preserve"><value>Undone: {0}</value></data>
+  <data name="FolderSizeFiles" xml:space="preserve"><value>: {0:N0} files examined</value></data>
+  <data name="DateFuture" xml:space="preserve"><value>Future</value></data>
+  <data name="DateToday" xml:space="preserve"><value>Today</value></data>
+  <data name="DateYesterday" xml:space="preserve"><value>Yesterday</value></data>
+  <data name="DateThisWeek" xml:space="preserve"><value>This week</value></data>
+  <data name="DateLastWeek" xml:space="preserve"><value>Last week</value></data>
+  <data name="DateThisMonth" xml:space="preserve"><value>This month</value></data>
+  <data name="DateLastMonth" xml:space="preserve"><value>Last month</value></data>
+  <data name="DateThisYear" xml:space="preserve"><value>This year</value></data>
+  <data name="DateLastYear" xml:space="preserve"><value>Last year</value></data>
+  <data name="DateUnknown" xml:space="preserve"><value>Unknown date</value></data>
+  <data name="DateYear" xml:space="preserve"><value>{0}</value></data>
+  <data name="FolderSizeCalculating" xml:space="preserve"><value>: calculating size…</value></data>
+  <data name="ReconnectPrefix" xml:space="preserve"><value>Could not connect. Click to retry:
+</value></data>
+  <data name="MoveDestinationPrefix" xml:space="preserve"><value>Move to: </value></data>
+  <data name="CopyDestinationPrefix" xml:space="preserve"><value>Copy to: </value></data>
+  <data name="InstalledVersionOnly" xml:space="preserve"><value>Available in the installed version</value></data>
+  <data name="MatchNameContents" xml:space="preserve"><value>Name and contents</value></data>
+  <data name="MatchContents" xml:space="preserve"><value>Contents</value></data>
+  <data name="MatchName" xml:space="preserve"><value>Name</value></data>
+  <data name="SearchCsvHeader" xml:space="preserve"><value>Name,Full path,Type,Size (bytes),Modified,Match,Search location,Query,Conditions,Status</value></data>
+  <data name="NewFolderName" xml:space="preserve"><value>New folder</value></data>
+  <data name="NewTextName" xml:space="preserve"><value>New text document</value></data>
+  <data name="ExcelWorkbook" xml:space="preserve"><value>Excel workbook</value></data>
+  <data name="WordDocument" xml:space="preserve"><value>Word document</value></data>
+  <data name="NewExcelName" xml:space="preserve"><value>New Excel workbook</value></data>
+  <data name="NewWordName" xml:space="preserve"><value>New Word document</value></data>
+  <data name="NewShellShortcut" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="NewShortcutName" xml:space="preserve"><value>New shortcut</value></data>
+  <data name="CreateShortcut" xml:space="preserve"><value>Create shortcut</value></data>
+  <data name="ShortcutTarget" xml:space="preserve"><value>Target path</value></data>
+  <data name="ShortcutBrowseFile" xml:space="preserve"><value>Browse files…</value></data>
+  <data name="ShortcutBrowseFolder" xml:space="preserve"><value>Browse folders…</value></data>
+  <data name="PowerPointPresentation" xml:space="preserve"><value>PowerPoint presentation</value></data>
+  <data name="NewPowerPointName" xml:space="preserve"><value>New PowerPoint presentation</value></data>
+  <data name="NewItemOrder" xml:space="preserve"><value>New item menu order</value></data>
+  <data name="NewItemReset" xml:space="preserve"><value>Reset new item order</value></data>
+  <data name="NewItemMoveUp" xml:space="preserve"><value>Move {0} up</value></data>
+  <data name="NewItemMoveDown" xml:space="preserve"><value>Move {0} down</value></data>
+  <data name="MissingSearchToolsList" xml:space="preserve"><value>Search tools not configured: {0}</value></data>
+  <data name="HistoryParent" xml:space="preserve"><value>Parent folder of a visited location</value></data>
+  <data name="HistoryZoxide" xml:space="preserve"><value>zoxide history</value></data>
+  <data name="HistoryVisited" xml:space="preserve"><value>Last visited: {0:yyyy/MM/dd HH:mm} · {1} visits</value></data>
+  <data name="SizePartial" xml:space="preserve"><value> (partial)</value></data>
+  <data name="SizeCalculatingTip" xml:space="preserve"><value>Calculating folder size</value></data>
+  <data name="SizeMeasuredTip" xml:space="preserve"><value>Size calculated at {0:yyyy/MM/dd HH:mm:ss}. Click to recalculate</value></data>
+  <data name="SizePartialTip" xml:space="preserve"><value> (some items unreadable or links excluded)</value></data>
+  <data name="SizeCalculateTip" xml:space="preserve"><value>Click to calculate folder size</value></data>
+  <data name="ShellExWaiting" xml:space="preserve"><value>Waiting for a Windows extension to respond.</value></data>
+  <data name="MenuClosed" xml:space="preserve"><value>The menu has been closed.</value></data>
+  <data name="MenuLoadFailed" xml:space="preserve"><value>Could not load the menu.</value></data>
+  <data name="ReopenMenu" xml:space="preserve"><value>Reopen the menu.</value></data>
+  <data name="CommandUnavailable" xml:space="preserve"><value>This command is unavailable.</value></data>
+  <data name="AppExiting" xml:space="preserve"><value>The app is shutting down.</value></data>
+  <data name="PropertiesOwnerMissing" xml:space="preserve"><value>The owner window for Properties is unavailable.</value></data>
+  <data name="PropertiesOpening" xml:space="preserve"><value>Opening Properties. Please wait.</value></data>
+  <data name="WindowClosed" xml:space="preserve"><value>The window has already closed.</value></data>
+  <data name="PropertiesEnded" xml:space="preserve"><value>The Properties operation has ended.</value></data>
+  <data name="SelectionCountMismatch" xml:space="preserve"><value>The item and type counts do not match.</value></data>
+  <data name="MenuChanged" xml:space="preserve"><value>The menu has changed. Reopen it.</value></data>
+  <data name="SelectionCommandUnavailable" xml:space="preserve"><value>This command is unavailable for the current selection. Reopen the menu.</value></data>
+  <data name="WindowsMenuUnavailable" xml:space="preserve"><value>Could not open the Windows menu.</value></data>
+  <data name="DropAsyncUnavailable" xml:space="preserve"><value>The drag source could not start asynchronous data transfer.</value></data>
+  <data name="DropFilesUnavailable" xml:space="preserve"><value>Could not retrieve files from the drag source. </value></data>
+  <data name="ErrorQuote" xml:space="preserve"><value>Close the quotation mark.</value></data>
+  <data name="ErrorSettings" xml:space="preserve"><value>Could not read the settings file.</value></data>
+  <data name="ErrorFolderTimeout" xml:space="preserve"><value>The folder did not respond within 15 seconds. Check the connection and try again.</value></data>
+  <data name="ErrorFavorites" xml:space="preserve"><value>Could not retrieve Explorer favorites.</value></data>
+  <data name="ErrorFolderOpen" xml:space="preserve"><value>Could not open the folder.</value></data>
+  <data name="ErrorQueryLength" xml:space="preserve"><value>Enter between 1 and 4,096 characters for the search query.</value></data>
+  <data name="ErrorSearchRoot" xml:space="preserve"><value>Use an absolute path for the search location.</value></data>
+  <data name="ErrorSearchLimit" xml:space="preserve"><value>Set the result limit between 1 and 100,000.</value></data>
+  <data name="ErrorExtensions" xml:space="preserve"><value>Enter extensions such as pdf;docx;xlsx.</value></data>
+  <data name="ErrorArguments" xml:space="preserve"><value>Include {folder} in the arguments, or leave blank to pass the folder path.</value></data>
+  <data name="ErrorExecutable" xml:space="preserve"><value>Enter the full path to an executable (.exe).</value></data>
+  <data name="ErrorVSCode" xml:space="preserve"><value>VS Code was not found. Set its executable in Settings &gt; External apps.</value></data>
+  <data name="ErrorRenameParent" xml:space="preserve"><value>A parent folder and its children cannot be renamed together.</value></data>
+  <data name="ErrorRenameLimit" xml:space="preserve"><value>Simplify the conditions or reduce the number of items.</value></data>
+  <data name="ErrorNameLength" xml:space="preserve"><value>Names must be 255 characters or fewer.</value></data>
+  <data name="ErrorDuplicateNames" xml:space="preserve"><value>The new names contain duplicates.</value></data>
+  <data name="ErrorRenameConflict" xml:space="preserve"><value>A name conflicts with another selected item. Swapping names is not supported.</value></data>
+  <data name="ErrorNewName" xml:space="preserve"><value>Could not find an available name for the new item.</value></data>
+  <data name="ErrorOfficeMissing" xml:space="preserve"><value>office-oxide was not found. Configure its executable in Settings &gt; External tools.</value></data>
+  <data name="ErrorOfficeStart" xml:space="preserve"><value>Could not start office-oxide.</value></data>
+  <data name="ErrorOfficeTimeout" xml:space="preserve"><value>Text extraction did not finish within 30 seconds.</value></data>
+  <data name="ErrorDevicePath" xml:space="preserve"><value>This is not a device path.</value></data>
+  <data name="ErrorDevicePathInvalid" xml:space="preserve"><value>The device path is invalid.</value></data>
+  <data name="ErrorDeviceRepeatStop" xml:space="preserve"><value>Loading stopped because the device returned a repeated item ID.</value></data>
+  <data name="ErrorDeviceNameInvalid" xml:space="preserve"><value>The device returned an invalid item name.</value></data>
+  <data name="ErrorDeviceDuplicateName" xml:space="preserve"><value>The device returned duplicate names. Loading stopped to prevent incorrect operations.</value></data>
+  <data name="ErrorSelectDevice" xml:space="preserve"><value>Select a device.</value></data>
+  <data name="ErrorDeviceRepeat" xml:space="preserve"><value>The device returned a repeated item ID.</value></data>
+  <data name="ErrorDeviceIdInvalid" xml:space="preserve"><value>The device returned an invalid item ID.</value></data>
+  <data name="ErrorDeviceIdMissing" xml:space="preserve"><value>Could not retrieve the device item ID.</value></data>
+  <data name="ErrorItemName" xml:space="preserve"><value>Could not retrieve the item name.</value></data>
+  <data name="ErrorSelectFile" xml:space="preserve"><value>Select a file.</value></data>
+  <data name="ErrorTemporaryCopy" xml:space="preserve"><value>Could not verify the temporary copy.</value></data>
+  <data name="ErrorDeviceDestination" xml:space="preserve"><value>Select a destination inside the device storage.</value></data>
+  <data name="ErrorRegularCopy" xml:space="preserve"><value>Use the regular file copy operation.</value></data>
+  <data name="ErrorDeviceLink" xml:space="preserve"><value>Links cannot be copied to a device.</value></data>
+  <data name="ErrorBetweenDevices" xml:space="preserve"><value>To transfer between devices, copy to the PC first.</value></data>
+  <data name="ErrorSelectDeviceItem" xml:space="preserve"><value>Select an item inside the device.</value></data>
+  <data name="ErrorDeviceRoot" xml:space="preserve"><value>The device or storage root cannot be modified.</value></data>
+  <data name="ErrorInvalidName" xml:space="preserve"><value>The file name is invalid.</value></data>
+  <data name="ErrorCannotDelete" xml:space="preserve"><value>The selection contains items that cannot be deleted.</value></data>
+  <data name="ErrorDeviceBusy" xml:space="preserve"><value>Waiting for the previous device operation to finish. Try again shortly.</value></data>
+  <data name="ErrorDriveDevice" xml:space="preserve"><value>Open devices with drive letters from PC in the sidebar.</value></data>
+  <data name="ErrorDownloadFirst" xml:space="preserve"><value>Download unavailable files to the PC before copying them.</value></data>
+  <data name="ErrorSelectInsideDevice" xml:space="preserve"><value>Select a file or folder inside the device, rather than the device itself.</value></data>
+  <data name="ErrorRecycleOpen" xml:space="preserve"><value>Could not open the Recycle Bin.</value></data>
+  <data name="ErrorRecycleItem" xml:space="preserve"><value>Could not identify the Recycle Bin item.</value></data>
+  <data name="ErrorRegexTimeout" xml:space="preserve"><value>Regular expression matching timed out.</value></data>
+  <data name="ErrorRegexLineLimit" xml:space="preserve"><value>A line exceeds the regular expression search limit of 1,048,576 characters.</value></data>
+  <data name="ErrorSearchStart" xml:space="preserve"><value>Could not start the search tool.</value></data>
+  <data name="ErrorOutputPath" xml:space="preserve"><value>The path returned by the search tool is too long.</value></data>
+  <data name="ErrorSearchTimeout" xml:space="preserve"><value>The file search timed out.</value></data>
+  <data name="ErrorValidName" xml:space="preserve"><value>Enter a valid file name without a trailing space or period.</value></data>
+  <data name="ErrorReservedName" xml:space="preserve"><value>Windows reserved names cannot be used.</value></data>
+  <data name="ErrorNoTargets" xml:space="preserve"><value>No items to operate on.</value></data>
+  <data name="ErrorTargetMissing" xml:space="preserve"><value>The target item was not found.</value></data>
+  <data name="ErrorRootOperation" xml:space="preserve"><value>This operation is not supported on a drive or share root.</value></data>
+  <data name="ErrorSelfCopy" xml:space="preserve"><value>A folder cannot be copied or moved into itself or its descendants.</value></data>
+  <data name="ErrorNoRedo" xml:space="preserve"><value>Nothing to redo.</value></data>
+  <data name="ErrorNoUndo" xml:space="preserve"><value>Nothing to undo.</value></data>
+  <data name="ErrorRedoChanged" xml:space="preserve"><value>The source or destination has changed. Redo was not performed.</value></data>
+  <data name="ErrorUndoChanged" xml:space="preserve"><value>An item changed after the operation, or its original location contains an item with the same name. Undo was not performed.</value></data>
+  <data name="ErrorOperationStopped" xml:space="preserve"><value>The operation was canceled. Check the file list.</value></data>
+  <data name="ErrorUndoLimit" xml:space="preserve"><value>The undo record exceeds the item limit.</value></data>
+  <data name="ErrorUndoLinks" xml:space="preserve"><value>Copies containing links cannot be undone.</value></data>
+  <data name="ErrorPowerShell" xml:space="preserve"><value>PowerShell 7 (pwsh.exe) was not found. Check PATH.</value></data>
+  <data name="ErrorRegistrationWindows" xml:space="preserve"><value>Explorer registration for the MSIX version requires Windows 11 or later.</value></data>
+  <data name="ErrorAlias" xml:space="preserve"><value>Enable DirTrail.exe in Windows App execution aliases.</value></data>
+  <data name="ErrorExecutableMissing" xml:space="preserve"><value>Could not determine the executable path.</value></data>
+  <data name="ErrorRegisterFromExe" xml:space="preserve"><value>Launch DirTrail.exe before registering it.</value></data>
+  <data name="ErrorSaveDefault" xml:space="preserve"><value>Could not safely back up the existing default settings.</value></data>
+  <data name="ErrorInstalledOnly" xml:space="preserve"><value>Available in the installed version.</value></data>
+  <data name="ErrorBackupMissing" xml:space="preserve"><value>The recovery backup is missing. The default registration was preserved.</value></data>
+  <data name="ErrorBackupRead" xml:space="preserve"><value>Could not read the recovery backup.</value></data>
+  <data name="ErrorDefaultInstalledOnly" xml:space="preserve"><value>Default folder registration is available in the installed version.</value></data>
+  <data name="ErrorLauncherMissing" xml:space="preserve"><value>The folder launcher is missing. Rebuild the package.</value></data>
+  <data name="ErrorDefaultBackupRead" xml:space="preserve"><value>Could not read the default settings backup.</value></data>
+  <data name="ErrorFolderSettingsSave" xml:space="preserve"><value>Could not safely back up the existing folder opening settings.</value></data>
+  <data name="ErrorFolderBackupRead" xml:space="preserve"><value>Could not read the folder opening settings backup.</value></data>
+  <data name="ErrorBackupKey" xml:space="preserve"><value>The recovery registry key does not match.</value></data>
+  <data name="ErrorShellBusy" xml:space="preserve"><value>Waiting for a Windows extension. Try again shortly.</value></data>
+  <data name="ErrorTrayIcon" xml:space="preserve"><value>Could not load the notification area icon.</value></data>
+  <data name="ErrorTrayInit" xml:space="preserve"><value>Could not initialize the notification area.</value></data>
+  <data name="ErrorDropMetadata" xml:space="preserve"><value>No information is available for the dropped files.</value></data>
+  <data name="ErrorDropFolder" xml:space="preserve"><value>Dropping virtual folders is not supported.</value></data>
+  <data name="ErrorAbsolutePath" xml:space="preserve"><value>An absolute path is required.</value></data>
+  <data name="ErrorHistoryRead" xml:space="preserve"><value>Could not read the history file.</value></data>
+  <data name="ErrorVisitAbsolute" xml:space="preserve"><value>Use an absolute path for the visited location.</value></data>
+  <data name="ErrorZoxidePath" xml:space="preserve"><value>Specify the location of zoxide.exe in Settings.</value></data>
+  <data name="ErrorZoxideStart" xml:space="preserve"><value>Could not start zoxide.</value></data>
+  <data name="ErrorZoxideTimeout" xml:space="preserve"><value>zoxide did not respond within 5 seconds.</value></data>
+  <data name="ErrorOfficeExit" xml:space="preserve"><value>Could not extract text (exit code {0}). Check password protection and file format.</value></data>
+  <data name="ErrorDeviceItems" xml:space="preserve"><value>Could not retrieve information for {0} items on the device.</value></data>
+  <data name="ErrorDeviceFolder" xml:space="preserve"><value>Folder not found on device: {0}</value></data>
+  <data name="ErrorExtractionExit" xml:space="preserve"><value>Extraction tool exit code: {0}</value></data>
+  <data name="ErrorOperationItem" xml:space="preserve"><value>Could not process item: {0} (0x{1})</value></data>
+  <data name="AddSelectedFavorite" xml:space="preserve"><value>Add selected folder to favorites</value></data>
+  <data name="WaitingCount" xml:space="preserve"><value>{0} waiting</value></data>
+  <data name="OperationCanceling" xml:space="preserve"><value>Stopping…</value></data>
+  <data name="StopOperation" xml:space="preserve"><value>Stop</value></data>
+  <data name="OperationConfirmation" xml:space="preserve"><value>Awaiting confirmation</value></data>
+  <data name="OperationConfirmationCount" xml:space="preserve"><value>{0} awaiting confirmation</value></data>
+  <data name="OperationSkip" xml:space="preserve"><value>Skip</value></data>
+  <data name="OperationReplace" xml:space="preserve"><value>Replace</value></data>
+  <data name="OperationRecycle" xml:space="preserve"><value>Move to Recycle Bin</value></data>
+  <data name="CopyConflictPrompt" xml:space="preserve"><value>{0} destination files already exist. Undo cannot restore the original contents of overwritten files.</value></data>
+  <data name="CopyUnsupportedConflict" xml:space="preserve"><value>Copy skipped because of a folder or link name conflict: {0}</value></data>
+  <data name="PermanentDeletePrompt" xml:space="preserve"><value>Permanently delete {0} items? These cannot be restored from the Recycle Bin.</value></data>
+  <data name="RecycleDeletePrompt" xml:space="preserve"><value>Move {0} items to the Windows Recycle Bin?</value></data>
+  <data name="MoveConflictPrompt" xml:space="preserve"><value>{0} destination items already exist. Undo cannot restore the original contents of overwritten files. Replacing merges folders with the same name. Conflicts involving different item types or links can be skipped.</value></data>
+  <data name="RenameExtensionPrompt" xml:space="preserve"><value>Change the file extension? The associated app might no longer be able to open the file.</value></data>
+  <data name="EmptyRecycleBinPrompt" xml:space="preserve"><value>Permanently delete all items in the Recycle Bin? They cannot be restored.</value></data>
+  <data name="OperationPermanentDeleteTitle" xml:space="preserve"><value>Delete permanently?</value></data>
+  <data name="OperationConflictTitle" xml:space="preserve"><value>Items with the same name</value></data>
+  <data name="OperationExtensionTitle" xml:space="preserve"><value>Change the file extension?</value></data>
+  <data name="OperationBeforeRename" xml:space="preserve"><value>Before</value></data>
+  <data name="OperationAfterRename" xml:space="preserve"><value>After</value></data>
+  <data name="OperationIncomingFile" xml:space="preserve"><value>Source</value></data>
+  <data name="OperationExistingFile" xml:space="preserve"><value>Existing item</value></data>
+</root>

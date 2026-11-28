@@ -1,0 +1,54 @@
+<UserControl
+    x:Class="DirTrail.Views.FolderTree"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:loc="using:DirTrail.Localization"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives" xmlns:views="using:DirTrail.Views">
+    <Grid RowDefinitions="Auto,*" Background="Transparent">
+        <Grid x:Name="SidebarSplit" Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="PlacesRow" Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="HistoryRow" Height="*"/>
+            </Grid.RowDefinitions>
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,12,8,12">
+            <Grid.Resources><Style TargetType="Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="7"/></Style></Grid.Resources>
+            <Button x:Name="PlacesHeading" Content="{loc:Text Key=PlacesExpanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="PlacesHeading_Click" AutomationProperties.Name="{loc:Text Key=CollapsePlaces}"/>
+            <Button x:Name="PlacesExpansionButton" Grid.Column="1" Click="CollapseAll_Click" ToolTipService.ToolTip="{loc:Text Key=CollapsePlaceBranches}" AutomationProperties.Name="{loc:Text Key=CollapsePlaceBranches}"><FontIcon Glyph="&#xF165;" FontSize="14"/></Button>
+        </Grid>
+        <Grid x:Name="PlacesBody" Grid.Row="1" RowDefinitions="Auto,*">
+
+        <Grid x:Name="PlacesPanel" Grid.Row="1">
+            <TreeView x:Name="LeftTree" SelectionMode="Single" SelectionChanged="Tree_SelectionChanged" ItemInvoked="Tree_ItemInvoked" Expanding="Tree_Expanding" Collapsed="Tree_Collapsed">
+                <TreeView.ItemTemplate>
+                    <DataTemplate><Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" RightTapped="SidebarItem_RightTapped" ToolTipService.ToolTip="{Binding Content.Path}"><FontIcon Glyph="{Binding Content.IconGlyph}" Foreground="{Binding Content.IconBrush}" FontSize="16" Margin="0,0,10,0"/><TextBlock Grid.Column="1" Text="{Binding Content.DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><Button Grid.Column="2" Visibility="{Binding Content.AddVisibility}" Click="SectionAdd_Click" Width="26" Height="26" Padding="4" Margin="6,0,0,0" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{Binding Content.AddLabel}" AutomationProperties.Name="{Binding Content.AddLabel}"><FontIcon Glyph="&#xE710;" FontSize="12"/></Button></Grid></DataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+            <TreeView x:Name="RightTree" Visibility="Collapsed" SelectionMode="Single" SelectionChanged="Tree_SelectionChanged" ItemInvoked="Tree_ItemInvoked" Expanding="Tree_Expanding" Collapsed="Tree_Collapsed">
+                <TreeView.ItemTemplate>
+                    <DataTemplate><Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" RightTapped="SidebarItem_RightTapped" ToolTipService.ToolTip="{Binding Content.Path}"><FontIcon Glyph="{Binding Content.IconGlyph}" Foreground="{Binding Content.IconBrush}" FontSize="16" Margin="0,0,10,0"/><TextBlock Grid.Column="1" Text="{Binding Content.DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><Button Grid.Column="2" Visibility="{Binding Content.AddVisibility}" Click="SectionAdd_Click" Width="26" Height="26" Padding="4" Margin="6,0,0,0" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{Binding Content.AddLabel}" AutomationProperties.Name="{Binding Content.AddLabel}"><FontIcon Glyph="&#xE710;" FontSize="12"/></Button></Grid></DataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+        </Grid>
+        </Grid>
+        <primitives:Thumb Loaded="SidebarDivider_Loaded" x:Name="SidebarDivider" Grid.Row="2" Height="16" HorizontalAlignment="Stretch" IsTabStop="True" DragDelta="SidebarDivider_DragDelta" DragCompleted="SidebarDivider_DragCompleted" KeyDown="SidebarDivider_KeyDown" DoubleTapped="SidebarDivider_DoubleTapped" AutomationProperties.Name="{loc:Text Key=SidebarHeight}" ToolTipService.ToolTip="{loc:Text Key=SidebarHeightTip}">
+            <primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" VerticalAlignment="Center"/><Border Width="36" Height="3" CornerRadius="2" Background="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/></Grid></ControlTemplate></primitives:Thumb.Template>
+        </primitives:Thumb>
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="12,4,8,8">
+            <Button x:Name="HistoryHeading" Content="{loc:Text Key=HistoryExpanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="HistoryHeading_Click" AutomationProperties.Name="{loc:Text Key=CollapseHistory}"/>
+            <Button x:Name="HistoryExpansionButton" Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="7" Click="CollapseHistory_Click" ToolTipService.ToolTip="{loc:Text Key=CollapseHistoryBranches}" AutomationProperties.Name="{loc:Text Key=CollapseHistoryBranches}"><FontIcon Glyph="&#xF165;" FontSize="14"/></Button>
+        </Grid>
+        <Grid x:Name="HistoryPanel" Grid.Row="4" RowDefinitions="Auto,Auto,*">
+            <TextBox x:Name="HistorySearch" Margin="8,0,8,6" PlaceholderText="{loc:Text Key=SearchHistory}" AutomationProperties.Name="{loc:Text Key=SearchVisits}" TextChanged="HistorySearch_TextChanged"/>
+            <TextBlock x:Name="HistorySummary" Grid.Row="1" Margin="12,0,8,8" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TreeView x:Name="HistoryTree" Grid.Row="2" SelectionMode="Single" ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto" ItemInvoked="History_ItemInvoked" Expanding="History_Expanding" Collapsed="History_Collapsed">
+                <TreeView.ItemTemplate>
+                    <DataTemplate><Grid ColumnDefinitions="Auto,Auto" Background="Transparent" RightTapped="History_RightTapped" ToolTipService.ToolTip="{Binding Content, Converter={StaticResource ItemDescriptionConverter}}"><FontIcon Glyph="&#xE8B7;" DataContextChanged="HistoryIcon_DataContextChanged" FontSize="16" Margin="0,0,8,0"/><TextBlock Grid.Column="1" Text="{Binding Content.Name}"/></Grid></DataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+        </Grid>
+    </Grid>
+    </Grid>
+</UserControl>

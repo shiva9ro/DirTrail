@@ -1,0 +1,64 @@
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Run safe and fixture tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path TestResults -Force | Out-Null
+          $env:DIRTRAIL_TEST_FIXTURE_ROOT = $env:RUNNER_TEMP
+          ./tests/Invoke-Tests.ps1 -List | Out-Null
+          dotnet test tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release --logger "trx;LogFileName=tests.trx" --results-directory TestResults --diag TestResults/vstest.log
+      - name: Save test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            TestResults/*.trx
+            TestResults/vstest*.log
+          if-no-files-found: warn
+  integration:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare pinned ripgrep
+        shell: pwsh
+        run: |
+          $directory = Join-Path $env:RUNNER_TEMP 'dirtrail-ripgrep'
+          ./scripts/Get-Ripgrep.ps1 -Architecture x64 -Version 15.2.0 -OutputDirectory $directory
+          $directory | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Run full-text search fixtures
+        shell: pwsh
+        run: ./tests/Test-FullTextSearch.ps1 -RuntimeIdentifier win-x64 -WorkRoot $env:RUNNER_TEMP
+      - name: Run network copy planning checks on local fixtures
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./tests/Test-CopyUndo.ps1 -ParentDirectory $env:RUNNER_TEMP -TestNetworkCopy
+      - name: Run copy conflict and staging checks
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./tests/Test-CopyUndo.ps1 -ParentDirectory $env:RUNNER_TEMP -RobocopyOnly
+      - name: Run non-interactive undo and redo checks
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./tests/Test-CopyUndo.ps1 -ParentDirectory $env:RUNNER_TEMP -NonInteractiveUndo

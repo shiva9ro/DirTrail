@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+ xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+ IgnorableNamespaces="com desktop4 desktop5 virtualization uap uap5 rescap">
+ <Identity Name="placeholder" Publisher="CN=ribra" Version="1.0.0.0" ProcessorArchitecture="arm64"/>
+ <Properties><DisplayName>DirTrail</DisplayName><PublisherDisplayName>ribra</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo><virtualization:RegistryWriteVirtualization><virtualization:ExcludedKeys>
+    <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Classes\Directory\shell</virtualization:ExcludedKey>
+    </virtualization:ExcludedKeys></virtualization:RegistryWriteVirtualization></Properties>
+ <Dependencies>
+   <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+   <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.5.1.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
+ </Dependencies>
+ <Resources><Resource Language="ja-jp"/><Resource Language="en-us"/></Resources>
+ <Applications><Application Id="App" Executable="DirTrail.exe" EntryPoint="Windows.FullTrustApplication">
+ <uap:VisualElements DisplayName="DirTrail" Description="DirTrail" BackgroundColor="transparent"
+ Square150x150Logo="Assets\Square150x150Logo.scale-200.png" Square44x44Logo="Assets\Square44x44Logo.scale-200.png">
+ <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.scale-200.png"/>
+ <uap:SplashScreen Image="Assets\SplashScreen.scale-200.png"/>
+ </uap:VisualElements>
+ <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer><com:SurrogateServer DisplayName="DirTrail">
+            <com:Class Id="40E833B8-94ED-49AE-968B-24B2A28BDD79" Path="DirTrail.ShellCommand.dll" ThreadingModel="STA" />
+          </com:SurrogateServer></com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="Directory"><desktop5:Verb Id="OpenInDirTrail" Clsid="40E833B8-94ED-49AE-968B-24B2A28BDD79" /></desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="DirTrail.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias><uap5:ExecutionAlias Alias="DirTrail.exe"/></uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+      </Application></Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/></Capabilities>
+</Package>

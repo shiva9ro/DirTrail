@@ -1,0 +1,206 @@
+<UserControl
+    x:Class="DirTrail.Views.FilePane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:loc="using:DirTrail.Localization"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:DirTrail.Views" xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Dark">
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#FF163D60"/>
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#FF204F78"/>
+                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#FF12334F"/>
+            </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
+        <Style x:Key="PaneListItemStyle" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style x:Key="PaneColumnHeaderStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="Padding" Value="8,6"/>
+        </Style>
+<DataTemplate x:Key="DetailsTemplate">
+                    <Grid Opacity="{Binding CutOpacity}" x:Name="DetailsRow" Loaded="DetailsRow_Loaded" ColumnDefinitions="4*,2.6*,1.2*,1.2*,0,0,0,0,0" MinHeight="36">
+                        <Grid ColumnDefinitions="Auto,*" Margin="8,0">
+                            <views:FilePreview x:Name="Preview"/>
+                            <views:FileNameEditor Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <TextBlock
+                            Grid.Column="2"
+                            Text="{Binding Type}"
+                            Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+                        <Button x:Name="FolderSizeButton" Grid.Column="3" Content="{Binding FolderSizeState, Converter={StaticResource ItemDescriptionConverter}, ConverterParameter=Size}" Click="FolderSize_Click"
+                            IsHitTestVisible="{Binding IsDirectory}" IsTabStop="{Binding IsDirectory}"
+                            ToolTipService.ToolTip="{Binding FolderSizeState, Converter={StaticResource ItemDescriptionConverter}}"
+                            AutomationProperties.Name="{Binding FolderSizeState, Converter={StaticResource ItemDescriptionConverter}}"
+                            Margin="8,0" Padding="0" MinWidth="0" MinHeight="24" FontSize="12" VerticalAlignment="Center"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" BorderThickness="0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="{Binding ModifiedText}"
+                            Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+                        <TextBlock Grid.Column="4" Text="{Binding CreatedText}" Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="5" Text="{Binding Extension}" Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="6" Text="{Binding AttributesText}" Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="7" Text="{Binding OriginalLocation}" Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="8" Text="{Binding DeletedText}" Margin="8,0" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+                </DataTemplate>
+        <ItemsPanelTemplate x:Key="RowsPanel"><ItemsStackPanel Orientation="Vertical"/></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="MediumTilesPanel"><ItemsWrapGrid Orientation="Horizontal" ItemWidth="96" ItemHeight="120"/></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="LargeTilesPanel"><ItemsWrapGrid Orientation="Horizontal" ItemWidth="144" ItemHeight="168"/></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="ExtraLargeTilesPanel"><ItemsWrapGrid Orientation="Horizontal" ItemWidth="208" ItemHeight="232"/></ItemsPanelTemplate>
+        <DataTemplate x:Key="ListTemplate">
+            <Grid Opacity="{Binding CutOpacity}" ColumnDefinitions="Auto,*" Padding="8,0" MinHeight="36">
+                <views:FilePreview x:Name="Preview"/>
+                <views:FileNameEditor Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="TilesTemplate">
+            <Grid Opacity="{Binding CutOpacity}" RowDefinitions="Auto,*" Padding="8,6">
+                <views:FilePreview x:Name="Preview" HorizontalAlignment="Center"/>
+                <views:FileNameEditor Grid.Row="1" Margin="0,6,0,0" IsTile="True"/>
+            </Grid>
+        </DataTemplate>
+        <Style x:Key="NavigationButton" TargetType="Button">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/><Setter Property="Foreground" Value="#80B7FF"/>
+            <Setter Property="Padding" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Background="{StaticResource DirTrailCanvasBackground}">
+        <StackPanel Grid.Row="0">
+        <TabView x:Name="PaneTabs" Height="44" TabWidthMode="SizeToContent" CanDragTabs="False" CanReorderTabs="True"
+            AddTabButtonClick="Tabs_Add" TabCloseRequested="Tabs_Close" SelectionChanged="Tabs_SelectionChanged"/>
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+
+            <TextBlock x:Name="PaneTitle" Visibility="Collapsed" Grid.Column="1" Text="{loc:Text Key=Folder}" Margin="10,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        </Grid>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Spacing="8" Margin="10,6,10,12">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="3" MinHeight="36">
+            <Button x:Name="BackButton" Style="{StaticResource NavigationButton}" IsEnabled="False" Click="Back_Click" ToolTipService.ToolTip="{loc:Text Key=BackTip}" AutomationProperties.Name="{loc:Text Key=Back}"><FontIcon Glyph="&#xE72B;" FontSize="14"/></Button>
+            <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource NavigationButton}" IsEnabled="False" Click="Forward_Click" ToolTipService.ToolTip="{loc:Text Key=ForwardTip}" AutomationProperties.Name="{loc:Text Key=Forward}"><FontIcon Glyph="&#xE72A;" FontSize="14"/></Button>
+            <Button Grid.Column="2" Style="{StaticResource NavigationButton}" Click="Parent_Click" ToolTipService.ToolTip="{loc:Text Key=UpTip}" AutomationProperties.Name="{loc:Text Key=Up}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
+            <Button Grid.Column="3" Style="{StaticResource NavigationButton}" Click="Refresh_Click" ToolTipService.ToolTip="{loc:Text Key=RefreshTip}" AutomationProperties.Name="{loc:Text Key=Refresh}"><FontIcon Glyph="&#xE72C;" FontSize="14"/></Button>
+            <ProgressRing x:Name="LoadingIndicator" Grid.Column="3" Width="18" Height="18" IsHitTestVisible="False" IsActive="False" Visibility="Collapsed"/>
+            <Border Grid.Column="4" Background="Transparent" Tapped="AddressArea_Tapped" DoubleTapped="AddressArea_DoubleTapped">
+                <BreadcrumbBar x:Name="AddressCrumbs" FontSize="14" ItemClicked="AddressCrumb_Click" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+            </Border>
+<Button Grid.Column="5" Style="{StaticResource NavigationButton}" Click="EditAddress_Click" ToolTipService.ToolTip="{loc:Text Key=EditAddress}"><FontIcon Glyph="&#xE70F;" FontSize="14"/></Button>
+<Button Grid.Column="6" Style="{StaticResource NavigationButton}" Click="ToggleFilter_Click" ToolTipService.ToolTip="{loc:Text Key=FilterTip}" AutomationProperties.Name="{loc:Text Key=Filter}"><FontIcon Glyph="&#xE71C;" FontSize="14"/></Button>
+            <Button x:Name="ClosePaneButton" Grid.Column="7" Style="{StaticResource NavigationButton}"
+                Visibility="Collapsed" AllowFocusOnInteraction="False" Click="ClosePane_Click">
+                <FontIcon Glyph="&#xE8BB;" FontSize="14"/>
+            </Button>
+
+<TextBox x:Name="PathBox" Grid.Column="4" Visibility="Collapsed" Margin="6,0,0,0" MinWidth="0" CornerRadius="6" FontSize="14" Height="36" VerticalAlignment="Center" Padding="10,6,10,6" PlaceholderText="{loc:Text Key=FolderPath}" AutomationProperties.Name="{loc:Text Key=Address}" KeyDown="PathBox_KeyDown"/>
+        </Grid>
+        <TextBox x:Name="FilterBox" Visibility="Collapsed" KeyDown="Filter_KeyDown" PlaceholderText="{loc:Text Key=FilterTip}" AutomationProperties.Name="{loc:Text Key=Filter}" TextChanged="Filter_TextChanged" FontSize="12"/>
+        </StackPanel>
+        <Grid x:Name="ColumnHeaders" RightTapped="ColumnHeaders_RightTapped" Grid.Row="2" ColumnDefinitions="4*,2.6*,1.2*,1.2*,0,0,0,0,0" Margin="8,0,64,4">
+            <Grid.Resources>
+                <Style TargetType="Button" BasedOn="{StaticResource PaneColumnHeaderStyle}"/>
+            </Grid.Resources>
+            <Button Grid.Column="0" Content="{loc:Text Key=NameAscending}" x:Name="NameSortButton" Tag="Name" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="1" Content="{loc:Text Key=Modified}" x:Name="ModifiedSortButton" Tag="Modified" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="2" Content="{loc:Text Key=Type}" x:Name="TypeSortButton" Tag="Type" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="3" Content="{loc:Text Key=Size}" x:Name="SizeSortButton" Tag="Size" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="4" Content="{loc:Text Key=Created}" Tag="Created" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="5" Content="{loc:Text Key=Extension}" Tag="Extension" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="6" Content="{loc:Text Key=Attributes}" Tag="Attributes" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="7" Content="{loc:Text Key=RecycleOriginalLocation}" Tag="OriginalLocation" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <Button Grid.Column="8" Content="{loc:Text Key=RecycleDeletedDate}" Tag="Deleted" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            <primitives:Thumb Grid.Column="7" Tag="7" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+            <primitives:Thumb Grid.Column="8" Tag="8" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+            <primitives:Thumb Grid.Column="3" Tag="3" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+            <primitives:Thumb Grid.Column="4" Tag="4" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+            <primitives:Thumb Grid.Column="5" Tag="5" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+<primitives:Thumb Grid.Column="0" Tag="0" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+<primitives:Thumb Grid.Column="1" Tag="1" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+<primitives:Thumb Grid.Column="2" Tag="2" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
+        </Grid>
+
+        <StackPanel Grid.Row="4" Spacing="4">
+            <Grid x:Name="FolderSizeStatus" Visibility="Collapsed" ColumnDefinitions="*,Auto" Margin="8,4">
+                <TextBlock x:Name="FolderSizeProgress" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                <Button Grid.Column="1" Content="{loc:Text Key=Cancel}" Click="FolderSizeCancel_Click" Margin="8,0,0,0"/>
+            </Grid>
+            <Button x:Name="RestoreNetworkButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="8,4" Visibility="Collapsed" Click="RestoreNetwork_Click">
+                <TextBlock x:Name="RestoreNetworkText" Text="{loc:Text Key=RestoreNetwork}" TextWrapping="Wrap" FontSize="12"/>
+            </Button>
+        </StackPanel>
+        <Border x:Name="PaneFooter" Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="16,9">
+            <StackPanel Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <TextBlock x:Name="PaneStatus" Text="{loc:Text Key=Preparing}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="SelectionStatus" FontSize="12" Visibility="Collapsed"/>
+                </StackPanel>
+                <TextBlock x:Name="ConnectionStatus" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <ListView
+            x:Name="FileList" ItemTemplate="{StaticResource DetailsTemplate}" ItemsPanel="{StaticResource RowsPanel}"
+            ItemContainerStyle="{StaticResource PaneListItemStyle}"
+            ContainerContentChanging="FileList_ContainerContentChanging"
+            Grid.Row="3" Padding="8,0,64,48" Background="Transparent"
+            HorizontalContentAlignment="Stretch"
+            DoubleTapped="FileList_DoubleTapped"
+            KeyDown="FileList_KeyDown"
+
+            RightTapped="FileList_RightTapped"
+            AllowDrop="False"
+            CanDragItems="False"
+            DragStarting="FileList_DragStarting"
+            SelectionMode="Extended"
+            DragItemsStarting="FileList_DragItemsStarting"
+            DragItemsCompleted="FileList_DragItemsCompleted"
+            DragEnter="FileList_DragEnter"
+            DragOver="FileList_DragOver"
+            DragLeave="FileList_DragLeave"
+            Drop="FileList_Drop">
+            <ListView.ItemContainerTransitions><TransitionCollection/></ListView.ItemContainerTransitions>
+            <ListView.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Margin="8,16,0,8"/>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ListView.GroupStyle>
+
+
+
+        </ListView>
+        <Canvas x:Name="SelectionOverlay" Grid.Row="3" IsHitTestVisible="False">
+            <Rectangle x:Name="SelectionBox" Visibility="Collapsed" Fill="#3378A9FF" Stroke="#80B7FF" StrokeThickness="1"/>
+        </Canvas>
+        <Border x:Name="NativeDragBadge" Grid.Row="3" Visibility="Collapsed" IsHitTestVisible="False"
+                VerticalAlignment="Top" HorizontalAlignment="Center" Margin="8" Padding="12,6"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SystemControlHighlightAccentBrush}"
+                BorderThickness="1" CornerRadius="6">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE7C3;" FontSize="14" Foreground="{ThemeResource SystemControlHighlightAccentBrush}"/>
+                <TextBlock x:Name="NativeDragText" FontSize="13" FontWeight="SemiBold"/>
+            </StackPanel>
+        </Border>
+
+    </Grid>
+</UserControl>

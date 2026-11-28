@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="$lang$">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$pagetitle$</title>
+  <style>
+    :root { color-scheme: light dark; --page: #fbfcff; --panel: #f0f4fa; --ink: #192334; --line: #ced7e5; --link: #174f9a; }
+    @media (prefers-color-scheme: dark) {
+      :root { --page: #121820; --panel: #1b2532; --ink: #e8eff9; --line: #455267; --link: #9dc8ff; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.75 "Segoe UI", "Yu Gothic UI", sans-serif; }
+    .layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); min-height: 100vh; }
+    nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; scrollbar-gutter: stable; padding: 1.5rem; background: var(--panel); border-inline-end: 1px solid var(--line); }
+    nav p { margin: 0 0 .75rem; font-weight: 700; }
+    nav ul { list-style: none; padding-inline-start: .85rem; margin: .2rem 0; }
+    nav > ul { padding: 0; }
+    nav a { display: block; padding: .2rem .25rem; border-radius: .25rem; text-decoration: none; font-size: .9rem; }
+    nav a:hover, nav a:focus-visible { background: var(--page); text-decoration: underline; }
+    main { width: 100%; max-width: 75rem; padding: clamp(1rem, 4vw, 3.5rem); overflow-wrap: anywhere; }
+    header { border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
+    header h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.5rem); }
+    h1, h2, h3 { line-height: 1.4; scroll-margin-top: 1rem; }
+    main > h1 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
+    h2, h3 { margin-top: 1.65rem; }
+    a { color: var(--link); }
+    a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    table { max-width: 100%; table-layout: auto; border-collapse: collapse; margin-block: 1rem 1.5rem; overflow-wrap: break-word; }
+    /* Pandoc can emit percentage widths for Markdown table columns. */
+    table col { width: auto !important; }
+    th, td { padding: .55rem .7rem; border: 1px solid var(--line); text-align: start; vertical-align: top; }
+    th, tbody tr:nth-child(even) { background: var(--panel); }
+    td:first-child { font-weight: 600; }
+    pre { padding: .7rem; background: var(--panel); overflow: auto; }
+    code { font-family: Consolas, monospace; font-size: .9em; }
+    @media (max-width: 48rem) {
+      .layout { display: block; }
+      nav { position: static; max-height: none; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+      table { overflow-wrap: anywhere; }
+    }
+    @media print {
+      .layout { display: block; }
+      nav { position: static; max-height: none; }
+      tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <nav id="TOC" aria-label="$toc-title$">
+      <p>$toc-title$</p>
+      $table-of-contents$
+    </nav>
+    <main>
+      <header><h1>$title$</h1></header>
+      $body$
+    </main>
+  </div>
+</body>
+</html>
