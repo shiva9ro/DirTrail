@@ -26,20 +26,17 @@ ZIPとMSIXBundleには、x64・ARM64それぞれの公式ripgrepとライセン�
 
 ## Microsoft Storeへの提出用Bundle
 
-Partner Centerの製品IDページにあるパッケージ名、発行元ID、発行元表示名を指定し、リポジトリのルートで実行します。PowerShell 7とWindows SDKのMakeAppxが必要です。
+リポジトリのルートで、提出するバージョンを指定して実行します。PowerShell 7とWindows SDKのMakeAppxが必要です。DirTrailのPartner Center製品IDと発行元情報はスクリプトで設定します。
 
 ```powershell
-./scripts/package.ps1 -Format Store `
-    -StorePackageName '<Partner CenterのName>' `
-    -StorePublisher '<Partner CenterのPublisher>' `
-    -StorePublisherDisplayName '<Partner CenterのPublisherDisplayName>'
+./scripts/Build-StorePackage.ps1 -Version 1.0.0.0
 ```
 
-x64・ARM64を含む未署名の `DirTrail-Store-<バージョン>-unsigned.msixbundle` が `artifacts/DirTrail-Store-*/release` に出力されます。そのBundleをPartner Centerの「パッケージ」にアップロードします。公開時にStoreが署名します。
+x64・ARM64を含む `DirTrail-Store-<バージョン>-unsigned.msixbundle` が `artifacts/DirTrail-Store-*/release` に出力されます。末尾の `-unsigned` は提出ファイルが未署名であることを示します。このファイルをそのままPartner Centerの「パッケージ」にアップロードします。審査通過後、Microsoft Storeが公開時に署名し、利用者はストアから端末に適したパッケージをインストールします。
 
 制限付き機能の用途説明と実機での確認手順は [Microsoft Store の審査メモ](store-certification-notes.md) にあります。
 
-既定では `Package.appxmanifest` のバージョンの末尾を `.0` にして使います。更新申請では前回提出時より大きいバージョンを `-Version` で指定できます。企業向けのパッケージIDと証明書は従来の設定を使います。
+提出バージョンは4区分で、末尾を `.0` にします。更新申請では前回提出時より大きいバージョンを `-Version` で指定します。
 
 ## 更新・配布前の確認
 

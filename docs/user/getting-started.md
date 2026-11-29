@@ -1,5 +1,7 @@
 # 導入・基本操作
 
+日本語 · [English](getting-started.en.md)
+
 ## 導入
 
 ### Microsoft Storeから入手した場合

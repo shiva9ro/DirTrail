@@ -3,7 +3,7 @@
 ## Project overview
 
 DirTrail is a Windows file manager developed in C#,
-.NET 8 and WinUI 3.
+.NET 11 and WinUI 3.
 
 This is an existing project. Continue development from its current
 implementation. Do not recreate the application from scratch.
@@ -56,17 +56,8 @@ Inspect the source and distinguish completed, partial and missing work.
 
 ## Drag and drop
 
-Drag and drop is the highest-priority technical issue.
-
-Previously, the WinUI 3 implementation failed to receive drops
-from Windows Explorer in some configurations, including systems
-where EnableLUA=0.
-
-RegisterDragDrop reportedly succeeded in prior experiments, but
-DragEnter and Drop were not delivered as expected.
-
-EdenExplorer and Waydir have demonstrated working bidirectional
-Explorer drag and drop in the relevant environment.
+See [the drag-and-drop investigation](docs/development/drag-drop-uac.md)
+for the history of Explorer interoperability with UAC disabled.
 
 Before changing the current implementation:
 

@@ -12,6 +12,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.75 "Segoe UI", "Yu Gothic UI", sans-serif; }
 .layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); min-height: 100vh; }
+.layout[hidden] { display: none; }
+.language-switch { padding: .65rem 1.5rem; border-bottom: 1px solid var(--line); }
+.language-switch [aria-current="true"] { font-weight: 700; }
 nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; scrollbar-gutter: stable; padding: 1.5rem; background: var(--panel); border-inline-end: 1px solid var(--line); }
 nav p { margin: 0 0 .75rem; font-weight: 700; }
 nav ul { list-style: none; padding-inline-start: .85rem; margin: .2rem 0; }
@@ -47,8 +50,12 @@ tr { break-inside: avoid; }
 </style>
 </head>
 <body>
-  <div class="layout">
-    <nav id="TOC" aria-label="目次">
+  <div class="language-switch">
+    <a href="#manual-ja" lang="ja" hreflang="ja">日本語</a> ·
+    <a href="#manual-en" lang="en" hreflang="en">English</a>
+  </div>
+  <div class="layout" id="manual-ja" lang="ja">
+    <nav aria-label="目次">
       <p>目次</p>
       <ul>
       <li><a href="#getting-started" id="toc-getting-started"><span class="toc-section-number">1</span> 導入・基本操作</a>
@@ -256,9 +263,14 @@ tr { break-inside: avoid; }
       <ul>
       <li><strong>Windows
       11のアプリ拡張</strong>。表示したい拡張にチェックを入れ、表示順を変更できます。候補を追加するには、ペインで対象のファイルやフォルダーを選び、設定の「現在の選択から新メニュー候補を追加」を押します。</li>
-      <li><strong>旧Windowsメニューの固定項目</strong>。右クリック直後のメニューに表示したい項目にチェックを入れます。候補は「登録済みの旧メニューを一括取得」で追加できます。</li>
+      <li><strong>固定した Windows
+      の操作</strong>。対象ファイルやフォルダーを選び、「選択中の項目から操作を追加」で候補を確認します。追加した操作は右クリックの「固定した
+      Windows
+      の操作」に表示されます。設定で名前の変更、並べ替え、固定解除ができます。</li>
       </ul>
-      <p>右クリック時には、選択したファイルやフォルダーで使える拡張が表示されます。</p>
+      <p>「従来の Windows
+      メニューを開く…」を表示する設定をオンにすると、右クリックの一段目から
+      Windows のメニューを直接開けます。</p>
       <h3 data-number="1.5.2" id="エクスプローラーから-dirtrail-で開く"><span class="header-section-number">1.5.2</span> エクスプローラーから
       DirTrail で開く</h3>
       <p>「設定 →
@@ -550,5 +562,633 @@ tr { break-inside: avoid; }
       <p>不具合を報告する際は、DirTrailのバージョン、操作手順、対象の場所（PC内、ネットワークの共有フォルダー、スマートフォン）をお知らせください。<a href="#ログ">ログの開き方</a>も参照してください。</p>
     </main>
   </div>
+  <div class="layout" id="manual-en" lang="en">
+    <nav aria-label="Contents">
+      <p>Contents</p>
+      <ul>
+      <li><a href="#en-getting-started" id="en-toc-getting-started"><span class="toc-section-number">1</span> Installation and basic
+      operations</a>
+      <ul>
+      <li><a href="#en-installation" id="en-toc-installation"><span class="toc-section-number">1.1</span> Installation</a>
+      <ul>
+      <li><a href="#en-microsoft-store" id="en-toc-microsoft-store"><span class="toc-section-number">1.1.1</span> Microsoft Store</a></li>
+      <li><a href="#en-installer-files-from-your-distributor" id="en-toc-installer-files-from-your-distributor"><span class="toc-section-number">1.1.2</span> Installer files from your
+      distributor</a></li>
+      </ul></li>
+      <li><a href="#en-basic-operations" id="en-toc-basic-operations"><span class="toc-section-number">1.2</span> Basic operations</a></li>
+      <li><a href="#en-file-operations" id="en-toc-file-operations"><span class="toc-section-number">1.3</span> File operations</a>
+      <ul>
+      <li><a href="#en-compare-the-two-panes" id="en-toc-compare-the-two-panes"><span class="toc-section-number">1.3.1</span> Compare the two
+      panes</a></li>
+      </ul></li>
+      <li><a href="#en-favorites-and-history" id="en-toc-favorites-and-history"><span class="toc-section-number">1.4</span> Favorites and history</a>
+      <ul>
+      <li><a href="#en-exchange-favorites-with-file-explorer" id="en-toc-exchange-favorites-with-file-explorer"><span class="toc-section-number">1.4.1</span> Exchange favorites with
+      File Explorer</a></li>
+      </ul></li>
+      <li><a href="#en-context-menu-and-windows-integration" id="en-toc-context-menu-and-windows-integration"><span class="toc-section-number">1.5</span> Context menu and Windows
+      integration</a>
+      <ul>
+      <li><a href="#en-customize-the-dirtrail-context-menu" id="en-toc-customize-the-dirtrail-context-menu"><span class="toc-section-number">1.5.1</span> Customize the DirTrail
+      context menu</a></li>
+      <li><a href="#en-open-folders-in-dirtrail-from-file-explorer" id="en-toc-open-folders-in-dirtrail-from-file-explorer"><span class="toc-section-number">1.5.2</span> Open folders in DirTrail
+      from File Explorer</a></li>
+      </ul></li>
+      <li><a href="#en-close-or-exit" id="en-toc-close-or-exit"><span class="toc-section-number">1.6</span> Close or exit</a></li>
+      <li><a href="#en-network-shares-and-smartphones" id="en-toc-network-shares-and-smartphones"><span class="toc-section-number">1.7</span> Network shares and
+      smartphones</a></li>
+      <li><a href="#en-logs" id="en-toc-logs"><span class="toc-section-number">1.8</span> Logs</a></li>
+      <li><a href="#en-open-the-current-folder-in-an-external-app" id="en-toc-open-the-current-folder-in-an-external-app"><span class="toc-section-number">1.9</span> Open the current folder in
+      an external app</a></li>
+      </ul></li>
+      <li><a href="#en-search" id="en-toc-search"><span class="toc-section-number">2</span> Search and history
+      navigation</a>
+      <ul>
+      <li><a href="#en-filter-the-list-or-search-a-folder" id="en-toc-filter-the-list-or-search-a-folder"><span class="toc-section-number">2.1</span> Filter the list or search a
+      folder</a>
+      <ul>
+      <li><a href="#en-run-a-search" id="en-toc-run-a-search"><span class="toc-section-number">2.1.1</span> Run a search</a></li>
+      </ul></li>
+      <li><a href="#en-formats-supported-by-content-search" id="en-toc-formats-supported-by-content-search"><span class="toc-section-number">2.2</span> Formats supported by content
+      search</a></li>
+      <li><a href="#en-search-progress-and-parallelism" id="en-toc-search-progress-and-parallelism"><span class="toc-section-number">2.3</span> Search progress and
+      parallelism</a></li>
+      <li><a href="#en-content-exclusions-and-encoding" id="en-toc-content-exclusions-and-encoding"><span class="toc-section-number">2.4</span> Content exclusions and
+      encoding</a></li>
+      <li><a href="#en-navigate-with-z-and-zi" id="en-toc-navigate-with-z-and-zi"><span class="toc-section-number">2.5</span> Navigate with z and zi</a>
+      <ul>
+      <li><a href="#en-share-history-with-powershell" id="en-toc-share-history-with-powershell"><span class="toc-section-number">2.5.1</span> Share history with
+      PowerShell</a></li>
+      </ul></li>
+      </ul></li>
+      <li><a href="#en-limitations" id="en-toc-limitations"><span class="toc-section-number">3</span> Current limitations</a></li>
+      </ul>
+    </nav>
+    <main>
+      <header><h1>DirTrail 1.0.0 User Manual</h1></header>
+      <h1 data-number="1" id="en-getting-started"><span class="header-section-number">1</span> Installation and basic
+      operations</h1>
+      <h2 data-number="1.1" id="en-installation"><span class="header-section-number">1.1</span> Installation</h2>
+      <h3 data-number="1.1.1" id="en-microsoft-store"><span class="header-section-number">1.1.1</span> Microsoft Store</h3>
+      <p>Install DirTrail from Microsoft Store. Then search for
+      <strong>DirTrail</strong> in the Windows Start menu and open
+      it.</p>
+      <h3 data-number="1.1.2" id="en-installer-files-from-your-distributor"><span class="header-section-number">1.1.2</span> Installer files from
+      your distributor</h3>
+      <ol type="1">
+      <li>Open the folder containing the distribution files and find
+      <code>Install-DirTrail.cmd</code>. Windows may display it as
+      <strong>Install-DirTrail</strong> when extensions are hidden.</li>
+      <li>For an update, wait for active copies and moves to finish,
+      then close the DirTrail window. Double-click
+      <code>Install-DirTrail.cmd</code> without choosing <strong>Run as
+      administrator</strong>.</li>
+      <li>If the publisher’s certificate is missing, Windows prompts
+      you. If you trust the distributor, follow the prompt to allow
+      certificate registration. The installer registers the certificate
+      and installs the app.</li>
+      <li>DirTrail opens when installation completes. If it does not,
+      search for <strong>DirTrail</strong> in the Start menu.</li>
+      </ol>
+      <h2 data-number="1.2" id="en-basic-operations"><span class="header-section-number">1.2</span> Basic operations</h2>
+      <p>A pane is a list of files and folders. In dual-pane mode, each
+      pane can display a different folder.</p>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Task</th>
+      <th>How to do it</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>Open the manual</td>
+      <td>Press <strong>F1</strong> or use the user manual link under
+      app information in Settings.</td>
+      </tr>
+      <tr>
+      <td>Identify the active pane</td>
+      <td>The border marks the active pane. Toolbar actions apply to
+      that pane.</td>
+      </tr>
+      <tr>
+      <td>Switch pane modes and add tabs</td>
+      <td>Use the toolbar to switch between one and two panes. Select
+      <strong>+</strong> in a pane to add a tab.</td>
+      </tr>
+      <tr>
+      <td>Reopen a closed tab</td>
+      <td>Press <strong>Ctrl+Shift+T</strong> in the original pane or
+      use the reopen command in the tab context menu.</td>
+      </tr>
+      <tr>
+      <td>Enter a path</td>
+      <td>Select the edit button in the address bar.</td>
+      </tr>
+      <tr>
+      <td>Filter the current list</td>
+      <td>Press <strong>Ctrl+F</strong> to filter displayed items by
+      name.</td>
+      </tr>
+      <tr>
+      <td>Search a folder</td>
+      <td>Press <strong>Ctrl+Shift+F</strong>. See <a href="#en-search">Search</a>.</td>
+      </tr>
+      <tr>
+      <td>Open the preview pane</td>
+      <td>Use the preview button on the toolbar. The pane follows the
+      selection. Drag its divider to resize it.</td>
+      </tr>
+      <tr>
+      <td>View thumbnails</td>
+      <td>Select medium, large, or extra-large icons. Items without
+      thumbnails show their file type icons.</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>Preview is hidden on first use. DirTrail saves its visibility
+      and width. In a narrow window, DirTrail temporarily hides the
+      preview to leave room for the list.</p>
+      <h2 data-number="1.3" id="en-file-operations"><span class="header-section-number">1.3</span> File operations</h2>
+      <table>
+      <colgroup>
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Action</th>
+      <th>Shortcut or control</th>
+      <th>Details</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>Copy, cut, paste</td>
+      <td><strong>Ctrl+C</strong>, <strong>Ctrl+X</strong>,
+      <strong>Ctrl+V</strong></td>
+      <td>Applies to the selection.</td>
+      </tr>
+      <tr>
+      <td>Undo and redo</td>
+      <td><strong>Ctrl+Z</strong>, <strong>Ctrl+Y</strong></td>
+      <td>Reverses or repeats supported file operations.</td>
+      </tr>
+      <tr>
+      <td>Rename</td>
+      <td><strong>F2</strong></td>
+      <td>Select multiple items to use bulk rename.</td>
+      </tr>
+      <tr>
+      <td>Delete</td>
+      <td><strong>Delete</strong></td>
+      <td>DirTrail prompts before permanent deletion or when an item
+      cannot be recycled. Permanently deleted items cannot be restored
+      from the Recycle Bin.</td>
+      </tr>
+      <tr>
+      <td>Create an item</td>
+      <td><strong>New</strong> on the toolbar</td>
+      <td>Create folders, shortcuts, text files, or Excel, Word, and
+      PowerPoint files. Change the order in the context menu
+      settings.</td>
+      </tr>
+      <tr>
+      <td>Check progress and results</td>
+      <td>Open the operation status panel from the toolbar</td>
+      <td>View pending operations, progress, results, and errors. A
+      cancel button appears for operations that can be stopped. Items
+      already processed may remain.</td>
+      </tr>
+      <tr>
+      <td>Resolve copy or move name conflicts</td>
+      <td>Choose replace, skip, or cancel in the prompt</td>
+      <td>Some conflicts appear in the operation results.</td>
+      </tr>
+      </tbody>
+      </table>
+      <h3 data-number="1.3.1" id="en-compare-the-two-panes"><span class="header-section-number">1.3.1</span> Compare the two
+      panes</h3>
+      <p>Open the folders in dual-pane mode and use the toolbar command
+      to compare the displayed items. DirTrail compares names and, for
+      files, sizes and modification times, allowing a two-second
+      difference in timestamps. Use the toolbar command to select
+      differences in both panes. This selects items present on only one
+      side and same-named items with different metadata. Comparison
+      covers the displayed folder level. To compare file contents, check
+      them separately.</p>
+      <h2 data-number="1.4" id="en-favorites-and-history"><span class="header-section-number">1.4</span> Favorites and
+      history</h2>
+      <p>Open favorites and visit history on the left. You can also use
+      <code>z</code> and <code>zi</code> in the address bar. See <a href="#en-search">Search and history navigation</a>.</p>
+      <h3 data-number="1.4.1" id="en-exchange-favorites-with-file-explorer"><span class="header-section-number">1.4.1</span> Exchange favorites with
+      File Explorer</h3>
+      <p>In the Favorites settings, import folders from File Explorer
+      Quick Access. Use the option to add favorites to File Explorer to
+      select which DirTrail favorites to add.</p>
+      <h2 data-number="1.5" id="en-context-menu-and-windows-integration"><span class="header-section-number">1.5</span> Context menu and Windows
+      integration</h2>
+      <h3 data-number="1.5.1" id="en-customize-the-dirtrail-context-menu"><span class="header-section-number">1.5.1</span> Customize the DirTrail
+      context menu</h3>
+      <p>Open the context menu settings to configure the following.</p>
+      <ul>
+      <li><strong>Windows 11 app extensions.</strong> Select the
+      extensions you want to show and change their order. To discover
+      more, select relevant files or folders in a pane and use the
+      option to add modern menu candidates from the current
+      selection.</li>
+      <li><strong>Pinned Windows actions.</strong> Select relevant files
+      or folders and use the option to add actions from the selection.
+      Pinned actions appear in the context menu. You can rename,
+      reorder, or unpin them in Settings.</li>
+      </ul>
+      <p>Enable the classic Windows menu option to open the Windows menu
+      directly from the top level of DirTrail’s context menu.</p>
+      <h3 data-number="1.5.2" id="en-open-folders-in-dirtrail-from-file-explorer"><span class="header-section-number">1.5.2</span> Open folders in
+      DirTrail from File Explorer</h3>
+      <p>In the Windows integration settings, enable the option to show
+      <strong>Open in DirTrail</strong> in the context menu. Right-click
+      a folder in File Explorer and choose that command. The same
+      settings page lets you configure what happens when you open a
+      folder.</p>
+      <h2 data-number="1.6" id="en-close-or-exit"><span class="header-section-number">1.6</span> Close or exit</h2>
+      <p>By default, closing the window with <strong>×</strong> leaves
+      DirTrail running in the background. To exit, right-click the
+      DirTrail icon in the taskbar notification area and select
+      <strong>Exit</strong>. If the icon is hidden, expand the hidden
+      icons area. You can change this behavior in the startup
+      settings.</p>
+      <h2 data-number="1.7" id="en-network-shares-and-smartphones"><span class="header-section-number">1.7</span> Network shares and
+      smartphones</h2>
+      <p>To open a network share, select the address bar edit button,
+      enter a path such as <code>\\server\share</code>, and press
+      <strong>Enter</strong>. Windows must be able to connect to the
+      share and your account must have access.</p>
+      <p>After connecting a smartphone over USB, unlock it and allow
+      file transfer. Detected devices appear under <strong>PC</strong>
+      in the sidebar. DirTrail may open a temporary copy if it cannot
+      open a file directly. Changes to that copy do not sync back to the
+      device automatically.</p>
+      <h2 data-number="1.8" id="en-logs"><span class="header-section-number">1.8</span> Logs</h2>
+      <p>When reporting an issue, open the diagnostics settings and use
+      the option to close Settings and open the log folder. Review the
+      log before sharing it, as it may contain folder paths and file
+      names.</p>
+      <p>See <a href="#en-limitations">Current limitations</a> for
+      supported operations and known limitations.</p>
+      <h2 data-number="1.9" id="en-open-the-current-folder-in-an-external-app"><span class="header-section-number">1.9</span> Open the current folder
+      in an external app</h2>
+      <p>The toolbar can open the active pane’s folder in one configured
+      external app. The default is <strong>VS Code</strong>, detected
+      automatically when installed normally. Select <strong>Open in VS
+      Code</strong> to open the active folder.</p>
+      <p>To use another app, set its display name and executable path
+      (.exe) in the external app settings. The toolbar button uses that
+      display name. For portable VS Code, enter the full path to
+      <code>Code.exe</code>.</p>
+      <p>Usually you can leave launch arguments blank. If you need extra
+      options, enter arguments such as
+      <code>--new-window {folder}</code>. DirTrail replaces
+      <code>{folder}</code> with the current folder path.</p>
+      <h1 data-number="2" id="en-search"><span class="header-section-number">2</span> Search and history
+      navigation</h1>
+      <h2 data-number="2.1" id="en-filter-the-list-or-search-a-folder"><span class="header-section-number">2.1</span> Filter the list or search
+      a folder</h2>
+      <table>
+      <colgroup>
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Operation</th>
+      <th>How to open it</th>
+      <th>Scope</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>Filter</td>
+      <td>Use the filter next to the address bar or press
+      <strong>Ctrl+F</strong>.</td>
+      <td>Names in the current list.</td>
+      </tr>
+      <tr>
+      <td>Search</td>
+      <td>Use the toolbar search button or press
+      <strong>Ctrl+Shift+F</strong>.</td>
+      <td>The chosen folder. Search matches names by default. Enable
+      file content search to match names or contents.</td>
+      </tr>
+      </tbody>
+      </table>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Search target</th>
+      <th>What matches</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>All</td>
+      <td>Files and folders. Content, file type, and extension criteria
+      apply to files.</td>
+      </tr>
+      <tr>
+      <td>Files only</td>
+      <td>File names or contents.</td>
+      </tr>
+      <tr>
+      <td>Folders only</td>
+      <td>Folder names.</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>Including subfolders is a separate option. Only matching items
+      of the chosen target count toward the result limit.</p>
+      <h3 data-number="2.1.1" id="en-run-a-search"><span class="header-section-number">2.1.1</span> Run a search</h3>
+      <ol type="1">
+      <li>Open the folder to search and press
+      <strong>Ctrl+Shift+F</strong>.</li>
+      <li>Check the folder displayed in the search window and enter a
+      name or text. Enable the subfolders option to search deeper.</li>
+      <li>Enable content search to look inside files. Use search options
+      to filter by type or extension.</li>
+      <li>Start the search. Results appear as matches are found, and you
+      can export them to CSV.</li>
+      </ol>
+      <p>Use the option to set the scope to the active folder, then
+      start the search again. Local and network search options are saved
+      separately. Closing the search window preserves its state while
+      DirTrail is running.</p>
+      <h2 data-number="2.2" id="en-formats-supported-by-content-search"><span class="header-section-number">2.2</span> Formats supported by
+      content search</h2>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>What to find</th>
+      <th>How to search</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>File and folder names</td>
+      <td>Enter a query and search by name.</td>
+      </tr>
+      <tr>
+      <td>Text, CSV, Office, and PDF contents</td>
+      <td>Enable content search. The required tools are bundled.</td>
+      </tr>
+      <tr>
+      <td>Image-only PDFs</td>
+      <td>OCR is unavailable.</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>Searching contents on a network share increases network
+      traffic. Narrow the folder or file types to reduce the scope.</p>
+      <h2 data-number="2.3" id="en-search-progress-and-parallelism"><span class="header-section-number">2.3</span> Search progress and
+      parallelism</h2>
+      <p>In Search settings, choose parallelism for local folders and
+      network shares separately, along with the initial allocation for
+      text search.</p>
+      <table>
+      <colgroup>
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Parallelism</th>
+      <th>Favor documents (default)</th>
+      <th>Favor text</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>4</td>
+      <td>Text 1 + enumeration, Office, and PDF 3</td>
+      <td>Text 2 + enumeration, Office, and PDF 2</td>
+      </tr>
+      <tr>
+      <td>8</td>
+      <td>Text 3 + enumeration, Office, and PDF 5</td>
+      <td>Text 5 + enumeration, Office, and PDF 3</td>
+      </tr>
+      <tr>
+      <td>12 (default)</td>
+      <td>Text 4 + enumeration, Office, and PDF 8</td>
+      <td>Text 8 + enumeration, Office, and PDF 4</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>Name-only searches use the configured slots for enumeration.
+      Office- and PDF-only content searches share the slots between
+      enumeration and document processing. Once text search finishes,
+      remaining work can use its slots. Results appear as matches are
+      found, and searches run one at a time.</p>
+      <p>During a search, DirTrail shows elapsed time, folders and files
+      checked, Office and PDF files processed, and text search status.
+      Document counts include files that failed to load. You can stop
+      the search in the search window and adjust the Office and PDF read
+      timeout in Search settings.</p>
+      <p>Regular expressions for content searches match one line at a
+      time. Text search and Office/PDF search support somewhat different
+      syntax. Check the expression if an error occurs.</p>
+      <h2 data-number="2.4" id="en-content-exclusions-and-encoding"><span class="header-section-number">2.4</span> Content exclusions and
+      encoding</h2>
+      <p>The excluded extensions setting skips specified files such as
+      images, audio, video, executables, and archives without opening
+      them. Restore the defaults or clear the setting to disable
+      exclusions by extension. This setting leaves name search
+      unaffected and applies independently of the extension filter in
+      the search window.</p>
+      <p>Files with no extension, custom extensions, and
+      <code>dat</code>, <code>log</code>, <code>tmp</code>,
+      <code>bak</code>, and <code>svg</code> are included by default.
+      DirTrail detects UTF-16 text when the file starts with a byte
+      order mark (BOM). There is no option to specify an encoding for
+      UTF-16 without a BOM.</p>
+      <p>Check the failure count in the search results for files that
+      could not be read. For details, open the diagnostics settings and
+      use the option to close Settings and open the log folder.</p>
+      <h2 data-number="2.5" id="en-navigate-with-z-and-zi"><span class="header-section-number">2.5</span> Navigate with z and
+      zi</h2>
+      <p>Enter these commands in the DirTrail address bar. Distribution
+      packages include a version of zoxide with UNC support.</p>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Example</th>
+      <th>Action</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td><code>z data</code></td>
+      <td>Finds a matching folder in history and opens it in the active
+      pane.</td>
+      </tr>
+      <tr>
+      <td><code>zi</code></td>
+      <td>Lists folders from zoxide history.</td>
+      </tr>
+      <tr>
+      <td><code>zi data</code></td>
+      <td>Opens the list with <code>data</code> already applied as a
+      filter.</td>
+      </tr>
+      </tbody>
+      </table>
+      <p><code>zi</code> matches case-insensitively anywhere in the
+      path. For example, <code>data</code> also matches an
+      <code>AppData</code> parent folder. Use <strong>↑ / ↓</strong> to
+      select a result and <strong>Enter</strong> to open it, or
+      double-click it. Press <strong>Esc</strong> to close the list.</p>
+      <ul>
+      <li><strong><code>23 / 275</code></strong> means 23 of 275 unique
+      entries loaded from zoxide match the current filter. The sidebar
+      also includes DirTrail’s own history, so its count may
+      differ.</li>
+      <li><strong><code>0.5</code> or <code>4.0</code></strong> at the
+      left of a result is its zoxide score, which reflects visit
+      frequency and recency. Filtering preserves zoxide’s score
+      order.</li>
+      </ul>
+      <h3 data-number="2.5.1" id="en-share-history-with-powershell"><span class="header-section-number">2.5.1</span> Share history with
+      PowerShell</h3>
+      <p>In History settings, enable the option to navigate with z and
+      share history with PowerShell. Eligible current folders and
+      folders you subsequently visit in DirTrail are recorded in zoxide.
+      DirTrail also shows zoxide entries in its history panel. Duplicate
+      paths are merged, using DirTrail’s own timestamps and visit
+      counts.</p>
+      <p><code>z</code> and <code>zi</code> run inside DirTrail without
+      launching PowerShell. With the setting enabled, <strong>open
+      PowerShell from DirTrail</strong> to initialize zoxide in that
+      session and use the shared history. PowerShell’s <code>zi</code>
+      requires <code>fzf</code>. DirTrail’s <code>zi</code> displays its
+      own list.</p>
+      <h1 data-number="3" id="en-limitations"><span class="header-section-number">3</span> Current limitations</h1>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>Area</th>
+      <th>Behavior and limitations</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>Platform</td>
+      <td>DirTrail targets Windows x64 and ARM64.</td>
+      </tr>
+      <tr>
+      <td>Content search</td>
+      <td>Image-only PDFs require OCR, which DirTrail does not provide.
+      Extract ZIP archives before searching their contents.</td>
+      </tr>
+      <tr>
+      <td>Search state</td>
+      <td>Search state is retained while the app is running and is
+      cleared when it exits.</td>
+      </tr>
+      <tr>
+      <td>Office preview</td>
+      <td>Shows extracted text without reproducing the layout of
+      documents, spreadsheets, or slides.</td>
+      </tr>
+      <tr>
+      <td>Smartphones</td>
+      <td>Connect over USB, unlock the phone, and allow file transfer.
+      Supported operations and speed vary by device and driver.</td>
+      </tr>
+      <tr>
+      <td>Opening phone files</td>
+      <td>DirTrail may open a temporary copy when direct access is
+      unavailable. Changes to the temporary copy do not sync back to the
+      phone automatically.</td>
+      </tr>
+      <tr>
+      <td>Deleting phone files</td>
+      <td>Deleted files bypass the Recycle Bin. Do not rely on
+      undo.</td>
+      </tr>
+      <tr>
+      <td>Windows Properties</td>
+      <td>Opens the Windows Properties dialog. The Digital Signatures
+      tab may be missing when launched from DirTrail. Large files on
+      network shares may take longer to open.</td>
+      </tr>
+      <tr>
+      <td>Windows context menu extensions</td>
+      <td>Available commands vary by installed apps, selection, and CPU
+      architecture.</td>
+      </tr>
+      <tr>
+      <td>Undo and redo</td>
+      <td>Available for supported file operations. Operations performed
+      by external apps or on devices may be outside this scope.</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>When reporting an issue, include the DirTrail version, steps to
+      reproduce, and whether it happened on the PC, on a network share,
+      or on a smartphone. See <a href="#en-logs">how to find
+      logs</a>.</p>
+    </main>
+  </div>
+  <script>
+    const languageLinks = document.querySelectorAll(".language-switch a");
+
+    function showManualLanguage() {
+      const fragment = location.hash;
+      const english = fragment === "#manual-en" || fragment.startsWith("#en-");
+      const language = english ? "en" : "ja";
+      document.documentElement.lang = language;
+      for (const link of languageLinks) {
+        const active = link.hreflang === language;
+        link.setAttribute("aria-current", String(active));
+        document.getElementById(link.hash.slice(1)).hidden = !active;
+      }
+      if (fragment === "#manual-ja" || fragment === "#manual-en") {
+        window.scrollTo(0, 0);
+      } else if (fragment) {
+        const target = document.getElementById(decodeURIComponent(fragment.slice(1)));
+        if (target) target.scrollIntoView();
+      }
+    }
+
+    for (const link of languageLinks) {
+      link.addEventListener("click", () => {
+        if (location.hash === link.hash) showManualLanguage();
+      });
+    }
+    window.addEventListener("hashchange", showManualLanguage);
+    showManualLanguage();
+  </script>
 </body>
 </html>
