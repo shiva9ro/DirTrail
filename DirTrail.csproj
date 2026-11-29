@@ -53,7 +53,7 @@
     <Content Include="Assets\DirTrail.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="Assets\DirTrail-Manual.html" />
     <Content Include="Assets\DirTrail-Manual.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="THIRD-PARTY-NOTICES.md;licenses\office-oxide\*;licenses\pdf-oxide\*;licenses\robosharp\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="THIRD-PARTY-NOTICES.md;THIRD-PARTY-NOTICES.ja.md;licenses\office-oxide\*;licenses\pdf-oxide\*;licenses\robosharp\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="LICENSE;licenses\windows-app-sdk-2.5.1\*;licenses\webview2-1.0.3719.77\*;licenses\system-numerics-tensors-9.0.0\*;licenses\files-mit\LICENSE;licenses\waydir\LICENSE;licenses\edenexplorer\LICENSE"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\DirTrail.png" CopyToOutputDirectory="PreserveNewest" />

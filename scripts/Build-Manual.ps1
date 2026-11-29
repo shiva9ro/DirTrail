@@ -19,7 +19,7 @@ function Convert-ManualLanguage($language, $suffix, $title, $tocTitle, $idPrefix
         $fileName = "$chapter$suffix.md"
         $source = Get-Content -LiteralPath (Join-Path $manualDirectory $fileName) -Raw
         # The HTML has a single language switch, so omit the Markdown page links.
-        $source = $source -replace '(?m)^(?:日本語 · \[English\]|\[日本語\]).*\r?\n', ''
+        $source = $source -replace '(?m)^(?:English \| \[日本語\]|\[English\]).*\r?\n', ''
         $source = $source -replace '\A(# [^\r\n]+)', ('${1} {#' + $chapter + '}')
         foreach ($target in $chapters) {
             $source = $source.Replace("]($target$suffix.md)", "](#$target)")
@@ -34,13 +34,13 @@ function Convert-ManualLanguage($language, $suffix, $title, $tocTitle, $idPrefix
     $html -join "`n"
 }
 
-$japanese = Convert-ManualLanguage 'ja' '' 'DirTrail 1.0.0 利用者マニュアル' '目次' ''
-$english = Convert-ManualLanguage 'en' '.en' 'DirTrail 1.0.0 User Manual' 'Contents' 'en-'
+$english = Convert-ManualLanguage 'en' '' 'DirTrail 1.0.0 User Manual' 'Contents' 'en-'
+$japanese = Convert-ManualLanguage 'ja' '.ja' 'DirTrail 1.0.0 利用者マニュアル' '目次' ''
 $layoutPattern = '(?sm)^  <!-- manual-layout-start -->\n(.*?)^  <!-- manual-layout-end -->'
 $japaneseLayout = [regex]::Match($japanese, $layoutPattern)
 $englishLayout = [regex]::Match($english, $layoutPattern)
 if (!$japaneseLayout.Success -or !$englishLayout.Success) { throw 'A manual layout was not generated.' }
-$layouts = $japaneseLayout.Groups[1].Value + $englishLayout.Groups[1].Value.TrimEnd()
-$html = $japanese.Replace($japaneseLayout.Value, $layouts)
+$layouts = $englishLayout.Groups[1].Value + $japaneseLayout.Groups[1].Value.TrimEnd()
+$html = $english.Replace($englishLayout.Value, $layouts)
 [IO.File]::WriteAllText($output, $html + "`n", $OutputEncoding)
 Write-Output $output

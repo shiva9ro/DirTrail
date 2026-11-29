@@ -22,12 +22,12 @@ DirTrail is built by shiva9ro and OpenAI Codex through requirements work, design
 
 ## Getting started
 
-- [Installation and basic operations](docs/user/getting-started.en.md)
-- [Search and history navigation](docs/user/search.en.md)
-- [Current limitations](docs/user/limitations.en.md)
+- [Installation and basic operations](docs/user/getting-started.md)
+- [Search and history navigation](docs/user/search.md)
+- [Current limitations](docs/user/limitations.md)
 - [Privacy policy](PRIVACY.md#dirtrail-privacy-policy)
-- [Build and test (Japanese)](docs/development/getting-started.md)
-- [Documentation](docs/README.en.md)
+- [Build and test](docs/development/getting-started.md)
+- [Documentation](docs/README.md)
 
 The first Microsoft Store submission is in preparation. Until DirTrail is available in the Store, build it from source or use a package supplied by the developer.
 
@@ -45,4 +45,4 @@ Include the app and Windows versions, architecture (x64 or ARM64), steps to repr
 
 ## License
 
-DirTrail is licensed under the [MIT License](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.en.md) for the terms of dependencies and bundled tools.
+DirTrail is licensed under the [MIT License](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.md) for the terms of dependencies and bundled tools.

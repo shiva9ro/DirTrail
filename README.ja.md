@@ -22,12 +22,12 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 
 ## はじめに
 
-- [導入・基本操作](docs/user/getting-started.md)
-- [検索と履歴からの移動](docs/user/search.md)
-- [現在の制限・注意点](docs/user/limitations.md)
-- [プライバシーポリシー / Privacy Policy](PRIVACY.md)
-- [ビルド・テスト](docs/development/getting-started.md)
-- [資料一覧](docs/README.md)
+- [導入・基本操作](docs/user/getting-started.ja.md)
+- [検索と履歴からの移動](docs/user/search.ja.md)
+- [現在の制限・注意点](docs/user/limitations.ja.md)
+- [プライバシーポリシー / Privacy Policy](PRIVACY.ja.md)
+- [ビルド・テスト](docs/development/getting-started.ja.md)
+- [資料一覧](docs/README.ja.md)
 
 Microsoft Store の初回提出に向けて準備中です。ストアで公開されるまでは、ソースからビルドするか、開発者から受け取った配布物を使用してください。
 
@@ -45,4 +45,4 @@ Windows専用、C# / .NET 11 / WinUI 3で開発しています。配布用MSIXBu
 
 ## ライセンス
 
-本体は[MIT License](LICENSE)です。依存製品・外部ツールの条件は[第三者情報](THIRD-PARTY-NOTICES.md)を参照してください。
+本体は[MIT License](LICENSE)です。依存製品・外部ツールの条件は[第三者情報](THIRD-PARTY-NOTICES.ja.md)を参照してください。

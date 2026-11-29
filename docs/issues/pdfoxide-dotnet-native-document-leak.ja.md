@@ -1,5 +1,7 @@
 # [C#] PdfOxide 0.3.78で PdfDocument.Open(string) を使うと Dispose 後もネイティブメモリが解放されない
 
+[English](pdfoxide-dotnet-native-document-leak.md) | 日本語
+
 ## 不具合の概要
 
 PDFをファイルパスで開いて破棄する処理を繰り返すと、ネイティブメモリが解放されずに残ります。シングルスレッドの .NET コンソールアプリで再現し、ガベージコレクション（GC）を強制実行してファイナライザーの完了を待っても、メモリは解放されません。

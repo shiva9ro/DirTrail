@@ -1,27 +1,23 @@
-# 資料一覧
+# Documentation
 
-日本語 · [English](README.en.md)
+English | [日本語](README.ja.md)
 
-公開用資料は現在の実装に合わせて整理中です。
+## User guides
 
-## 利用者向け
+- [Installation and basic operations](user/getting-started.md)
+- [Search and history navigation](user/search.md)
+- [Current limitations](user/limitations.md)
 
-- [導入・基本操作](user/getting-started.md)
-- [検索と履歴からの移動](user/search.md)
-- [現在の制限・注意点](user/limitations.md)
+After updating the user guides, run `./scripts/Build-Manual.ps1` from the repository root with PowerShell 7 and Pandoc. Keep the generated `Assets/DirTrail-Manual.html` with the Markdown changes. The app bundles the generated HTML.
 
-利用者向けの Markdown を更新したら、PowerShell 7 と Pandoc を用意し、リポジトリのルートで `./scripts/Build-Manual.ps1` を実行します。生成した `Assets/DirTrail-Manual.html` は、Markdown の変更と一緒に管理します。アプリのビルドは生成済み HTML を同梱します。
+## Development and distribution
 
-## 開発・配布
+- [Build and test](development/getting-started.md)
+- [Release testing and device checklist](development/release-testing.md)
+- [Distribution builds](development/distribution.md)
+- [Performance comparison procedure](development/speed-comparison.md)
+- [Search implementation and diagnostics](development/search-diagnostics.md)
 
-- [ビルド・テスト](development/getting-started.md)
-- [公開前テスト・実機チェックリスト](development/release-testing.md)
-- [配布ビルド](development/distribution.md)
-- [速度比較の測定手順](development/speed-comparison.md)
-- [検索の実装と診断](development/search-diagnostics.md)
+## Technical articles
 
-## 技術記事
-
-- [UAC無効環境のD&D](development/drag-drop-uac.md)（公開用に再構成予定）
-
-過去の設計案・調査ログ・作業記録は内部保管に移しました。
+- [Drag and drop with UAC disabled](development/drag-drop-uac.md)

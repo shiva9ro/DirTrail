@@ -1,17 +1,9 @@
-## 状況
+# SMB search cancellation
 
-保留。コード上で起こり得る挙動を確認済み。SMB障害時の実機再現と待ち時間は未確認。
+English | [日本語](smb-search-cancellation.ja.md)
 
-## 起こり得る挙動
+This historical investigation identified a code path and did not reproduce its duration on a physical SMB connection.
 
-1. SMB共有の検索中に、共有先がフォルダ列挙に応答しなくなる。
-2. 検索をキャンセルすると、画面側の待機は解除される。
-3. 裏で同期列挙の `MoveNext()` が戻らない間、前の検索が共通の `SearchGate` を保持する。この間にローカル検索を開始しても、枠が空くまで検索処理は始まらない。
+When an SMB directory enumeration stalls, cancelling can release the UI while the synchronous `MoveNext()` continues. In the recorded implementation it could still hold the shared `SearchGate`, delaying the next local search. See `Services/FileSearch.Coordinator.cs`.
 
-関連コードは `Services/FileSearch.Coordinator.cs` の検索受付、`SearchGate` の取得・解放、ディレクトリ列挙。
-
-## 再検討の条件
-
-実利用で発生した場合は、共有への接続状態と、キャンセル操作から次のローカル検索が実際に始まるまでの時間を記録する。数秒程度で復帰するなら現行維持。長時間待つことが確認できたら対策を検討する。
-
-対策を検討する場合も、ローカル・ネットワークを合わせて検索の実行枠を最大12に保つ。ブロック中の処理は実際に終了するまで使用中として数える。
+If reproduced, record share connectivity and the delay between cancellation and the next local search starting. Any change should respect the combined maximum of 12 slots and count blocked native work until it ends.

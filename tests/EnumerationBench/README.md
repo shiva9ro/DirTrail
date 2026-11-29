@@ -1,72 +1,15 @@
-# ファイル列挙の比較
+# Directory enumeration benchmark
 
-DirTrail本体とは独立した.NET 11のコンソールプログラムです。本文検索・描画・アイコン取得は含みません。Windows、PowerShell 7、.NET 11ランタイムとSDK、ripgrepが必要です。本体をビルド・起動する必要はありません。
+English | [日本語](README.ja.md)
 
-## 実行
-
-リポジトリのルートから実行します。
+This standalone .NET 11 tool compares enumeration without rendering, icons or content search. Requirements are Windows, PowerShell 7, the .NET 11 SDK/runtime, and ripgrep.
 
 ```powershell
-pwsh -NoProfile -File ./tests/Compare-Enumeration.ps1 -Root "C:\調査対象" -Ripgrep "C:\Tools\bin\rg.exe"
+pwsh -NoProfile -File ./tests/Compare-Enumeration.ps1 -Root 'C:\TestData' -Ripgrep 'C:\Tools\bin\rg.exe'
 ```
 
-UNCも同じコマンドでRootに指定できます。対象ファイルは読み取りのみですが、実行中に追加・削除があると比較無効になります。既存の巨大なフォルダーを先に使わず、適度な範囲から実行してください。
+Use the same command for UNC. Options include `-Threads 4` (1–32), `-Repeats 8`, `-Query` and `-TimeoutSeconds 120`. Keep the dataset unchanged during runs. Each trial starts a new process. Results exclude the first uncontrolled trial from the repeated-run median. Cache is never flushed.
 
-- `-Threads 4`：並列版の並列数。既定4、1～32。両方式で同じ数を指定します。ripgrepの自動選択（通常最大12）とは分けた比較です。
-- `-Repeats 8`：初回に加えた反復数。既定8。最初の1巡は`first-uncontrolled`として中央値から除外します。
-- `-Query "個人情報"`：共通の名前照合文字列。既定は個人情報。大文字・小文字を区別しない部分一致です。
-- `-TimeoutSeconds 120`：1試行の制限時間。対象が大きい場合は増やしてください。上限超過時は試行プロセスと子のrgを終了します。
+Modes are `net-serial`, `net-parallel`, `rg-serial` and `rg-parallel`. Naming and ancestor sets are checked for equality. Failed access, mismatched architectures or datasets invalidate the comparison. Output includes environment metadata, raw CSV/JSON, summary CSV and failure logs. Keep the output outside the search scope. `FirstFileMs` measures first result, `EnumerationMs` full enumeration, `TotalMs` also includes deriving ancestors and matching names, and `ProcessMs` includes full process overhead.
 
-実行順は固定シードで並べ替えた後、各巡で先頭を入れ替えます。各試行を新しいプロセスで実行します。キャッシュ消去はしません。初回もコールドキャッシュの測定ではありません。.NETのJIT等の初期コストは各試行に含まれ、起動済みの本体の定常性能とは区別します。
-
-## 4方式
-
-| Mode | 処理 |
-|---|---|
-| net-serial | DirectoryInfoで逐次列挙。DirTrailと同じ属性・更新日時・サイズへのアクセスを行う |
-| net-parallel | 同じ列挙をフォルダー単位の共有キューと固定数ワーカーで並列化 |
-| rg-serial | rg --filesを1スレッドで実行 |
-| rg-parallel | rg --filesを指定スレッド数で実行 |
-
-.NETの列挙バッファーは既定のままです。DirTrailの待ち行列・FileItem生成・本文検索は再現せず、列挙の比較に限定しています。
-
-隠しファイル・システム属性を除外せず、rgのignore規則・ユーザー設定も無効にします。.NETは再解析ポイントをスキップし、rgはリンク追跡を指定しません。Windowsのリンク種別等で差が出た場合は一致検査が失敗するため、速度を順位付けしないでください。
-
-両方ともファイルから祖先フォルダーを導出し、フルパスで重複を除去します。検索ルート自体・空フォルダーはフォルダー集合に含めません。パスから名前を照合する方法も共通です。
-
-## 結果
-
-通常はDownloads/DirTrail-Enumeration-<GUID>に保存します。Downloadsを検索する場合は一時フォルダーへ切り替え、必ず検索範囲の外に保存します。両方が検索範囲内になる場合は、`-OutputDirectory "D:/BenchResults"`などで検索範囲外の保存先を指定してください。明示指定した保存先が範囲内なら実行前に停止します。
-
-- `environment.json`：対象パス、rgの版とCPU構成、並列数など。
-- `raw.csv` / `raw.json`：すべての試行の時間、件数、集合のハッシュ、成否。
-- `summary.csv`：有効な反復試行の中央値。
-- 失敗時の個別ログ。
-
-| 指標 | 範囲 |
-|---|---|
-| FirstFileMs | 最初のファイルパスを受け取るまで。空ならnull |
-| EnumerationMs | 全ファイルパスを取得してメモリーへ保持するまで |
-| TotalMs / WithFolderNamesMedianMs | 上記＋祖先フォルダー集合の作成＋ファイル名・フォルダー名照合 |
-| ProcessMs / ProcessMedianMs | 比較用プロセスの起動から終了まで。ハッシュ検証・JSON出力も含む参考値 |
-
-rgの起動・標準出力の読み取りはEnumerationMsに含みます。比較プログラム自身の起動はProcessMsのみです。集合のソート・SHA-256計算はEnumerationMsとTotalMsに含みません。すべての試行でファイル・フォルダー集合とヒット件数を比較し、不一致なら成功試行全体をResultMismatchに変更します。ハッシュ比較はWindowsの通常の大文字・小文字非区別のパスとして行います。
-
-x64とARM64の混在はArchitectureMismatchとして比較から除外します。アクセス拒否・rgのエラーは部分的な成功にせず失敗とします。失敗が混じる場合、残りの中央値だけで優劣を判断しないでください。UNCや大規模なデータでの測定は利用環境で実行します。
-
-## 専用データの作成（任意）
-
-```powershell
-pwsh -NoProfile -File ./tests/New-EnumerationFixtures.ps1
-```
-
-Downloadsに新しいGUID付きフォルダーを作り、次の2つを出力します。既存データを上書きしません。
-
-- `flat`：1フォルダーに10,000ファイル
-- `tree`：100フォルダーに分散した10,000ファイル（各フォルダー内にchild階層）
-
-flatとtreeをそれぞれRootに指定して測定します。UNCは同じ構成を試験用の共有フォルダーにコピーした後、そのパスで実行してください。生成データと測定結果は自動削除しません。
-
-## 検証済み範囲
-
-2026-10-29：ARM64で比較用プログラムのビルド成功（警告0）。12ファイル・6祖先フォルダーの小規模データで4方式を各2回実行し、取得集合・ヒット数の一致とCSV集計を確認しました。これは実行経路の確認であり、性能評価ではありません。UNC・大量ファイルでの性能は未測定です。
+Use `./tests/New-EnumerationFixtures.ps1` for 10,000 files in flat and nested layouts. The October 29, 2026 ARM64 validation checked agreement on a small fixture; it did not establish performance on UNC or large datasets.

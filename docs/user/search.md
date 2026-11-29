@@ -1,82 +1,82 @@
-# 検索と履歴からの移動
+# Search and history navigation
 
-日本語 · [English](search.en.md)
+English | [日本語](search.ja.md)
 
-## 一覧の絞り込みと検索
-| 操作 | 開き方 | 対象 |
+## Filter the list or search a folder
+
+| Operation | How to open it | Scope |
 |---|---|---|
-| 一覧の絞り込み | アドレス欄の横のフィルター、または **Ctrl+F** | 現在表示している一覧の名前 |
-| 検索 | 上部の検索ボタン、または **Ctrl+Shift+F** | 指定フォルダー。初期状態は名前検索。「ファイルの内容も検索」をオンにすると名前または内容で照合します。 |
+| Filter | Use the filter next to the address bar or press **Ctrl+F**. | Names in the current list. |
+| Search | Use the toolbar search button or press **Ctrl+Shift+F**. | The chosen folder. Search matches names by default. Enable file content search to match names or contents. |
 
-| 検索対象 | 適用する条件 |
+| Search target | What matches |
 |---|---|
-| すべて | ファイルとフォルダーを検索。本文・ファイル種類・拡張子の条件はファイルに適用します。 |
-| ファイルのみ | ファイルの名前や内容を検索します。 |
-| フォルダーのみ | フォルダー名を検索します。 |
+| All | Files and folders. Content, file type, and extension criteria apply to files. |
+| Files only | File names or contents. |
+| Folders only | Folder names. |
 
-サブフォルダーを含むかは別に指定でき、結果上限には検索対象に一致した項目だけを数えます。
+Including subfolders is a separate option. Only matching items of the chosen target count toward the result limit.
 
+### Run a search
 
-### 検索の手順
+1. Open the folder to search and press **Ctrl+Shift+F**.
+2. Check the folder displayed in the search window and enter a name or text. Enable the subfolders option to search deeper.
+3. Enable content search to look inside files. Use search options to filter by type or extension.
+4. Start the search. Results appear as matches are found, and you can export them to CSV.
 
-1. 検索したいフォルダーを開き、**Ctrl+Shift+F**を押します。
-2. 検索画面に表示された対象フォルダーを確認し、探したい名前や文字を入力します。下の階層も探す場合は「サブフォルダーを含む」をオンにします。
-3. ファイルの中の文字も探す場合は「ファイルの内容も検索」をオンにします。種類や拡張子で絞る場合は検索オプションで指定します。
-4. 「検索」を押します。見つかった項目は順次表示され、結果はCSVに書き出せます。
+Use the option to set the scope to the active folder, then start the search again. Local and network search options are saved separately. Closing the search window preserves its state while DirTrail is running.
 
-検索範囲を操作中のフォルダーに変えるには「検索対象を現在のフォルダーに変更」を押します。範囲を切り替えた後は、検索を開始してください。検索条件はローカルとネットワークで別々に保存します。検索画面を閉じても、DirTrailが動いている間は再び開いたときに状態が戻ります。
+## Formats supported by content search
 
-## ファイルの内容を検索できる形式
-
-| 探したいもの | 利用方法 |
+| What to find | How to search |
 |---|---|
-| ファイル名・フォルダー名 | 検索語を入力して名前で検索します。 |
-| テキスト・CSV、Office、PDFの本文 | 「ファイルの内容も検索」をオンにします。必要なツールは配布版に含まれます。 |
-| スキャン画像だけのPDF | 画像から文字を読み取るOCRには対応していません。 |
+| File and folder names | Enter a query and search by name. |
+| Text, CSV, Office, and PDF contents | Enable content search. The required tools are bundled. |
+| Image-only PDFs | OCR is unavailable. |
 
-ネットワーク上で本文を検索する場合は通信量が増えるため、対象フォルダーやファイルの種類を絞ると調査範囲を減らせます。
+Searching contents on a network share increases network traffic. Narrow the folder or file types to reduce the scope.
 
-## 検索中の表示と並列数
+## Search progress and parallelism
 
-「設定 → 検索」で、ローカルとネットワーク共有それぞれの検索並列度と、テキスト検索中の初期配分を選べます。
+In Search settings, choose parallelism for local folders and network shares separately, along with the initial allocation for text search.
 
-| 検索並列度 | 文書側に多め（既定） | テキスト側に多め |
+| Parallelism | Favor documents (default) | Favor text |
 |---|---|---|
-| 4 | テキスト1 ＋ 列挙・Office・PDF 3 | テキスト2 ＋ 列挙・Office・PDF 2 |
-| 8 | テキスト3 ＋ 列挙・Office・PDF 5 | テキスト5 ＋ 列挙・Office・PDF 3 |
-| 12（既定） | テキスト4 ＋ 列挙・Office・PDF 8 | テキスト8 ＋ 列挙・Office・PDF 4 |
+| 4 | Text 1 + enumeration, Office, and PDF 3 | Text 2 + enumeration, Office, and PDF 2 |
+| 8 | Text 3 + enumeration, Office, and PDF 5 | Text 5 + enumeration, Office, and PDF 3 |
+| 12 (default) | Text 4 + enumeration, Office, and PDF 8 | Text 8 + enumeration, Office, and PDF 4 |
 
-名前だけの検索では列挙が、Office・PDF限定の全文検索では列挙と文書検索が、設定した枠を共有します。テキスト検索が終了すると、その枠を残りの処理に回します。結果は見つかり次第表示し、複数の検索は順番に実行します。
+Name-only searches use the configured slots for enumeration. Office- and PDF-only content searches share the slots between enumeration and document processing. Once text search finishes, remaining work can use its slots. Results appear as matches are found, and searches run one at a time.
 
-検索中は、経過時間、調べたフォルダーやファイルの数、Office・PDFの処理件数、テキスト検索の状態を表示します。Office・PDFの処理件数には読み込みに失敗したファイルも含まれます。検索を止めたいときは検索画面で中止できます。Office・PDFの読み込み時間を制限したいときは「設定 → 検索」で変更できます。
+During a search, DirTrail shows elapsed time, folders and files checked, Office and PDF files processed, and text search status. Document counts include files that failed to load. You can stop the search in the search window and adjust the Office and PDF read timeout in Search settings.
 
-正規表現で本文を検索する場合は、1行ずつ照合します。使える正規表現の書き方は、テキスト検索とOffice・PDF検索で一部異なります。エラーが出た場合は、検索式を確認してください。
+Regular expressions for content searches match one line at a time. Text search and Office/PDF search support somewhat different syntax. Check the expression if an error occurs.
 
-## 内容検索の除外と文字コード
+## Content exclusions and encoding
 
-設定の「検索」にある「内容検索から除外する拡張子」で、画像・音声・動画・実行ファイル・圧縮ファイル等をファイルを開かずに除外します。初期値への復元ができ、空欄なら拡張子による除外はありません。名前検索には影響せず、検索画面の拡張子フィルターとは別に適用します。
+The excluded extensions setting skips specified files such as images, audio, video, executables, and archives without opening them. Restore the defaults or clear the setting to disable exclusions by extension. This setting leaves name search unaffected and applies independently of the extension filter in the search window.
 
-拡張子なし、独自拡張子、`dat`、`log`、`tmp`、`bak`、`svg` は初期状態では除外しません。UTF-16のテキストは、ファイルの先頭に文字コードを示す印（BOM）があれば自動判別します。BOMのないUTF-16を文字コード指定で検索する機能はありません。
+Files with no extension, custom extensions, and `dat`, `log`, `tmp`, `bak`, and `svg` are included by default. DirTrail detects UTF-16 text when the file starts with a byte order mark (BOM). There is no option to specify an encoding for UTF-16 without a BOM.
 
-読み込めなかったファイルは検索結果の失敗件数で確認できます。詳しく調べる場合は「設定 → 診断 → 設定を閉じてログフォルダーを開く」を選びます。
+Check the failure count in the search results for files that could not be read. For details, open the diagnostics settings and use the option to close Settings and open the log folder.
 
-## z と zi で訪問先に移動する
+## Navigate with z and zi
 
-DirTrail のアドレスバーで次のコマンドを使えます。配布版には UNC パスに対応した zoxide が含まれています。
+Enter these commands in the DirTrail address bar. Distribution packages include a version of zoxide with UNC support.
 
-| 入力例 | 動作 |
+| Example | Action |
 |---|---|
-| `z data` | 履歴から `data` に合うフォルダーを探し、操作中のペインで開きます。 |
-| `zi` | zoxide の履歴を候補一覧に表示します。 |
-| `zi data` | 最初から `data` で絞り込んだ候補一覧を開きます。 |
+| `z data` | Finds a matching folder in history and opens it in the active pane. |
+| `zi` | Lists folders from zoxide history. |
+| `zi data` | Opens the list with `data` already applied as a filter. |
 
-`zi` は、大文字と小文字を区別せず、入力した語がパス全体に含まれる候補を表示します。たとえば `data` は、親フォルダーの `AppData` にも一致します。入力欄から **↑ / ↓** で候補を選び、**Enter** で開けます。候補をダブルクリックしても開けます。**Esc** で閉じます。
+`zi` matches case-insensitively anywhere in the path. For example, `data` also matches an `AppData` parent folder. Use **↑ / ↓** to select a result and **Enter** to open it, or double-click it. Press **Esc** to close the list.
 
-- **`23 / 275`** は、zoxide から読み込んだ重複なしの275件のうち、入力に一致した候補が23件という意味です。左側の履歴欄には DirTrail 自身の履歴も表示されるため、件数は異なることがあります。
-- **行の左端の `0.5` や `4.0`** は、訪問頻度と最近の訪問を反映した zoxide のスコアです。絞り込んだ後も、zoxide が返すスコア順を保ちます。
+- **`23 / 275`** means 23 of 275 unique entries loaded from zoxide match the current filter. The sidebar also includes DirTrail's own history, so its count may differ.
+- **`0.5` or `4.0`** at the left of a result is its zoxide score, which reflects visit frequency and recency. Filtering preserves zoxide's score order.
 
-### PowerShell と履歴を共有する
+### Share history with PowerShell
 
-「設定 → 履歴」で「z でフォルダーに移動し、PowerShell と履歴を共有する」をオンにします。記録対象の現在のフォルダーが zoxide の候補に入り、その後に DirTrail で訪れたフォルダーも記録されます。DirTrail の履歴欄には zoxide の候補も加わります。同じパスは1件にまとめ、訪問日時と回数には DirTrail 側の記録を使います。
+In History settings, enable the option to navigate with z and share history with PowerShell. Eligible current folders and folders you subsequently visit in DirTrail are recorded in zoxide. DirTrail also shows zoxide entries in its history panel. Duplicate paths are merged, using DirTrail's own timestamps and visit counts.
 
-DirTrail 内の `z` と `zi` は、PowerShell を起動せずに使えます。設定をオンにして **DirTrail から PowerShell を開く** と、そのセッションで zoxide が自動初期化され、同じ履歴を使えます。PowerShell の `zi` には `fzf` が必要です。DirTrail 内の `zi` はアプリ内で候補を表示します。
+`z` and `zi` run inside DirTrail without launching PowerShell. With the setting enabled, **open PowerShell from DirTrail** to initialize zoxide in that session and use the shared history. PowerShell's `zi` requires `fzf`. DirTrail's `zi` displays its own list.

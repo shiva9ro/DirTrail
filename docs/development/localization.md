@@ -1,41 +1,13 @@
-# 日英対応の移行
+# Application localization
 
-英語対応前のコミット：`23f9ebe`（Outlook D&D対応）。
+English | [日本語](localization.ja.md)
 
-## 現在の範囲
+English fallback strings live in `Localization/Strings.resx` and Japanese strings in `Localization/Strings.ja.resx`. C# uses `UiText.Get` or `UiText.Format` and XAML uses `{loc:Text Key=...}`. In Settings → Startup → Language, choose system, Japanese, or English. Exit through the notification area and restart to apply. System mode uses Japanese when appropriate and English otherwise. Date and number culture stays independent.
 
-- 英語：`Localization/Strings.resx`（既定・フォールバック）
-- 日本語：`Localization/Strings.ja.resx`
-- C#：`UiText.Get` / `UiText.Format`
-- XAML：`{loc:Text Key=...}`
-- 設定 → 起動 → 表示言語 / Language：Windowsに合わせる、日本語、English。
-- 設定保存後は通知領域から完全終了して再起動する。×で常駐したままでは切り替わらない。
-- Windowsに合わせる場合、日本語は日本語、それ以外は英語。日付や数値のカルチャーは変更しない。
-
-主要ツールバー、ナビゲーション、一覧列、表示形式、サイドバー見出し・区分、設定カテゴリを移行した。ファイル／フォルダーの実名は翻訳しない。既存のカテゴリ判定・保存キーも変更しない。
-
-設定の入力項目・説明・検証メッセージ、検索画面・進捗、右クリックの基本項目、処理状況の状態・操作名も移行した。状態やメニューの内部判定値は維持し、表示時だけ翻訳する。
-
-## エラー表示と外部の言語
-
-アプリ由来の検証エラー・例外は `UiText.ErrorMessage` で画面表示時に翻訳する。
-サービスの例外型・内部判定・保存情報・ログ本文は変更しない。翻訳する原文と訳文は
-`Error` で始まる日英リソースに置く。可変のパス・件数・終了コードは保持する。
-未知の例外やWindows・外部ツールが返す文章は、その提供元の言語で表示する。
-
-履歴・容量ツールチップ、検索一致対象・CSV、検索ツール未設定の警告、新規項目名も移行済み。
-Explorer側の拡張メニュー・復旧プログラムはWindowsの表示言語に従う。
-言語切り替え後の全経路の実機確認は未完了。日本語文字列が残るソースには、内部識別子・
-スタンドアロンテスト用の既定表示・翻訳照合用の原文が含まれる。
-
-## ビルド不要の確認
+Keep file names, internal keys, and persisted values intact. Translate application errors when displayed via `UiText.ErrorMessage`, preserving variable arguments. Unknown exceptions and messages from Windows or external tools retain their source language. Explorer extensions and the recovery launcher follow Windows language.
 
 ```powershell
-pwsh -NoProfile -File .\tests\Test-LocalizationResources.ps1
+pwsh -NoProfile -File ./tests/Test-LocalizationResources.ps1
 ```
 
-言語キーの一致・書式引数・参照漏れ・XAMLのXML構文を確認する。XAMLコンパイラ・リソース埋め込み・実画面の検証を代替しない。
-
-ビルド後はEnglishを選択して完全終了・起動し、主要表示、列の並べ替え、場所／履歴の折り畳み、お気に入りの追加を確認する。日本語／Windowsに合わせるへ戻ることと、MSIX版でも日英リソースが読み込まれることを確認する。
-
-追加確認：英語で検索条件変更・中断・CSV書き出し、右クリックの並び順／表示設定・コピー／貼り付け有効状態、処理状況の成功／失敗表示を確認する。Shell拡張の項目名は翻訳しない。
+This checks resource keys, placeholders, references, and XML syntax. After building, validate language switching and MSIX resources in both languages. Check toolbar, pane sorting, history, favorites, search and CSV, context menu and clipboard commands, and operation status.
