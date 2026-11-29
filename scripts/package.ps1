@@ -89,6 +89,7 @@ foreach($arch in @('arm64','x64')){
  if($Format -ne 'Zip'){$argsList+='-p:BuildPackagedShellCommand=true'}
  $argsList+="-p:BundleZoxide=$($BundleZoxide.IsPresent.ToString().ToLowerInvariant())"
  if($NoRestore){$argsList+='--no-restore'}
+ elseif($storeBuild){$argsList+='-p:RestoreNoHttpCache=true'}
  Run 'dotnet' $argsList
  foreach($file in @('rg.exe','COPYING','LICENSE-MIT','UNLICENSE')){
   if(!(Test-Path -LiteralPath (Join-Path $publish "Tools\$arch\ripgrep\$file"))){throw "Missing ripgrep deployment file ($arch): $file"}

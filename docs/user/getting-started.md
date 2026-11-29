@@ -1,96 +1,97 @@
-# 導入・基本操作
+# Installation and basic operations
 
-日本語 · [English](getting-started.en.md)
+English | [日本語](getting-started.ja.md)
 
-## 導入
+## Installation
 
-### Microsoft Storeから入手した場合
+### Microsoft Store
 
-Microsoft StoreでDirTrailをインストールします。インストールが終わったら、Windowsのスタートメニューで「DirTrail」を検索して開きます。
+Install DirTrail from Microsoft Store. Then search for **DirTrail** in the Windows Start menu and open it.
 
-### インストール用のファイル一式を受け取った場合
+### Installer files from your distributor
 
-1. 配布ファイルが入ったフォルダーを開き、`Install-DirTrail.cmd` を探します。ファイル名の末尾が非表示の場合は「Install-DirTrail」と表示されます。
-2. 更新の場合は、DirTrailで実行中のコピーや移動が終わってからウィンドウを閉じます。その後、`Install-DirTrail.cmd` をダブルクリックします。右クリックメニューの「管理者として実行」は選ばないでください。
-3. 配布元の証明書がPCに登録されていない場合は、Windowsの確認画面が表示されます。信頼できる配布元から受け取ったファイルであれば、画面の案内に従って証明書の登録を許可します。登録とアプリのインストールはインストーラーが行います。
-4. インストールが終わると、DirTrailが起動します。開かない場合は、Windowsのスタートメニューで「DirTrail」を検索して開きます。
+1. Open the folder containing the distribution files and find `Install-DirTrail.cmd`. Windows may display it as **Install-DirTrail** when extensions are hidden.
+2. For an update, wait for active copies and moves to finish, then close the DirTrail window. Double-click `Install-DirTrail.cmd` without choosing **Run as administrator**.
+3. If the publisher's certificate is missing, Windows prompts you. If you trust the distributor, follow the prompt to allow certificate registration. The installer registers the certificate and installs the app.
+4. DirTrail opens when installation completes. If it does not, search for **DirTrail** in the Start menu.
 
-## 基本操作
+## Basic operations
 
-ファイルやフォルダーを表示する一覧を「ペイン」と呼びます。2ペイン表示では、左右で別々のフォルダーを開けます。
+A pane is a list of files and folders. In dual-pane mode, each pane can display a different folder.
 
-| 目的 | 操作 |
+| Task | How to do it |
 |---|---|
-| マニュアルを開く | **F1** または「設定 → アプリ情報 → 利用者マニュアル」 |
-| 操作対象を確認する | 枠で示したペインが操作対象です。上部の操作ボタンもそのペインに適用します。 |
-| ペイン・タブを切り替える | 上部のボタンで1／2ペインを切り替え、各ペインの「＋」でタブを追加します。 |
-| 閉じたタブを復元する | 元のペインで **Ctrl+Shift+T**、またはタブの右クリックメニューで「閉じたタブを開き直す」を選びます。 |
-| パスを入力する | アドレス欄の編集ボタンを押します。 |
-| 現在の一覧を絞り込む | **Ctrl+F**。現在表示している一覧を名前で絞り込みます。 |
-| フォルダーを検索する | **Ctrl+Shift+F**。[検索の説明](search.md)を参照してください。 |
-| プレビューを開く | 上部のプレビューボタンで右端の欄を開閉します。選択項目に追従し、境界をドラッグして幅を変更できます。 |
-| サムネイルを表示する | 中・大・特大アイコン表示を選びます。サムネイルを取得できない項目は種類アイコンで表示します。 |
+| Open the manual | Press **F1** or use the user manual link under app information in Settings. |
+| Identify the active pane | The border marks the active pane. Toolbar actions apply to that pane. |
+| Switch pane modes and add tabs | Use the toolbar to switch between one and two panes. Select **+** in a pane to add a tab. |
+| Reopen a closed tab | Press **Ctrl+Shift+T** in the original pane or use the reopen command in the tab context menu. |
+| Enter a path | Select the edit button in the address bar. |
+| Filter the current list | Press **Ctrl+F** to filter displayed items by name. |
+| Search a folder | Press **Ctrl+Shift+F**. See [Search](search.md). |
+| Open the preview pane | Use the preview button on the toolbar. The pane follows the selection. Drag its divider to resize it. |
+| View thumbnails | Select medium, large, or extra-large icons. Items without thumbnails show their file type icons. |
 
-プレビューは初回は非表示です。表示状態と幅を記憶し、ウィンドウが狭い場合は一覧を優先して一時的に隠します。
+Preview is hidden on first use. DirTrail saves its visibility and width. In a narrow window, DirTrail temporarily hides the preview to leave room for the list.
 
+## File operations
 
-## ファイル操作
-
-| 操作 | キー・ボタン | 補足 |
+| Action | Shortcut or control | Details |
 |---|---|---|
-| コピー・切り取り・貼り付け | **Ctrl+C**／**Ctrl+X**／**Ctrl+V** | 選択項目を操作します。 |
-| 元に戻す・やり直す | **Ctrl+Z**／**Ctrl+Y** | 対応するファイル操作を取り消し、または再実行します。 |
-| 名前の変更 | **F2** | 複数選択時は一括名前変更を利用できます。 |
-| 削除 | **Delete** | ごみ箱に移せない項目や完全削除を指定した項目は確認画面を表示します。完全削除した項目はごみ箱から復元できません。 |
-| 新規作成 | 上部の「新規作成」 | フォルダー、ショートカット、テキスト、Excel、Word、PowerPointを作成できます。表示順は「設定 → 右クリックメニュー → 新規作成メニューの表示順」で変更できます。 |
-| 進捗・結果の確認 | 上部の「処理状況」 | 待機中の処理、進捗、完了結果、エラーを確認できます。中止可能な処理では中止ボタンが表示され、完了済みの項目は残ることがあります。 |
-| コピー・移動時の同名確認 | 確認画面の「置き換え」「スキップ」「キャンセル」 | 一部の競合は処理結果に表示されます。 |
+| Copy, cut, paste | **Ctrl+C**, **Ctrl+X**, **Ctrl+V** | Applies to the selection. |
+| Undo and redo | **Ctrl+Z**, **Ctrl+Y** | Reverses or repeats supported file operations. |
+| Rename | **F2** | Select multiple items to use bulk rename. |
+| Delete | **Delete** | DirTrail prompts before permanent deletion or when an item cannot be recycled. Permanently deleted items cannot be restored from the Recycle Bin. |
+| Create an item | **New** on the toolbar | Create folders, shortcuts, text files, or Excel, Word, and PowerPoint files. Change the order in the context menu settings. |
+| Check progress and results | Open the operation status panel from the toolbar | View pending operations, progress, results, and errors. A cancel button appears for operations that can be stopped. Items already processed may remain. |
+| Resolve copy or move name conflicts | Choose replace, skip, or cancel in the prompt | Some conflicts appear in the operation results. |
 
+### Compare the two panes
 
-### 左右ペインを比較する
+Open the folders in dual-pane mode and use the toolbar command to compare the displayed items. DirTrail compares names and, for files, sizes and modification times, allowing a two-second difference in timestamps. Use the toolbar command to select differences in both panes. This selects items present on only one side and same-named items with different metadata. Comparison covers the displayed folder level. To compare file contents, check them separately.
 
-2ペイン表示で比較したいフォルダーを開き、上部の「左右の表示項目を比較」を押します。画面に表示されている項目を名前で照合し、ファイルはサイズと更新日時も比較します。更新日時の差は2秒まで許容します。「左右の差分を選択」を押すと、片側にだけある項目や、同名でもサイズ・更新日時などが異なる項目を左右の一覧で選択します。比較範囲は表示中の階層です。ファイル内容の比較が必要な場合は別途確認してください。
+## Favorites and history
 
-## お気に入り・履歴
+Open favorites and visit history on the left. You can also use `z` and `zi` in the address bar. See [Search and history navigation](search.md).
 
-お気に入りと訪問履歴は画面の左側から開けます。アドレスバーの `z`・`zi` でも訪問先に移動できます。詳しくは [検索と履歴からの移動](search.md) を参照してください。
+### Exchange favorites with File Explorer
 
-### エクスプローラーとお気に入りをやり取りする
+In the Favorites settings, import folders from File Explorer Quick Access. Use the option to add favorites to File Explorer to select which DirTrail favorites to add.
 
-「設定 → お気に入り」の「Explorerからお気に入りを取り込む」で、エクスプローラーのクイックアクセスからフォルダーを取り込めます。「Explorerに追加する…」では、DirTrail のお気に入りから追加したいフォルダーを選べます。
+## Context menu and Windows integration
 
-## 右クリックメニューとWindows連携
+### Customize the DirTrail context menu
 
-### DirTrail の右クリックメニューを設定する
+Open the context menu settings to configure the following.
 
-「設定 → 右クリックメニュー」で、次の項目を設定できます。
+- **Windows 11 app extensions.** Select the extensions you want to show and change their order. To discover more, select relevant files or folders in a pane and use the option to add modern menu candidates from the current selection.
+- **Pinned Windows actions.** Select relevant files or folders and use the option to add actions from the selection. Pinned actions appear in the context menu. You can rename, reorder, or unpin them in Settings.
 
-- **Windows 11のアプリ拡張**。表示したい拡張にチェックを入れ、表示順を変更できます。候補を追加するには、ペインで対象のファイルやフォルダーを選び、設定の「現在の選択から新メニュー候補を追加」を押します。
-- **固定した Windows の操作**。対象ファイルやフォルダーを選び、「選択中の項目から操作を追加」で候補を確認します。追加した操作は右クリックの「固定した Windows の操作」に表示されます。設定で名前の変更、並べ替え、固定解除ができます。
+Enable the classic Windows menu option to open the Windows menu directly from the top level of DirTrail's context menu.
 
-「従来の Windows メニューを開く…」を表示する設定をオンにすると、右クリックの一段目から Windows のメニューを直接開けます。
+### Open folders in DirTrail from File Explorer
 
-### エクスプローラーから DirTrail で開く
+In the Windows integration settings, enable the option to show **Open in DirTrail** in the context menu. Right-click a folder in File Explorer and choose that command. The same settings page lets you configure what happens when you open a folder.
 
-「設定 → Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」で、フォルダーを開くときの動作も設定できます。
+## Close or exit
 
-## 閉じる・終了
-初期設定では、右上の「×」を押すとウィンドウが閉じ、DirTrailはバックグラウンドで動き続けます。完全に終了するには、タスクバー右端の通知領域でDirTrailのアイコンを右クリックし、「終了」を選びます。アイコンが見当たらない場合は、通知領域の「隠れているインジケーターを表示します」を開いてください。この動作は「設定 → 起動」で変更できます。
+By default, closing the window with **×** leaves DirTrail running in the background. To exit, right-click the DirTrail icon in the taskbar notification area and select **Exit**. If the icon is hidden, expand the hidden icons area. You can change this behavior in the startup settings.
 
-## ネットワーク・スマートフォン
-ネットワーク上の共有フォルダーを開くには、アドレス欄の編集ボタンを押し、`\\サーバー名\共有名` のように入力してEnterキーを押します。Windowsでその共有フォルダーに接続できることと、アクセス権が必要です。
+## Network shares and smartphones
 
-スマートフォンはUSB接続後にロックを解除し、ファイル転送を許可してください。認識した端末は左側のPC配下に表示します。直接開けないファイルは一時コピーで開く場合があります。一時コピーの編集内容は自動で端末へ戻りません。
+To open a network share, select the address bar edit button, enter a path such as `\\server\share`, and press **Enter**. Windows must be able to connect to the share and your account must have access.
 
-## ログ
-不具合を報告する際は、「設定 → 診断 → 設定を閉じてログフォルダーを開く」を選びます。ログにはフォルダーの場所やファイル名が含まれるので、共有する前に内容を確認してください。
+After connecting a smartphone over USB, unlock it and allow file transfer. Detected devices appear under **PC** in the sidebar. DirTrail may open a temporary copy if it cannot open a file directly. Changes to that copy do not sync back to the device automatically.
 
-対応範囲と既知の問題は[現在の制限・注意点](limitations.md)を参照してください。
+## Logs
 
-## 現在のフォルダーを外部アプリで開く
+When reporting an issue, open the diagnostics settings and use the option to close Settings and open the log folder. Review the log before sharing it, as it may contain folder paths and file names.
 
-DirTrail で表示しているフォルダーを、上部のボタンから好きなアプリで開けます。登録できるアプリは1つで、初期設定は **VS Code** です。通常どおりインストールした VS Code は自動で検出されます。「VS Codeで開く」を押すと、操作中のペインのフォルダーが VS Code で開きます。
+See [Current limitations](limitations.md) for supported operations and known limitations.
 
-別のアプリを使うには、「設定 → 外部アプリ」で表示名と実行ファイル（.exe）のパスを指定します。ボタンの名前も、指定した表示名に変わります。ポータブル版の VS Code を使う場合は、`Code.exe` のフルパスを指定してください。
+## Open the current folder in an external app
 
-起動引数は通常空欄で構いません。追加のオプションが必要なときは、`--new-window {folder}` のように指定できます。`{folder}` は現在のフォルダーのパスに置き換わります。
+The toolbar can open the active pane's folder in one configured external app. The default is **VS Code**, detected automatically when installed normally. Select **Open in VS Code** to open the active folder.
+
+To use another app, set its display name and executable path (.exe) in the external app settings. The toolbar button uses that display name. For portable VS Code, enter the full path to `Code.exe`.
+
+Usually you can leave launch arguments blank. If you need extra options, enter arguments such as `--new-window {folder}`. DirTrail replaces `{folder}` with the current folder path.

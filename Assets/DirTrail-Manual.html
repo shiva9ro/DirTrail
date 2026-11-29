@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DirTrail 1.0.0 利用者マニュアル</title>
+  <title>DirTrail 1.0.0 User Manual</title>
   <style>
 :root { color-scheme: light dark; --page: #fbfcff; --panel: #f0f4fa; --ink: #192334; --line: #ced7e5; --link: #174f9a; }
 @media (prefers-color-scheme: dark) {
@@ -51,516 +51,8 @@ tr { break-inside: avoid; }
 </head>
 <body>
   <div class="language-switch">
-    <a href="#manual-ja" lang="ja" hreflang="ja">日本語</a> ·
-    <a href="#manual-en" lang="en" hreflang="en">English</a>
-  </div>
-  <div class="layout" id="manual-ja" lang="ja">
-    <nav aria-label="目次">
-      <p>目次</p>
-      <ul>
-      <li><a href="#getting-started" id="toc-getting-started"><span class="toc-section-number">1</span> 導入・基本操作</a>
-      <ul>
-      <li><a href="#導入" id="toc-導入"><span class="toc-section-number">1.1</span> 導入</a>
-      <ul>
-      <li><a href="#microsoft-storeから入手した場合" id="toc-microsoft-storeから入手した場合"><span class="toc-section-number">1.1.1</span> Microsoft
-      Storeから入手した場合</a></li>
-      <li><a href="#インストール用のファイル一式を受け取った場合" id="toc-インストール用のファイル一式を受け取った場合"><span class="toc-section-number">1.1.2</span>
-      インストール用のファイル一式を受け取った場合</a></li>
-      </ul></li>
-      <li><a href="#基本操作" id="toc-基本操作"><span class="toc-section-number">1.2</span> 基本操作</a></li>
-      <li><a href="#ファイル操作" id="toc-ファイル操作"><span class="toc-section-number">1.3</span> ファイル操作</a>
-      <ul>
-      <li><a href="#左右ペインを比較する" id="toc-左右ペインを比較する"><span class="toc-section-number">1.3.1</span>
-      左右ペインを比較する</a></li>
-      </ul></li>
-      <li><a href="#お気に入り履歴" id="toc-お気に入り履歴"><span class="toc-section-number">1.4</span> お気に入り・履歴</a>
-      <ul>
-      <li><a href="#エクスプローラーとお気に入りをやり取りする" id="toc-エクスプローラーとお気に入りをやり取りする"><span class="toc-section-number">1.4.1</span>
-      エクスプローラーとお気に入りをやり取りする</a></li>
-      </ul></li>
-      <li><a href="#右クリックメニューとwindows連携" id="toc-右クリックメニューとwindows連携"><span class="toc-section-number">1.5</span>
-      右クリックメニューとWindows連携</a>
-      <ul>
-      <li><a href="#dirtrail-の右クリックメニューを設定する" id="toc-dirtrail-の右クリックメニューを設定する"><span class="toc-section-number">1.5.1</span> DirTrail
-      の右クリックメニューを設定する</a></li>
-      <li><a href="#エクスプローラーから-dirtrail-で開く" id="toc-エクスプローラーから-dirtrail-で開く"><span class="toc-section-number">1.5.2</span> エクスプローラーから
-      DirTrail で開く</a></li>
-      </ul></li>
-      <li><a href="#閉じる終了" id="toc-閉じる終了"><span class="toc-section-number">1.6</span> 閉じる・終了</a></li>
-      <li><a href="#ネットワークスマートフォン" id="toc-ネットワークスマートフォン"><span class="toc-section-number">1.7</span>
-      ネットワーク・スマートフォン</a></li>
-      <li><a href="#ログ" id="toc-ログ"><span class="toc-section-number">1.8</span> ログ</a></li>
-      <li><a href="#現在のフォルダーを外部アプリで開く" id="toc-現在のフォルダーを外部アプリで開く"><span class="toc-section-number">1.9</span>
-      現在のフォルダーを外部アプリで開く</a></li>
-      </ul></li>
-      <li><a href="#search" id="toc-search"><span class="toc-section-number">2</span> 検索と履歴からの移動</a>
-      <ul>
-      <li><a href="#一覧の絞り込みと検索" id="toc-一覧の絞り込みと検索"><span class="toc-section-number">2.1</span> 一覧の絞り込みと検索</a>
-      <ul>
-      <li><a href="#検索の手順" id="toc-検索の手順"><span class="toc-section-number">2.1.1</span> 検索の手順</a></li>
-      </ul></li>
-      <li><a href="#ファイルの内容を検索できる形式" id="toc-ファイルの内容を検索できる形式"><span class="toc-section-number">2.2</span>
-      ファイルの内容を検索できる形式</a></li>
-      <li><a href="#検索中の表示と並列数" id="toc-検索中の表示と並列数"><span class="toc-section-number">2.3</span>
-      検索中の表示と並列数</a></li>
-      <li><a href="#内容検索の除外と文字コード" id="toc-内容検索の除外と文字コード"><span class="toc-section-number">2.4</span>
-      内容検索の除外と文字コード</a></li>
-      <li><a href="#z-と-zi-で訪問先に移動する" id="toc-z-と-zi-で訪問先に移動する"><span class="toc-section-number">2.5</span> z と zi
-      で訪問先に移動する</a>
-      <ul>
-      <li><a href="#powershell-と履歴を共有する" id="toc-powershell-と履歴を共有する"><span class="toc-section-number">2.5.1</span> PowerShell
-      と履歴を共有する</a></li>
-      </ul></li>
-      </ul></li>
-      <li><a href="#limitations" id="toc-limitations"><span class="toc-section-number">3</span> 現在の制限・注意点</a></li>
-      </ul>
-    </nav>
-    <main>
-      <header><h1>DirTrail 1.0.0 利用者マニュアル</h1></header>
-      <h1 data-number="1" id="getting-started"><span class="header-section-number">1</span> 導入・基本操作</h1>
-      <h2 data-number="1.1" id="導入"><span class="header-section-number">1.1</span> 導入</h2>
-      <h3 data-number="1.1.1" id="microsoft-storeから入手した場合"><span class="header-section-number">1.1.1</span> Microsoft
-      Storeから入手した場合</h3>
-      <p>Microsoft
-      StoreでDirTrailをインストールします。インストールが終わったら、Windowsのスタートメニューで「DirTrail」を検索して開きます。</p>
-      <h3 data-number="1.1.2" id="インストール用のファイル一式を受け取った場合"><span class="header-section-number">1.1.2</span>
-      インストール用のファイル一式を受け取った場合</h3>
-      <ol type="1">
-      <li>配布ファイルが入ったフォルダーを開き、<code>Install-DirTrail.cmd</code>
-      を探します。ファイル名の末尾が非表示の場合は「Install-DirTrail」と表示されます。</li>
-      <li>更新の場合は、DirTrailで実行中のコピーや移動が終わってからウィンドウを閉じます。その後、<code>Install-DirTrail.cmd</code>
-      をダブルクリックします。右クリックメニューの「管理者として実行」は選ばないでください。</li>
-      <li>配布元の証明書がPCに登録されていない場合は、Windowsの確認画面が表示されます。信頼できる配布元から受け取ったファイルであれば、画面の案内に従って証明書の登録を許可します。登録とアプリのインストールはインストーラーが行います。</li>
-      <li>インストールが終わると、DirTrailが起動します。開かない場合は、Windowsのスタートメニューで「DirTrail」を検索して開きます。</li>
-      </ol>
-      <h2 data-number="1.2" id="基本操作"><span class="header-section-number">1.2</span> 基本操作</h2>
-      <p>ファイルやフォルダーを表示する一覧を「ペイン」と呼びます。2ペイン表示では、左右で別々のフォルダーを開けます。</p>
-      <table>
-      <colgroup>
-      <col style="width: 50%" />
-      <col style="width: 50%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>目的</th>
-      <th>操作</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>マニュアルを開く</td>
-      <td><strong>F1</strong> または「設定 → アプリ情報 →
-      利用者マニュアル」</td>
-      </tr>
-      <tr>
-      <td>操作対象を確認する</td>
-      <td>枠で示したペインが操作対象です。上部の操作ボタンもそのペインに適用します。</td>
-      </tr>
-      <tr>
-      <td>ペイン・タブを切り替える</td>
-      <td>上部のボタンで1／2ペインを切り替え、各ペインの「＋」でタブを追加します。</td>
-      </tr>
-      <tr>
-      <td>閉じたタブを復元する</td>
-      <td>元のペインで
-      <strong>Ctrl+Shift+T</strong>、またはタブの右クリックメニューで「閉じたタブを開き直す」を選びます。</td>
-      </tr>
-      <tr>
-      <td>パスを入力する</td>
-      <td>アドレス欄の編集ボタンを押します。</td>
-      </tr>
-      <tr>
-      <td>現在の一覧を絞り込む</td>
-      <td><strong>Ctrl+F</strong>。現在表示している一覧を名前で絞り込みます。</td>
-      </tr>
-      <tr>
-      <td>フォルダーを検索する</td>
-      <td><strong>Ctrl+Shift+F</strong>。<a href="#search">検索の説明</a>を参照してください。</td>
-      </tr>
-      <tr>
-      <td>プレビューを開く</td>
-      <td>上部のプレビューボタンで右端の欄を開閉します。選択項目に追従し、境界をドラッグして幅を変更できます。</td>
-      </tr>
-      <tr>
-      <td>サムネイルを表示する</td>
-      <td>中・大・特大アイコン表示を選びます。サムネイルを取得できない項目は種類アイコンで表示します。</td>
-      </tr>
-      </tbody>
-      </table>
-      <p>プレビューは初回は非表示です。表示状態と幅を記憶し、ウィンドウが狭い場合は一覧を優先して一時的に隠します。</p>
-      <h2 data-number="1.3" id="ファイル操作"><span class="header-section-number">1.3</span> ファイル操作</h2>
-      <table>
-      <colgroup>
-      <col style="width: 33%" />
-      <col style="width: 33%" />
-      <col style="width: 33%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>操作</th>
-      <th>キー・ボタン</th>
-      <th>補足</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>コピー・切り取り・貼り付け</td>
-      <td><strong>Ctrl+C</strong>／<strong>Ctrl+X</strong>／<strong>Ctrl+V</strong></td>
-      <td>選択項目を操作します。</td>
-      </tr>
-      <tr>
-      <td>元に戻す・やり直す</td>
-      <td><strong>Ctrl+Z</strong>／<strong>Ctrl+Y</strong></td>
-      <td>対応するファイル操作を取り消し、または再実行します。</td>
-      </tr>
-      <tr>
-      <td>名前の変更</td>
-      <td><strong>F2</strong></td>
-      <td>複数選択時は一括名前変更を利用できます。</td>
-      </tr>
-      <tr>
-      <td>削除</td>
-      <td><strong>Delete</strong></td>
-      <td>ごみ箱に移せない項目や完全削除を指定した項目は確認画面を表示します。完全削除した項目はごみ箱から復元できません。</td>
-      </tr>
-      <tr>
-      <td>新規作成</td>
-      <td>上部の「新規作成」</td>
-      <td>フォルダー、ショートカット、テキスト、Excel、Word、PowerPointを作成できます。表示順は「設定
-      → 右クリックメニュー →
-      新規作成メニューの表示順」で変更できます。</td>
-      </tr>
-      <tr>
-      <td>進捗・結果の確認</td>
-      <td>上部の「処理状況」</td>
-      <td>待機中の処理、進捗、完了結果、エラーを確認できます。中止可能な処理では中止ボタンが表示され、完了済みの項目は残ることがあります。</td>
-      </tr>
-      <tr>
-      <td>コピー・移動時の同名確認</td>
-      <td>確認画面の「置き換え」「スキップ」「キャンセル」</td>
-      <td>一部の競合は処理結果に表示されます。</td>
-      </tr>
-      </tbody>
-      </table>
-      <h3 data-number="1.3.1" id="左右ペインを比較する"><span class="header-section-number">1.3.1</span>
-      左右ペインを比較する</h3>
-      <p>2ペイン表示で比較したいフォルダーを開き、上部の「左右の表示項目を比較」を押します。画面に表示されている項目を名前で照合し、ファイルはサイズと更新日時も比較します。更新日時の差は2秒まで許容します。「左右の差分を選択」を押すと、片側にだけある項目や、同名でもサイズ・更新日時などが異なる項目を左右の一覧で選択します。比較範囲は表示中の階層です。ファイル内容の比較が必要な場合は別途確認してください。</p>
-      <h2 data-number="1.4" id="お気に入り履歴"><span class="header-section-number">1.4</span> お気に入り・履歴</h2>
-      <p>お気に入りと訪問履歴は画面の左側から開けます。アドレスバーの
-      <code>z</code>・<code>zi</code> でも訪問先に移動できます。詳しくは
-      <a href="#search">検索と履歴からの移動</a>
-      を参照してください。</p>
-      <h3 data-number="1.4.1" id="エクスプローラーとお気に入りをやり取りする"><span class="header-section-number">1.4.1</span>
-      エクスプローラーとお気に入りをやり取りする</h3>
-      <p>「設定 →
-      お気に入り」の「Explorerからお気に入りを取り込む」で、エクスプローラーのクイックアクセスからフォルダーを取り込めます。「Explorerに追加する…」では、DirTrail
-      のお気に入りから追加したいフォルダーを選べます。</p>
-      <h2 data-number="1.5" id="右クリックメニューとwindows連携"><span class="header-section-number">1.5</span>
-      右クリックメニューとWindows連携</h2>
-      <h3 data-number="1.5.1" id="dirtrail-の右クリックメニューを設定する"><span class="header-section-number">1.5.1</span> DirTrail
-      の右クリックメニューを設定する</h3>
-      <p>「設定 → 右クリックメニュー」で、次の項目を設定できます。</p>
-      <ul>
-      <li><strong>Windows
-      11のアプリ拡張</strong>。表示したい拡張にチェックを入れ、表示順を変更できます。候補を追加するには、ペインで対象のファイルやフォルダーを選び、設定の「現在の選択から新メニュー候補を追加」を押します。</li>
-      <li><strong>固定した Windows
-      の操作</strong>。対象ファイルやフォルダーを選び、「選択中の項目から操作を追加」で候補を確認します。追加した操作は右クリックの「固定した
-      Windows
-      の操作」に表示されます。設定で名前の変更、並べ替え、固定解除ができます。</li>
-      </ul>
-      <p>「従来の Windows
-      メニューを開く…」を表示する設定をオンにすると、右クリックの一段目から
-      Windows のメニューを直接開けます。</p>
-      <h3 data-number="1.5.2" id="エクスプローラーから-dirtrail-で開く"><span class="header-section-number">1.5.2</span> エクスプローラーから
-      DirTrail で開く</h3>
-      <p>「設定 →
-      Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」で、フォルダーを開くときの動作も設定できます。</p>
-      <h2 data-number="1.6" id="閉じる終了"><span class="header-section-number">1.6</span> 閉じる・終了</h2>
-      <p>初期設定では、右上の「×」を押すとウィンドウが閉じ、DirTrailはバックグラウンドで動き続けます。完全に終了するには、タスクバー右端の通知領域でDirTrailのアイコンを右クリックし、「終了」を選びます。アイコンが見当たらない場合は、通知領域の「隠れているインジケーターを表示します」を開いてください。この動作は「設定
-      → 起動」で変更できます。</p>
-      <h2 data-number="1.7" id="ネットワークスマートフォン"><span class="header-section-number">1.7</span>
-      ネットワーク・スマートフォン</h2>
-      <p>ネットワーク上の共有フォルダーを開くには、アドレス欄の編集ボタンを押し、<code>\\サーバー名\共有名</code>
-      のように入力してEnterキーを押します。Windowsでその共有フォルダーに接続できることと、アクセス権が必要です。</p>
-      <p>スマートフォンはUSB接続後にロックを解除し、ファイル転送を許可してください。認識した端末は左側のPC配下に表示します。直接開けないファイルは一時コピーで開く場合があります。一時コピーの編集内容は自動で端末へ戻りません。</p>
-      <h2 data-number="1.8" id="ログ"><span class="header-section-number">1.8</span> ログ</h2>
-      <p>不具合を報告する際は、「設定 → 診断 →
-      設定を閉じてログフォルダーを開く」を選びます。ログにはフォルダーの場所やファイル名が含まれるので、共有する前に内容を確認してください。</p>
-      <p>対応範囲と既知の問題は<a href="#limitations">現在の制限・注意点</a>を参照してください。</p>
-      <h2 data-number="1.9" id="現在のフォルダーを外部アプリで開く"><span class="header-section-number">1.9</span>
-      現在のフォルダーを外部アプリで開く</h2>
-      <p>DirTrail
-      で表示しているフォルダーを、上部のボタンから好きなアプリで開けます。登録できるアプリは1つで、初期設定は
-      <strong>VS Code</strong> です。通常どおりインストールした VS Code
-      は自動で検出されます。「VS
-      Codeで開く」を押すと、操作中のペインのフォルダーが VS Code
-      で開きます。</p>
-      <p>別のアプリを使うには、「設定 →
-      外部アプリ」で表示名と実行ファイル（.exe）のパスを指定します。ボタンの名前も、指定した表示名に変わります。ポータブル版の
-      VS Code を使う場合は、<code>Code.exe</code>
-      のフルパスを指定してください。</p>
-      <p>起動引数は通常空欄で構いません。追加のオプションが必要なときは、<code>--new-window {folder}</code>
-      のように指定できます。<code>{folder}</code>
-      は現在のフォルダーのパスに置き換わります。</p>
-      <h1 data-number="2" id="search"><span class="header-section-number">2</span> 検索と履歴からの移動</h1>
-      <h2 data-number="2.1" id="一覧の絞り込みと検索"><span class="header-section-number">2.1</span> 一覧の絞り込みと検索</h2>
-      <table>
-      <colgroup>
-      <col style="width: 33%" />
-      <col style="width: 33%" />
-      <col style="width: 33%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>操作</th>
-      <th>開き方</th>
-      <th>対象</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>一覧の絞り込み</td>
-      <td>アドレス欄の横のフィルター、または
-      <strong>Ctrl+F</strong></td>
-      <td>現在表示している一覧の名前</td>
-      </tr>
-      <tr>
-      <td>検索</td>
-      <td>上部の検索ボタン、または <strong>Ctrl+Shift+F</strong></td>
-      <td>指定フォルダー。初期状態は名前検索。「ファイルの内容も検索」をオンにすると名前または内容で照合します。</td>
-      </tr>
-      </tbody>
-      </table>
-      <table>
-      <colgroup>
-      <col style="width: 50%" />
-      <col style="width: 50%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>検索対象</th>
-      <th>適用する条件</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>すべて</td>
-      <td>ファイルとフォルダーを検索。本文・ファイル種類・拡張子の条件はファイルに適用します。</td>
-      </tr>
-      <tr>
-      <td>ファイルのみ</td>
-      <td>ファイルの名前や内容を検索します。</td>
-      </tr>
-      <tr>
-      <td>フォルダーのみ</td>
-      <td>フォルダー名を検索します。</td>
-      </tr>
-      </tbody>
-      </table>
-      <p>サブフォルダーを含むかは別に指定でき、結果上限には検索対象に一致した項目だけを数えます。</p>
-      <h3 data-number="2.1.1" id="検索の手順"><span class="header-section-number">2.1.1</span> 検索の手順</h3>
-      <ol type="1">
-      <li>検索したいフォルダーを開き、<strong>Ctrl+Shift+F</strong>を押します。</li>
-      <li>検索画面に表示された対象フォルダーを確認し、探したい名前や文字を入力します。下の階層も探す場合は「サブフォルダーを含む」をオンにします。</li>
-      <li>ファイルの中の文字も探す場合は「ファイルの内容も検索」をオンにします。種類や拡張子で絞る場合は検索オプションで指定します。</li>
-      <li>「検索」を押します。見つかった項目は順次表示され、結果はCSVに書き出せます。</li>
-      </ol>
-      <p>検索範囲を操作中のフォルダーに変えるには「検索対象を現在のフォルダーに変更」を押します。範囲を切り替えた後は、検索を開始してください。検索条件はローカルとネットワークで別々に保存します。検索画面を閉じても、DirTrailが動いている間は再び開いたときに状態が戻ります。</p>
-      <h2 data-number="2.2" id="ファイルの内容を検索できる形式"><span class="header-section-number">2.2</span>
-      ファイルの内容を検索できる形式</h2>
-      <table>
-      <colgroup>
-      <col style="width: 50%" />
-      <col style="width: 50%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>探したいもの</th>
-      <th>利用方法</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>ファイル名・フォルダー名</td>
-      <td>検索語を入力して名前で検索します。</td>
-      </tr>
-      <tr>
-      <td>テキスト・CSV、Office、PDFの本文</td>
-      <td>「ファイルの内容も検索」をオンにします。必要なツールは配布版に含まれます。</td>
-      </tr>
-      <tr>
-      <td>スキャン画像だけのPDF</td>
-      <td>画像から文字を読み取るOCRには対応していません。</td>
-      </tr>
-      </tbody>
-      </table>
-      <p>ネットワーク上で本文を検索する場合は通信量が増えるため、対象フォルダーやファイルの種類を絞ると調査範囲を減らせます。</p>
-      <h2 data-number="2.3" id="検索中の表示と並列数"><span class="header-section-number">2.3</span> 検索中の表示と並列数</h2>
-      <p>「設定 →
-      検索」で、ローカルとネットワーク共有それぞれの検索並列度と、テキスト検索中の初期配分を選べます。</p>
-      <table>
-      <colgroup>
-      <col style="width: 33%" />
-      <col style="width: 33%" />
-      <col style="width: 33%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>検索並列度</th>
-      <th>文書側に多め（既定）</th>
-      <th>テキスト側に多め</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>4</td>
-      <td>テキスト1 ＋ 列挙・Office・PDF 3</td>
-      <td>テキスト2 ＋ 列挙・Office・PDF 2</td>
-      </tr>
-      <tr>
-      <td>8</td>
-      <td>テキスト3 ＋ 列挙・Office・PDF 5</td>
-      <td>テキスト5 ＋ 列挙・Office・PDF 3</td>
-      </tr>
-      <tr>
-      <td>12（既定）</td>
-      <td>テキスト4 ＋ 列挙・Office・PDF 8</td>
-      <td>テキスト8 ＋ 列挙・Office・PDF 4</td>
-      </tr>
-      </tbody>
-      </table>
-      <p>名前だけの検索では列挙が、Office・PDF限定の全文検索では列挙と文書検索が、設定した枠を共有します。テキスト検索が終了すると、その枠を残りの処理に回します。結果は見つかり次第表示し、複数の検索は順番に実行します。</p>
-      <p>検索中は、経過時間、調べたフォルダーやファイルの数、Office・PDFの処理件数、テキスト検索の状態を表示します。Office・PDFの処理件数には読み込みに失敗したファイルも含まれます。検索を止めたいときは検索画面で中止できます。Office・PDFの読み込み時間を制限したいときは「設定
-      → 検索」で変更できます。</p>
-      <p>正規表現で本文を検索する場合は、1行ずつ照合します。使える正規表現の書き方は、テキスト検索とOffice・PDF検索で一部異なります。エラーが出た場合は、検索式を確認してください。</p>
-      <h2 data-number="2.4" id="内容検索の除外と文字コード"><span class="header-section-number">2.4</span>
-      内容検索の除外と文字コード</h2>
-      <p>設定の「検索」にある「内容検索から除外する拡張子」で、画像・音声・動画・実行ファイル・圧縮ファイル等をファイルを開かずに除外します。初期値への復元ができ、空欄なら拡張子による除外はありません。名前検索には影響せず、検索画面の拡張子フィルターとは別に適用します。</p>
-      <p>拡張子なし、独自拡張子、<code>dat</code>、<code>log</code>、<code>tmp</code>、<code>bak</code>、<code>svg</code>
-      は初期状態では除外しません。UTF-16のテキストは、ファイルの先頭に文字コードを示す印（BOM）があれば自動判別します。BOMのないUTF-16を文字コード指定で検索する機能はありません。</p>
-      <p>読み込めなかったファイルは検索結果の失敗件数で確認できます。詳しく調べる場合は「設定
-      → 診断 → 設定を閉じてログフォルダーを開く」を選びます。</p>
-      <h2 data-number="2.5" id="z-と-zi-で訪問先に移動する"><span class="header-section-number">2.5</span> z と zi
-      で訪問先に移動する</h2>
-      <p>DirTrail のアドレスバーで次のコマンドを使えます。配布版には UNC
-      パスに対応した zoxide が含まれています。</p>
-      <table>
-      <colgroup>
-      <col style="width: 50%" />
-      <col style="width: 50%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>入力例</th>
-      <th>動作</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td><code>z data</code></td>
-      <td>履歴から <code>data</code>
-      に合うフォルダーを探し、操作中のペインで開きます。</td>
-      </tr>
-      <tr>
-      <td><code>zi</code></td>
-      <td>zoxide の履歴を候補一覧に表示します。</td>
-      </tr>
-      <tr>
-      <td><code>zi data</code></td>
-      <td>最初から <code>data</code>
-      で絞り込んだ候補一覧を開きます。</td>
-      </tr>
-      </tbody>
-      </table>
-      <p><code>zi</code>
-      は、大文字と小文字を区別せず、入力した語がパス全体に含まれる候補を表示します。たとえば
-      <code>data</code> は、親フォルダーの <code>AppData</code>
-      にも一致します。入力欄から <strong>↑ / ↓</strong>
-      で候補を選び、<strong>Enter</strong>
-      で開けます。候補をダブルクリックしても開けます。<strong>Esc</strong>
-      で閉じます。</p>
-      <ul>
-      <li><strong><code>23 / 275</code></strong> は、zoxide
-      から読み込んだ重複なしの275件のうち、入力に一致した候補が23件という意味です。左側の履歴欄には
-      DirTrail
-      自身の履歴も表示されるため、件数は異なることがあります。</li>
-      <li><strong>行の左端の <code>0.5</code> や
-      <code>4.0</code></strong> は、訪問頻度と最近の訪問を反映した
-      zoxide のスコアです。絞り込んだ後も、zoxide
-      が返すスコア順を保ちます。</li>
-      </ul>
-      <h3 data-number="2.5.1" id="powershell-と履歴を共有する"><span class="header-section-number">2.5.1</span> PowerShell
-      と履歴を共有する</h3>
-      <p>「設定 → 履歴」で「z でフォルダーに移動し、PowerShell
-      と履歴を共有する」をオンにします。記録対象の現在のフォルダーが
-      zoxide の候補に入り、その後に DirTrail
-      で訪れたフォルダーも記録されます。DirTrail の履歴欄には zoxide
-      の候補も加わります。同じパスは1件にまとめ、訪問日時と回数には
-      DirTrail 側の記録を使います。</p>
-      <p>DirTrail 内の <code>z</code> と <code>zi</code> は、PowerShell
-      を起動せずに使えます。設定をオンにして <strong>DirTrail から
-      PowerShell を開く</strong> と、そのセッションで zoxide
-      が自動初期化され、同じ履歴を使えます。PowerShell の
-      <code>zi</code> には <code>fzf</code> が必要です。DirTrail 内の
-      <code>zi</code> はアプリ内で候補を表示します。</p>
-      <h1 data-number="3" id="limitations"><span class="header-section-number">3</span> 現在の制限・注意点</h1>
-      <p>機能の有無と、環境に依存する制限をまとめています。</p>
-      <table>
-      <colgroup>
-      <col style="width: 50%" />
-      <col style="width: 50%" />
-      </colgroup>
-      <thead>
-      <tr>
-      <th>対象</th>
-      <th>現在の動作・制限</th>
-      </tr>
-      </thead>
-      <tbody>
-      <tr>
-      <td>動作環境</td>
-      <td>Windowsのx64・ARM64版向けです。</td>
-      </tr>
-      <tr>
-      <td>内容検索</td>
-      <td>画像だけのPDFから文字を読み取るOCRには対応していません。ZIP内のファイルの本文を検索する場合は、先に展開してから検索してください。</td>
-      </tr>
-      <tr>
-      <td>検索状態</td>
-      <td>アプリ実行中は検索画面の状態を保持します。完全終了後の復元は対象外です。</td>
-      </tr>
-      <tr>
-      <td>Officeプレビュー</td>
-      <td>抽出した文字を表示します。文書・表・スライドのレイアウトは再現しません。</td>
-      </tr>
-      <tr>
-      <td>スマートフォン</td>
-      <td>USB接続、ロック解除、ファイル転送の許可が必要です。端末・ドライバーによって利用できる操作や速度が異なります。</td>
-      </tr>
-      <tr>
-      <td>スマートフォンのファイル起動</td>
-      <td>直接開けない場合は一時コピーを利用します。一時コピーの編集内容は端末へ自動で戻りません。</td>
-      </tr>
-      <tr>
-      <td>スマートフォンの削除</td>
-      <td>ゴミ箱への移動ではありません。取り消しを前提にしないでください。</td>
-      </tr>
-      <tr>
-      <td>Windowsのプロパティ</td>
-      <td>Windows標準の画面が開きます。DirTrailから開くと「デジタル署名」タブが表示されない場合があります。ネットワーク上の大きなファイルでは、画面が開くまで時間がかかることがあります。</td>
-      </tr>
-      <tr>
-      <td>Windowsの右クリック拡張</td>
-      <td>インストールされたアプリ、選択項目、CPU構成などにより候補が異なります。</td>
-      </tr>
-      <tr>
-      <td>取り消し・やり直し</td>
-      <td>対応するファイル操作が対象です。すべての外部アプリや端末上の操作を取り消せるものではありません。</td>
-      </tr>
-      </tbody>
-      </table>
-      <p>不具合を報告する際は、DirTrailのバージョン、操作手順、対象の場所（PC内、ネットワークの共有フォルダー、スマートフォン）をお知らせください。<a href="#ログ">ログの開き方</a>も参照してください。</p>
-    </main>
+    <a href="#manual-en" lang="en" hreflang="en">English</a> |
+    <a href="#manual-ja" lang="ja" hreflang="ja">日本語</a>
   </div>
   <div class="layout" id="manual-en" lang="en">
     <nav aria-label="Contents">
@@ -1161,12 +653,520 @@ tr { break-inside: avoid; }
       logs</a>.</p>
     </main>
   </div>
+  <div class="layout" id="manual-ja" lang="ja">
+    <nav aria-label="目次">
+      <p>目次</p>
+      <ul>
+      <li><a href="#getting-started" id="toc-getting-started"><span class="toc-section-number">1</span> 導入・基本操作</a>
+      <ul>
+      <li><a href="#導入" id="toc-導入"><span class="toc-section-number">1.1</span> 導入</a>
+      <ul>
+      <li><a href="#microsoft-storeから入手した場合" id="toc-microsoft-storeから入手した場合"><span class="toc-section-number">1.1.1</span> Microsoft
+      Storeから入手した場合</a></li>
+      <li><a href="#インストール用のファイル一式を受け取った場合" id="toc-インストール用のファイル一式を受け取った場合"><span class="toc-section-number">1.1.2</span>
+      インストール用のファイル一式を受け取った場合</a></li>
+      </ul></li>
+      <li><a href="#基本操作" id="toc-基本操作"><span class="toc-section-number">1.2</span> 基本操作</a></li>
+      <li><a href="#ファイル操作" id="toc-ファイル操作"><span class="toc-section-number">1.3</span> ファイル操作</a>
+      <ul>
+      <li><a href="#左右ペインを比較する" id="toc-左右ペインを比較する"><span class="toc-section-number">1.3.1</span>
+      左右ペインを比較する</a></li>
+      </ul></li>
+      <li><a href="#お気に入り履歴" id="toc-お気に入り履歴"><span class="toc-section-number">1.4</span> お気に入り・履歴</a>
+      <ul>
+      <li><a href="#エクスプローラーとお気に入りをやり取りする" id="toc-エクスプローラーとお気に入りをやり取りする"><span class="toc-section-number">1.4.1</span>
+      エクスプローラーとお気に入りをやり取りする</a></li>
+      </ul></li>
+      <li><a href="#右クリックメニューとwindows連携" id="toc-右クリックメニューとwindows連携"><span class="toc-section-number">1.5</span>
+      右クリックメニューとWindows連携</a>
+      <ul>
+      <li><a href="#dirtrail-の右クリックメニューを設定する" id="toc-dirtrail-の右クリックメニューを設定する"><span class="toc-section-number">1.5.1</span> DirTrail
+      の右クリックメニューを設定する</a></li>
+      <li><a href="#エクスプローラーから-dirtrail-で開く" id="toc-エクスプローラーから-dirtrail-で開く"><span class="toc-section-number">1.5.2</span> エクスプローラーから
+      DirTrail で開く</a></li>
+      </ul></li>
+      <li><a href="#閉じる終了" id="toc-閉じる終了"><span class="toc-section-number">1.6</span> 閉じる・終了</a></li>
+      <li><a href="#ネットワークスマートフォン" id="toc-ネットワークスマートフォン"><span class="toc-section-number">1.7</span>
+      ネットワーク・スマートフォン</a></li>
+      <li><a href="#ログ" id="toc-ログ"><span class="toc-section-number">1.8</span> ログ</a></li>
+      <li><a href="#現在のフォルダーを外部アプリで開く" id="toc-現在のフォルダーを外部アプリで開く"><span class="toc-section-number">1.9</span>
+      現在のフォルダーを外部アプリで開く</a></li>
+      </ul></li>
+      <li><a href="#search" id="toc-search"><span class="toc-section-number">2</span> 検索と履歴からの移動</a>
+      <ul>
+      <li><a href="#一覧の絞り込みと検索" id="toc-一覧の絞り込みと検索"><span class="toc-section-number">2.1</span> 一覧の絞り込みと検索</a>
+      <ul>
+      <li><a href="#検索の手順" id="toc-検索の手順"><span class="toc-section-number">2.1.1</span> 検索の手順</a></li>
+      </ul></li>
+      <li><a href="#ファイルの内容を検索できる形式" id="toc-ファイルの内容を検索できる形式"><span class="toc-section-number">2.2</span>
+      ファイルの内容を検索できる形式</a></li>
+      <li><a href="#検索中の表示と並列数" id="toc-検索中の表示と並列数"><span class="toc-section-number">2.3</span>
+      検索中の表示と並列数</a></li>
+      <li><a href="#内容検索の除外と文字コード" id="toc-内容検索の除外と文字コード"><span class="toc-section-number">2.4</span>
+      内容検索の除外と文字コード</a></li>
+      <li><a href="#z-と-zi-で訪問先に移動する" id="toc-z-と-zi-で訪問先に移動する"><span class="toc-section-number">2.5</span> z と zi
+      で訪問先に移動する</a>
+      <ul>
+      <li><a href="#powershell-と履歴を共有する" id="toc-powershell-と履歴を共有する"><span class="toc-section-number">2.5.1</span> PowerShell
+      と履歴を共有する</a></li>
+      </ul></li>
+      </ul></li>
+      <li><a href="#limitations" id="toc-limitations"><span class="toc-section-number">3</span> 現在の制限・注意点</a></li>
+      </ul>
+    </nav>
+    <main>
+      <header><h1>DirTrail 1.0.0 利用者マニュアル</h1></header>
+      <h1 data-number="1" id="getting-started"><span class="header-section-number">1</span> 導入・基本操作</h1>
+      <h2 data-number="1.1" id="導入"><span class="header-section-number">1.1</span> 導入</h2>
+      <h3 data-number="1.1.1" id="microsoft-storeから入手した場合"><span class="header-section-number">1.1.1</span> Microsoft
+      Storeから入手した場合</h3>
+      <p>Microsoft
+      StoreでDirTrailをインストールします。インストールが終わったら、Windowsのスタートメニューで「DirTrail」を検索して開きます。</p>
+      <h3 data-number="1.1.2" id="インストール用のファイル一式を受け取った場合"><span class="header-section-number">1.1.2</span>
+      インストール用のファイル一式を受け取った場合</h3>
+      <ol type="1">
+      <li>配布ファイルが入ったフォルダーを開き、<code>Install-DirTrail.cmd</code>
+      を探します。ファイル名の末尾が非表示の場合は「Install-DirTrail」と表示されます。</li>
+      <li>更新の場合は、DirTrailで実行中のコピーや移動が終わってからウィンドウを閉じます。その後、<code>Install-DirTrail.cmd</code>
+      をダブルクリックします。右クリックメニューの「管理者として実行」は選ばないでください。</li>
+      <li>配布元の証明書がPCに登録されていない場合は、Windowsの確認画面が表示されます。信頼できる配布元から受け取ったファイルであれば、画面の案内に従って証明書の登録を許可します。登録とアプリのインストールはインストーラーが行います。</li>
+      <li>インストールが終わると、DirTrailが起動します。開かない場合は、Windowsのスタートメニューで「DirTrail」を検索して開きます。</li>
+      </ol>
+      <h2 data-number="1.2" id="基本操作"><span class="header-section-number">1.2</span> 基本操作</h2>
+      <p>ファイルやフォルダーを表示する一覧を「ペイン」と呼びます。2ペイン表示では、左右で別々のフォルダーを開けます。</p>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>目的</th>
+      <th>操作</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>マニュアルを開く</td>
+      <td><strong>F1</strong> または「設定 → アプリ情報 →
+      利用者マニュアル」</td>
+      </tr>
+      <tr>
+      <td>操作対象を確認する</td>
+      <td>枠で示したペインが操作対象です。上部の操作ボタンもそのペインに適用します。</td>
+      </tr>
+      <tr>
+      <td>ペイン・タブを切り替える</td>
+      <td>上部のボタンで1／2ペインを切り替え、各ペインの「＋」でタブを追加します。</td>
+      </tr>
+      <tr>
+      <td>閉じたタブを復元する</td>
+      <td>元のペインで
+      <strong>Ctrl+Shift+T</strong>、またはタブの右クリックメニューで「閉じたタブを開き直す」を選びます。</td>
+      </tr>
+      <tr>
+      <td>パスを入力する</td>
+      <td>アドレス欄の編集ボタンを押します。</td>
+      </tr>
+      <tr>
+      <td>現在の一覧を絞り込む</td>
+      <td><strong>Ctrl+F</strong>。現在表示している一覧を名前で絞り込みます。</td>
+      </tr>
+      <tr>
+      <td>フォルダーを検索する</td>
+      <td><strong>Ctrl+Shift+F</strong>。<a href="#search">検索の説明</a>を参照してください。</td>
+      </tr>
+      <tr>
+      <td>プレビューを開く</td>
+      <td>上部のプレビューボタンで右端の欄を開閉します。選択項目に追従し、境界をドラッグして幅を変更できます。</td>
+      </tr>
+      <tr>
+      <td>サムネイルを表示する</td>
+      <td>中・大・特大アイコン表示を選びます。サムネイルを取得できない項目は種類アイコンで表示します。</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>プレビューは初回は非表示です。表示状態と幅を記憶し、ウィンドウが狭い場合は一覧を優先して一時的に隠します。</p>
+      <h2 data-number="1.3" id="ファイル操作"><span class="header-section-number">1.3</span> ファイル操作</h2>
+      <table>
+      <colgroup>
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>操作</th>
+      <th>キー・ボタン</th>
+      <th>補足</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>コピー・切り取り・貼り付け</td>
+      <td><strong>Ctrl+C</strong>／<strong>Ctrl+X</strong>／<strong>Ctrl+V</strong></td>
+      <td>選択項目を操作します。</td>
+      </tr>
+      <tr>
+      <td>元に戻す・やり直す</td>
+      <td><strong>Ctrl+Z</strong>／<strong>Ctrl+Y</strong></td>
+      <td>対応するファイル操作を取り消し、または再実行します。</td>
+      </tr>
+      <tr>
+      <td>名前の変更</td>
+      <td><strong>F2</strong></td>
+      <td>複数選択時は一括名前変更を利用できます。</td>
+      </tr>
+      <tr>
+      <td>削除</td>
+      <td><strong>Delete</strong></td>
+      <td>ごみ箱に移せない項目や完全削除を指定した項目は確認画面を表示します。完全削除した項目はごみ箱から復元できません。</td>
+      </tr>
+      <tr>
+      <td>新規作成</td>
+      <td>上部の「新規作成」</td>
+      <td>フォルダー、ショートカット、テキスト、Excel、Word、PowerPointを作成できます。表示順は「設定
+      → 右クリックメニュー →
+      新規作成メニューの表示順」で変更できます。</td>
+      </tr>
+      <tr>
+      <td>進捗・結果の確認</td>
+      <td>上部の「処理状況」</td>
+      <td>待機中の処理、進捗、完了結果、エラーを確認できます。中止可能な処理では中止ボタンが表示され、完了済みの項目は残ることがあります。</td>
+      </tr>
+      <tr>
+      <td>コピー・移動時の同名確認</td>
+      <td>確認画面の「置き換え」「スキップ」「キャンセル」</td>
+      <td>一部の競合は処理結果に表示されます。</td>
+      </tr>
+      </tbody>
+      </table>
+      <h3 data-number="1.3.1" id="左右ペインを比較する"><span class="header-section-number">1.3.1</span>
+      左右ペインを比較する</h3>
+      <p>2ペイン表示で比較したいフォルダーを開き、上部の「左右の表示項目を比較」を押します。画面に表示されている項目を名前で照合し、ファイルはサイズと更新日時も比較します。更新日時の差は2秒まで許容します。「左右の差分を選択」を押すと、片側にだけある項目や、同名でもサイズ・更新日時などが異なる項目を左右の一覧で選択します。比較範囲は表示中の階層です。ファイル内容の比較が必要な場合は別途確認してください。</p>
+      <h2 data-number="1.4" id="お気に入り履歴"><span class="header-section-number">1.4</span> お気に入り・履歴</h2>
+      <p>お気に入りと訪問履歴は画面の左側から開けます。アドレスバーの
+      <code>z</code>・<code>zi</code> でも訪問先に移動できます。詳しくは
+      <a href="#search">検索と履歴からの移動</a>
+      を参照してください。</p>
+      <h3 data-number="1.4.1" id="エクスプローラーとお気に入りをやり取りする"><span class="header-section-number">1.4.1</span>
+      エクスプローラーとお気に入りをやり取りする</h3>
+      <p>「設定 →
+      お気に入り」の「Explorerからお気に入りを取り込む」で、エクスプローラーのクイックアクセスからフォルダーを取り込めます。「Explorerに追加する…」では、DirTrail
+      のお気に入りから追加したいフォルダーを選べます。</p>
+      <h2 data-number="1.5" id="右クリックメニューとwindows連携"><span class="header-section-number">1.5</span>
+      右クリックメニューとWindows連携</h2>
+      <h3 data-number="1.5.1" id="dirtrail-の右クリックメニューを設定する"><span class="header-section-number">1.5.1</span> DirTrail
+      の右クリックメニューを設定する</h3>
+      <p>「設定 → 右クリックメニュー」で、次の項目を設定できます。</p>
+      <ul>
+      <li><strong>Windows
+      11のアプリ拡張</strong>。表示したい拡張にチェックを入れ、表示順を変更できます。候補を追加するには、ペインで対象のファイルやフォルダーを選び、設定の「現在の選択から新メニュー候補を追加」を押します。</li>
+      <li><strong>固定した Windows
+      の操作</strong>。対象ファイルやフォルダーを選び、「選択中の項目から操作を追加」で候補を確認します。追加した操作は右クリックの「固定した
+      Windows
+      の操作」に表示されます。設定で名前の変更、並べ替え、固定解除ができます。</li>
+      </ul>
+      <p>「従来の Windows
+      メニューを開く…」を表示する設定をオンにすると、右クリックの一段目から
+      Windows のメニューを直接開けます。</p>
+      <h3 data-number="1.5.2" id="エクスプローラーから-dirtrail-で開く"><span class="header-section-number">1.5.2</span> エクスプローラーから
+      DirTrail で開く</h3>
+      <p>「設定 →
+      Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」で、フォルダーを開くときの動作も設定できます。</p>
+      <h2 data-number="1.6" id="閉じる終了"><span class="header-section-number">1.6</span> 閉じる・終了</h2>
+      <p>初期設定では、右上の「×」を押すとウィンドウが閉じ、DirTrailはバックグラウンドで動き続けます。完全に終了するには、タスクバー右端の通知領域でDirTrailのアイコンを右クリックし、「終了」を選びます。アイコンが見当たらない場合は、通知領域の「隠れているインジケーターを表示します」を開いてください。この動作は「設定
+      → 起動」で変更できます。</p>
+      <h2 data-number="1.7" id="ネットワークスマートフォン"><span class="header-section-number">1.7</span>
+      ネットワーク・スマートフォン</h2>
+      <p>ネットワーク上の共有フォルダーを開くには、アドレス欄の編集ボタンを押し、<code>\\サーバー名\共有名</code>
+      のように入力してEnterキーを押します。Windowsでその共有フォルダーに接続できることと、アクセス権が必要です。</p>
+      <p>スマートフォンはUSB接続後にロックを解除し、ファイル転送を許可してください。認識した端末は左側のPC配下に表示します。直接開けないファイルは一時コピーで開く場合があります。一時コピーの編集内容は自動で端末へ戻りません。</p>
+      <h2 data-number="1.8" id="ログ"><span class="header-section-number">1.8</span> ログ</h2>
+      <p>不具合を報告する際は、「設定 → 診断 →
+      設定を閉じてログフォルダーを開く」を選びます。ログにはフォルダーの場所やファイル名が含まれるので、共有する前に内容を確認してください。</p>
+      <p>対応範囲と既知の問題は<a href="#limitations">現在の制限・注意点</a>を参照してください。</p>
+      <h2 data-number="1.9" id="現在のフォルダーを外部アプリで開く"><span class="header-section-number">1.9</span>
+      現在のフォルダーを外部アプリで開く</h2>
+      <p>DirTrail
+      で表示しているフォルダーを、上部のボタンから好きなアプリで開けます。登録できるアプリは1つで、初期設定は
+      <strong>VS Code</strong> です。通常どおりインストールした VS Code
+      は自動で検出されます。「VS
+      Codeで開く」を押すと、操作中のペインのフォルダーが VS Code
+      で開きます。</p>
+      <p>別のアプリを使うには、「設定 →
+      外部アプリ」で表示名と実行ファイル（.exe）のパスを指定します。ボタンの名前も、指定した表示名に変わります。ポータブル版の
+      VS Code を使う場合は、<code>Code.exe</code>
+      のフルパスを指定してください。</p>
+      <p>起動引数は通常空欄で構いません。追加のオプションが必要なときは、<code>--new-window {folder}</code>
+      のように指定できます。<code>{folder}</code>
+      は現在のフォルダーのパスに置き換わります。</p>
+      <h1 data-number="2" id="search"><span class="header-section-number">2</span> 検索と履歴からの移動</h1>
+      <h2 data-number="2.1" id="一覧の絞り込みと検索"><span class="header-section-number">2.1</span> 一覧の絞り込みと検索</h2>
+      <table>
+      <colgroup>
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>操作</th>
+      <th>開き方</th>
+      <th>対象</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>一覧の絞り込み</td>
+      <td>アドレス欄の横のフィルター、または
+      <strong>Ctrl+F</strong></td>
+      <td>現在表示している一覧の名前</td>
+      </tr>
+      <tr>
+      <td>検索</td>
+      <td>上部の検索ボタン、または <strong>Ctrl+Shift+F</strong></td>
+      <td>指定フォルダー。初期状態は名前検索。「ファイルの内容も検索」をオンにすると名前または内容で照合します。</td>
+      </tr>
+      </tbody>
+      </table>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>検索対象</th>
+      <th>適用する条件</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>すべて</td>
+      <td>ファイルとフォルダーを検索。本文・ファイル種類・拡張子の条件はファイルに適用します。</td>
+      </tr>
+      <tr>
+      <td>ファイルのみ</td>
+      <td>ファイルの名前や内容を検索します。</td>
+      </tr>
+      <tr>
+      <td>フォルダーのみ</td>
+      <td>フォルダー名を検索します。</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>サブフォルダーを含むかは別に指定でき、結果上限には検索対象に一致した項目だけを数えます。</p>
+      <h3 data-number="2.1.1" id="検索の手順"><span class="header-section-number">2.1.1</span> 検索の手順</h3>
+      <ol type="1">
+      <li>検索したいフォルダーを開き、<strong>Ctrl+Shift+F</strong>を押します。</li>
+      <li>検索画面に表示された対象フォルダーを確認し、探したい名前や文字を入力します。下の階層も探す場合は「サブフォルダーを含む」をオンにします。</li>
+      <li>ファイルの中の文字も探す場合は「ファイルの内容も検索」をオンにします。種類や拡張子で絞る場合は検索オプションで指定します。</li>
+      <li>「検索」を押します。見つかった項目は順次表示され、結果はCSVに書き出せます。</li>
+      </ol>
+      <p>検索範囲を操作中のフォルダーに変えるには「検索対象を現在のフォルダーに変更」を押します。範囲を切り替えた後は、検索を開始してください。検索条件はローカルとネットワークで別々に保存します。検索画面を閉じても、DirTrailが動いている間は再び開いたときに状態が戻ります。</p>
+      <h2 data-number="2.2" id="ファイルの内容を検索できる形式"><span class="header-section-number">2.2</span>
+      ファイルの内容を検索できる形式</h2>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>探したいもの</th>
+      <th>利用方法</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>ファイル名・フォルダー名</td>
+      <td>検索語を入力して名前で検索します。</td>
+      </tr>
+      <tr>
+      <td>テキスト・CSV、Office、PDFの本文</td>
+      <td>「ファイルの内容も検索」をオンにします。必要なツールは配布版に含まれます。</td>
+      </tr>
+      <tr>
+      <td>スキャン画像だけのPDF</td>
+      <td>画像から文字を読み取るOCRには対応していません。</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>ネットワーク上で本文を検索する場合は通信量が増えるため、対象フォルダーやファイルの種類を絞ると調査範囲を減らせます。</p>
+      <h2 data-number="2.3" id="検索中の表示と並列数"><span class="header-section-number">2.3</span> 検索中の表示と並列数</h2>
+      <p>「設定 →
+      検索」で、ローカルとネットワーク共有それぞれの検索並列度と、テキスト検索中の初期配分を選べます。</p>
+      <table>
+      <colgroup>
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      <col style="width: 33%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>検索並列度</th>
+      <th>文書側に多め（既定）</th>
+      <th>テキスト側に多め</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>4</td>
+      <td>テキスト1 ＋ 列挙・Office・PDF 3</td>
+      <td>テキスト2 ＋ 列挙・Office・PDF 2</td>
+      </tr>
+      <tr>
+      <td>8</td>
+      <td>テキスト3 ＋ 列挙・Office・PDF 5</td>
+      <td>テキスト5 ＋ 列挙・Office・PDF 3</td>
+      </tr>
+      <tr>
+      <td>12（既定）</td>
+      <td>テキスト4 ＋ 列挙・Office・PDF 8</td>
+      <td>テキスト8 ＋ 列挙・Office・PDF 4</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>名前だけの検索では列挙が、Office・PDF限定の全文検索では列挙と文書検索が、設定した枠を共有します。テキスト検索が終了すると、その枠を残りの処理に回します。結果は見つかり次第表示し、複数の検索は順番に実行します。</p>
+      <p>検索中は、経過時間、調べたフォルダーやファイルの数、Office・PDFの処理件数、テキスト検索の状態を表示します。Office・PDFの処理件数には読み込みに失敗したファイルも含まれます。検索を止めたいときは検索画面で中止できます。Office・PDFの読み込み時間を制限したいときは「設定
+      → 検索」で変更できます。</p>
+      <p>正規表現で本文を検索する場合は、1行ずつ照合します。使える正規表現の書き方は、テキスト検索とOffice・PDF検索で一部異なります。エラーが出た場合は、検索式を確認してください。</p>
+      <h2 data-number="2.4" id="内容検索の除外と文字コード"><span class="header-section-number">2.4</span>
+      内容検索の除外と文字コード</h2>
+      <p>設定の「検索」にある「内容検索から除外する拡張子」で、画像・音声・動画・実行ファイル・圧縮ファイル等をファイルを開かずに除外します。初期値への復元ができ、空欄なら拡張子による除外はありません。名前検索には影響せず、検索画面の拡張子フィルターとは別に適用します。</p>
+      <p>拡張子なし、独自拡張子、<code>dat</code>、<code>log</code>、<code>tmp</code>、<code>bak</code>、<code>svg</code>
+      は初期状態では除外しません。UTF-16のテキストは、ファイルの先頭に文字コードを示す印（BOM）があれば自動判別します。BOMのないUTF-16を文字コード指定で検索する機能はありません。</p>
+      <p>読み込めなかったファイルは検索結果の失敗件数で確認できます。詳しく調べる場合は「設定
+      → 診断 → 設定を閉じてログフォルダーを開く」を選びます。</p>
+      <h2 data-number="2.5" id="z-と-zi-で訪問先に移動する"><span class="header-section-number">2.5</span> z と zi
+      で訪問先に移動する</h2>
+      <p>DirTrail のアドレスバーで次のコマンドを使えます。配布版には UNC
+      パスに対応した zoxide が含まれています。</p>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>入力例</th>
+      <th>動作</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td><code>z data</code></td>
+      <td>履歴から <code>data</code>
+      に合うフォルダーを探し、操作中のペインで開きます。</td>
+      </tr>
+      <tr>
+      <td><code>zi</code></td>
+      <td>zoxide の履歴を候補一覧に表示します。</td>
+      </tr>
+      <tr>
+      <td><code>zi data</code></td>
+      <td>最初から <code>data</code>
+      で絞り込んだ候補一覧を開きます。</td>
+      </tr>
+      </tbody>
+      </table>
+      <p><code>zi</code>
+      は、大文字と小文字を区別せず、入力した語がパス全体に含まれる候補を表示します。たとえば
+      <code>data</code> は、親フォルダーの <code>AppData</code>
+      にも一致します。入力欄から <strong>↑ / ↓</strong>
+      で候補を選び、<strong>Enter</strong>
+      で開けます。候補をダブルクリックしても開けます。<strong>Esc</strong>
+      で閉じます。</p>
+      <ul>
+      <li><strong><code>23 / 275</code></strong> は、zoxide
+      から読み込んだ重複なしの275件のうち、入力に一致した候補が23件という意味です。左側の履歴欄には
+      DirTrail
+      自身の履歴も表示されるため、件数は異なることがあります。</li>
+      <li><strong>行の左端の <code>0.5</code> や
+      <code>4.0</code></strong> は、訪問頻度と最近の訪問を反映した
+      zoxide のスコアです。絞り込んだ後も、zoxide
+      が返すスコア順を保ちます。</li>
+      </ul>
+      <h3 data-number="2.5.1" id="powershell-と履歴を共有する"><span class="header-section-number">2.5.1</span> PowerShell
+      と履歴を共有する</h3>
+      <p>「設定 → 履歴」で「z でフォルダーに移動し、PowerShell
+      と履歴を共有する」をオンにします。記録対象の現在のフォルダーが
+      zoxide の候補に入り、その後に DirTrail
+      で訪れたフォルダーも記録されます。DirTrail の履歴欄には zoxide
+      の候補も加わります。同じパスは1件にまとめ、訪問日時と回数には
+      DirTrail 側の記録を使います。</p>
+      <p>DirTrail 内の <code>z</code> と <code>zi</code> は、PowerShell
+      を起動せずに使えます。設定をオンにして <strong>DirTrail から
+      PowerShell を開く</strong> と、そのセッションで zoxide
+      が自動初期化され、同じ履歴を使えます。PowerShell の
+      <code>zi</code> には <code>fzf</code> が必要です。DirTrail 内の
+      <code>zi</code> はアプリ内で候補を表示します。</p>
+      <h1 data-number="3" id="limitations"><span class="header-section-number">3</span> 現在の制限・注意点</h1>
+      <p>機能の有無と、環境に依存する制限をまとめています。</p>
+      <table>
+      <colgroup>
+      <col style="width: 50%" />
+      <col style="width: 50%" />
+      </colgroup>
+      <thead>
+      <tr>
+      <th>対象</th>
+      <th>現在の動作・制限</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td>動作環境</td>
+      <td>Windowsのx64・ARM64版向けです。</td>
+      </tr>
+      <tr>
+      <td>内容検索</td>
+      <td>画像だけのPDFから文字を読み取るOCRには対応していません。ZIP内のファイルの本文を検索する場合は、先に展開してから検索してください。</td>
+      </tr>
+      <tr>
+      <td>検索状態</td>
+      <td>アプリ実行中は検索画面の状態を保持します。完全終了後の復元は対象外です。</td>
+      </tr>
+      <tr>
+      <td>Officeプレビュー</td>
+      <td>抽出した文字を表示します。文書・表・スライドのレイアウトは再現しません。</td>
+      </tr>
+      <tr>
+      <td>スマートフォン</td>
+      <td>USB接続、ロック解除、ファイル転送の許可が必要です。端末・ドライバーによって利用できる操作や速度が異なります。</td>
+      </tr>
+      <tr>
+      <td>スマートフォンのファイル起動</td>
+      <td>直接開けない場合は一時コピーを利用します。一時コピーの編集内容は端末へ自動で戻りません。</td>
+      </tr>
+      <tr>
+      <td>スマートフォンの削除</td>
+      <td>ゴミ箱への移動ではありません。取り消しを前提にしないでください。</td>
+      </tr>
+      <tr>
+      <td>Windowsのプロパティ</td>
+      <td>Windows標準の画面が開きます。DirTrailから開くと「デジタル署名」タブが表示されない場合があります。ネットワーク上の大きなファイルでは、画面が開くまで時間がかかることがあります。</td>
+      </tr>
+      <tr>
+      <td>Windowsの右クリック拡張</td>
+      <td>インストールされたアプリ、選択項目、CPU構成などにより候補が異なります。</td>
+      </tr>
+      <tr>
+      <td>取り消し・やり直し</td>
+      <td>対応するファイル操作が対象です。すべての外部アプリや端末上の操作を取り消せるものではありません。</td>
+      </tr>
+      </tbody>
+      </table>
+      <p>不具合を報告する際は、DirTrailのバージョン、操作手順、対象の場所（PC内、ネットワークの共有フォルダー、スマートフォン）をお知らせください。<a href="#ログ">ログの開き方</a>も参照してください。</p>
+    </main>
+  </div>
   <script>
     const languageLinks = document.querySelectorAll(".language-switch a");
 
     function showManualLanguage() {
       const fragment = location.hash;
-      const english = fragment === "#manual-en" || fragment.startsWith("#en-");
+      const english = !fragment || fragment === "#manual-en" || fragment.startsWith("#en-");
       const language = english ? "en" : "ja";
       document.documentElement.lang = language;
       for (const link of languageLinks) {

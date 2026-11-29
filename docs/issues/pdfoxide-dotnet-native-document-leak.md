@@ -1,5 +1,7 @@
 # [C#] PdfDocument.Open(string) leaks native document memory after Dispose in 0.3.78
 
+English | [日本語](pdfoxide-dotnet-native-document-leak.ja.md)
+
 ## Bug description
 
 Repeatedly opening a PDF by path and disposing it leaves native memory allocated. This reproduces in a single-threaded .NET console process, even after forcing GC and waiting for finalizers.

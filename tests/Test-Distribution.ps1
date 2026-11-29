@@ -87,7 +87,7 @@ function Test-StoreBundle([string]$Path) {
                     }
                     foreach ($required in 'DirTrail.dll', 'DirTrail.PdfWorker.dll', 'DirTrail.pri',
                         'PdfOxide.dll', 'OfficeOxide.dll', 'Cleanup-FolderLauncher.ps1', 'Assets/DirTrail-Manual.html',
-                        'LICENSE', 'THIRD-PARTY-NOTICES.md',
+                        'LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.ja.md',
                         'licenses/dotnet-runtime/LICENSE.TXT', 'licenses/dotnet-runtime/THIRD-PARTY-NOTICES.TXT',
                         'licenses/windows-app-sdk-2.5.1/license.txt', 'licenses/windows-app-sdk-2.5.1/NOTICE.txt',
                         'licenses/webview2-1.0.3719.77/LICENSE.txt', 'licenses/webview2-1.0.3719.77/NOTICE.txt',

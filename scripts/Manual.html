@@ -51,8 +51,8 @@
 </head>
 <body>
   <div class="language-switch">
-    <a href="#manual-ja" lang="ja" hreflang="ja">日本語</a> ·
-    <a href="#manual-en" lang="en" hreflang="en">English</a>
+    <a href="#manual-en" lang="en" hreflang="en">English</a> |
+    <a href="#manual-ja" lang="ja" hreflang="ja">日本語</a>
   </div>
   <!-- manual-layout-start -->
   <div class="layout" id="manual-$lang$" lang="$lang$">
@@ -71,7 +71,7 @@
 
     function showManualLanguage() {
       const fragment = location.hash;
-      const english = fragment === "#manual-en" || fragment.startsWith("#en-");
+      const english = !fragment || fragment === "#manual-en" || fragment.startsWith("#en-");
       const language = english ? "en" : "ja";
       document.documentElement.lang = language;
       for (const link of languageLinks) {

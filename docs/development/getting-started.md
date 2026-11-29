@@ -1,14 +1,16 @@
-# ビルド・テスト
+# Build and test
 
-コマンドはリポジトリのルートで実行します。
+English | [日本語](getting-started.ja.md)
 
-## 開発環境
-Windows、.NET 11 SDK、Windows SDK、WinUI 3のビルド環境が必要です。依存パッケージの初回復元にはネットワーク接続が必要です。スクリプトはPowerShell 7を基本とします。
+Run the commands from the repository root.
 
-Visual StudioではDirTrail.slnxを開きます。slnx対応版とWinUI開発用コンポーネントが必要です。実際のSDK・NuGetパッケージの固定値はDirTrail.csprojを参照してください。
+## Development environment
 
-## 通常の開発
-画面や操作を手早く確認するときは、非パッケージ版をビルドして起動します。CPUは自動判定され、起動する場合の既定はDebugです。
+Use Windows with the .NET 11 SDK, Windows SDK, WinUI 3 build tools, and PowerShell 7. The first dependency restore needs network access. In Visual Studio, open `DirTrail.slnx` using a version that supports solution XML and has the WinUI development components installed. See [DirTrail.csproj](../../DirTrail.csproj) for the pinned dependencies.
+
+## Development builds
+
+Use the unpackaged build for quick UI and workflow checks. The script detects the CPU architecture and defaults to Debug when launching the app.
 
 ```powershell
 ./build.ps1 -Run
@@ -16,40 +18,31 @@ Visual StudioではDirTrail.slnxを開きます。slnx対応版とWinUI開発用
 ./build.ps1 -Run -NoBuild
 ```
 
-初回や依存関係を変更した後は `-NoRestore` を外します。起動済みのDirTrailに処理が転送される場合は、先に既存のDirTrailを終了してください。この経路ではMSIXの生成・署名・インストールを省略します。MSIXのコンテキストメニュー登録やStore配布時の動作はパッケージ版で確認します。
-
-`-NoBuild` は、同じ構成とCPU向けにビルド済みのアプリを起動します。ソースを変更した場合は通常の `-Run` でビルドし直してください。
-
-ビルドだけなら次を使用できます。
+Omit `-NoRestore` on the first build or after changing dependencies. `-NoBuild` runs an existing build for the same configuration and architecture. Use `-Run` to rebuild after source changes. Close an existing DirTrail instance if it receives activation instead. Use an installed MSIX to test Explorer registration and packaged behavior.
 
 ```powershell
 ./build.ps1 -Configuration Release -Platform x64
 ./build.ps1 -Configuration Release -Platform ARM64
 ```
 
-## パッケージ
-Visual Studio内ではMSIXが既定です。署名証明書は開発者ごとに設定してください。現在のプロジェクトには既存配布用の証明書拇印が残っているため、別環境ではそのまま署名できません。秘密鍵はGitに含めません。
+## Packaging
 
-[配布ビルド](distribution.md)にはPowerShellからZIP・MSIXBundleを作成する手順があります。外部検索ツールは未同梱です。CPU別バイナリやライセンスを確認せず配布物へ追加しないでください。
+Visual Studio uses MSIX by default. Configure a signing certificate for your development environment and keep its private key outside Git. See [Distribution builds](distribution.md) for ZIP, sideloaded MSIXBundle, bundled tools, and Store submission.
 
-## テスト
-[公開前テスト](release-testing.md)にxUnit・GitHub Actionsの手順と実機チェックリストをまとめています。
+## Testing
 
 ```powershell
 dotnet test ./tests/DirTrail.Tests/DirTrail.Tests.csproj -c Release
+./tests/Invoke-Tests.ps1 -Release
 ```
 
-確認済みのロジック試験と専用ファイルを作る試験の計29件を実行します。Shell操作・レジストリ変更・外部ツール等の実環境に依存する試験は個別実行です。
+See [Release testing](release-testing.md) for CI, package validation, and physical-device checks. Shell, registry, and tool-dependent tests have separate procedures. See [Performance measurements](speed-comparison.md) for comparisons with Files, EdenExplorer, and Waydir. List population and completion of icon rendering are separate measurements.
 
-速度比較はDirTrail・Filesに加えてEdenExplorer・Waydirも測定済みです。[速度比較](speed-comparison.md)の2026-10-22の表は当時の2アプリだけの記録で、後日の4アプリ測定とは区別します。一覧データ反映と全アイコン描画完了は異なる指標です。
+## Repository layout
 
-## ディレクトリ
-
-- Models: 一覧項目などのデータ
-- Services: ファイル操作・検索・Windows連携
-- Views: ペイン・ツリー等のUI
-- Assets: アプリアイコン等
-- scripts: 配布・開発支援
-- tests: テスト・計測
-- docs/user: 利用者向け手順
-- docs/development: 開発・実装資料
+- `Models/` contains data models, including list entries.
+- `Services/` contains file operations, search, and Windows integration.
+- `Views/` contains panes, trees, and other UI.
+- `Assets/` contains app assets and the generated manual.
+- `scripts/` and `tests/` contain development, distribution, and test tooling.
+- `docs/user/` and `docs/development/` contain user and developer documentation.
