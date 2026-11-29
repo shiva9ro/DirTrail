@@ -1,5 +1,7 @@
 # Third-party information
 
+日本語 · [English](THIRD-PARTY-NOTICES.en.md)
+
 DirTrail本体のコード・資料は、別途の表示があるものを除き[MIT](LICENSE)です。依存製品のライセンスをMITへ変更するものではありません。
 
 ## Windows / .NET

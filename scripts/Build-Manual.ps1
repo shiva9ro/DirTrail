@@ -4,31 +4,43 @@ param([string]$OutputPath = (Join-Path $PSScriptRoot '../Assets/DirTrail-Manual.
 $ErrorActionPreference = 'Stop'
 $pandoc = (Get-Command pandoc -CommandType Application).Source
 $manualDirectory = Join-Path $PSScriptRoot '../docs/user'
-$chapters = [ordered]@{
-    'getting-started.md' = 'getting-started'
-    'search.md' = 'search'
-    'limitations.md' = 'limitations'
-}
-
-$sections = foreach ($chapter in $chapters.GetEnumerator()) {
-    $source = Get-Content -LiteralPath (Join-Path $manualDirectory $chapter.Key) -Raw
-    $source = $source -replace '\A(# [^\r\n]+)', ('${1} {#' + $chapter.Value + '}')
-    foreach ($target in $chapters.GetEnumerator()) {
-        $source = $source.Replace("]($($target.Key))", "](#$($target.Value))")
-        $source = $source.Replace("]($($target.Key)#", "](#")
-    }
-    $source.Trim()
-}
+$chapters = 'getting-started', 'search', 'limitations'
 
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($output))
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $arguments = @(
     '--from=markdown+pipe_tables', '--to=html5', '--standalone', '--toc', '--toc-depth=3', '--number-sections',
-    '--embed-resources', '--template', (Join-Path $PSScriptRoot 'Manual.html'),
-    '--metadata=title:DirTrail 1.0.0 利用者マニュアル',
-    '--metadata=lang:ja', '--metadata=toc-title:目次', '--output', $output
+    '--embed-resources', '--template', (Join-Path $PSScriptRoot 'Manual.html')
 )
-($sections -join "`n`n") | & $pandoc @arguments
-if ($LASTEXITCODE -ne 0) { throw "Pandoc failed (exit code $LASTEXITCODE)." }
+
+function Convert-ManualLanguage($language, $suffix, $title, $tocTitle, $idPrefix) {
+    $sections = foreach ($chapter in $chapters) {
+        $fileName = "$chapter$suffix.md"
+        $source = Get-Content -LiteralPath (Join-Path $manualDirectory $fileName) -Raw
+        # The HTML has a single language switch, so omit the Markdown page links.
+        $source = $source -replace '(?m)^(?:日本語 · \[English\]|\[日本語\]).*\r?\n', ''
+        $source = $source -replace '\A(# [^\r\n]+)', ('${1} {#' + $chapter + '}')
+        foreach ($target in $chapters) {
+            $source = $source.Replace("]($target$suffix.md)", "](#$target)")
+            $source = $source.Replace("]($target$suffix.md#", "](#")
+        }
+        $source.Trim()
+    }
+
+    $html = ($sections -join "`n`n") | & $pandoc @arguments "--metadata=lang:$language" `
+        "--metadata=title:$title" "--metadata=toc-title:$tocTitle" "--id-prefix=$idPrefix"
+    if ($LASTEXITCODE -ne 0) { throw "Pandoc failed for $language (exit code $LASTEXITCODE)." }
+    $html -join "`n"
+}
+
+$japanese = Convert-ManualLanguage 'ja' '' 'DirTrail 1.0.0 利用者マニュアル' '目次' ''
+$english = Convert-ManualLanguage 'en' '.en' 'DirTrail 1.0.0 User Manual' 'Contents' 'en-'
+$layoutPattern = '(?sm)^  <!-- manual-layout-start -->\n(.*?)^  <!-- manual-layout-end -->'
+$japaneseLayout = [regex]::Match($japanese, $layoutPattern)
+$englishLayout = [regex]::Match($english, $layoutPattern)
+if (!$japaneseLayout.Success -or !$englishLayout.Success) { throw 'A manual layout was not generated.' }
+$layouts = $japaneseLayout.Groups[1].Value + $englishLayout.Groups[1].Value.TrimEnd()
+$html = $japanese.Replace($japaneseLayout.Value, $layouts)
+[IO.File]::WriteAllText($output, $html + "`n", $OutputEncoding)
 Write-Output $output

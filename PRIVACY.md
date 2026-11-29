@@ -23,6 +23,8 @@ DirTrailは、利用者のファイル、訪問履歴、診断ログを開発者
 
 # DirTrail Privacy Policy
 
+[日本語](#dirtrail-プライバシーポリシー)
+
 ## File access
 
 DirTrail uses file names, paths, and attributes from folders you open or select for search to display and manage files. Content search and previews process the selected files on your PC. Some operations, such as opening a file from a phone, may create a temporary copy on your PC.

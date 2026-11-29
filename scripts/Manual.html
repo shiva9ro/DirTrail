@@ -12,6 +12,9 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.75 "Segoe UI", "Yu Gothic UI", sans-serif; }
     .layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); min-height: 100vh; }
+    .layout[hidden] { display: none; }
+    .language-switch { padding: .65rem 1.5rem; border-bottom: 1px solid var(--line); }
+    .language-switch [aria-current="true"] { font-weight: 700; }
     nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; scrollbar-gutter: stable; padding: 1.5rem; background: var(--panel); border-inline-end: 1px solid var(--line); }
     nav p { margin: 0 0 .75rem; font-weight: 700; }
     nav ul { list-style: none; padding-inline-start: .85rem; margin: .2rem 0; }
@@ -47,8 +50,13 @@
   </style>
 </head>
 <body>
-  <div class="layout">
-    <nav id="TOC" aria-label="$toc-title$">
+  <div class="language-switch">
+    <a href="#manual-ja" lang="ja" hreflang="ja">日本語</a> ·
+    <a href="#manual-en" lang="en" hreflang="en">English</a>
+  </div>
+  <!-- manual-layout-start -->
+  <div class="layout" id="manual-$lang$" lang="$lang$">
+    <nav aria-label="$toc-title$">
       <p>$toc-title$</p>
       $table-of-contents$
     </nav>
@@ -57,5 +65,35 @@
       $body$
     </main>
   </div>
+  <!-- manual-layout-end -->
+  <script>
+    const languageLinks = document.querySelectorAll(".language-switch a");
+
+    function showManualLanguage() {
+      const fragment = location.hash;
+      const english = fragment === "#manual-en" || fragment.startsWith("#en-");
+      const language = english ? "en" : "ja";
+      document.documentElement.lang = language;
+      for (const link of languageLinks) {
+        const active = link.hreflang === language;
+        link.setAttribute("aria-current", String(active));
+        document.getElementById(link.hash.slice(1)).hidden = !active;
+      }
+      if (fragment === "#manual-ja" || fragment === "#manual-en") {
+        window.scrollTo(0, 0);
+      } else if (fragment) {
+        const target = document.getElementById(decodeURIComponent(fragment.slice(1)));
+        if (target) target.scrollIntoView();
+      }
+    }
+
+    for (const link of languageLinks) {
+      link.addEventListener("click", () => {
+        if (location.hash === link.hash) showManualLanguage();
+      });
+    }
+    window.addEventListener("hashchange", showManualLanguage);
+    showManualLanguage();
+  </script>
 </body>
 </html>
