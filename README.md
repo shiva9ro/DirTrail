@@ -1,48 +1,48 @@
 # DirTrail
 
-日本語 · [English](README.en.md)
+English | [日本語](README.ja.md)
 
-Windows向けのファイルマネージャーです。左右独立のタブを持つ2ペイン表示と1ペイン表示を切り替え、ローカル・ネットワーク・スマートフォンのファイルを扱います。
+DirTrail is a file manager for Windows. Switch between a single pane and two panes with independent tabs to work with files on your PC, network shares, and smartphones.
 
-ソースコードは GitHub で公開しています。環境や接続先によって未検証の動作があります。
+The source code is available on GitHub. Some operations still need testing across different Windows environments and connected devices.
 
-## 開発について
+## Development
 
-DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計・コード実装・実機検証を重ねて開発しています。
+DirTrail is built by shiva9ro and OpenAI Codex through requirements work, design, implementation, and testing on real devices.
 
-## 主な機能
+## Features
 
-- 1／2ペイン切り替え、左右独立のタブ、戻る・進む、フォルダーツリー
-- コピー・移動・削除・取り消し／やり直し、Explorerとのドラッグ＆ドロップ
-- お気に入り、訪問履歴、`z`・`zi` でのフォルダー移動、PowerShell との履歴共有
-- 詳細・アイコン表示、画像のサムネイル、選択に追従するプレビュー欄
-- ファイル名検索、Office・PDF・テキストの内容検索、正規表現、結果のCSV出力
-- 一括名前変更、ゴミ箱、Windowsの右クリック拡張
-- MTP接続のスマートフォンの閲覧・転送・ファイル起動
+- Single or dual panes, independent tabs, back and forward navigation, and a folder tree
+- Copy, move, delete, undo and redo, and drag and drop with File Explorer
+- Favorites, visit history, folder navigation with `z` and `zi`, and history sharing with PowerShell
+- Details and icon views, image thumbnails, and a preview pane that follows the selection
+- Search by name or within Office, PDF, and text files, with regular expressions and CSV export
+- Bulk rename, Recycle Bin, and Windows context menu extensions
+- Browse, transfer, and open files on phones connected over MTP
 
-## はじめに
+## Getting started
 
-- [導入・基本操作](docs/user/getting-started.md)
-- [検索と履歴からの移動](docs/user/search.md)
-- [現在の制限・注意点](docs/user/limitations.md)
-- [プライバシーポリシー / Privacy Policy](PRIVACY.md)
-- [ビルド・テスト](docs/development/getting-started.md)
-- [資料一覧](docs/README.md)
+- [Installation and basic operations](docs/user/getting-started.en.md)
+- [Search and history navigation](docs/user/search.en.md)
+- [Current limitations](docs/user/limitations.en.md)
+- [Privacy policy](PRIVACY.md#dirtrail-privacy-policy)
+- [Build and test (Japanese)](docs/development/getting-started.md)
+- [Documentation](docs/README.en.md)
 
-Microsoft Store の初回提出に向けて準備中です。ストアで公開されるまでは、ソースからビルドするか、開発者から受け取った配布物を使用してください。
+The first Microsoft Store submission is in preparation. Until DirTrail is available in the Store, build it from source or use a package supplied by the developer.
 
-## 動作環境・制限
+## Requirements and limitations
 
-Windows専用、C# / .NET 11 / WinUI 3で開発しています。配布用MSIXBundleはx64・ARM64を対象とします。プロジェクトのWindows最小バージョン指定は全環境での動作保証ではありません。
+DirTrail is built for Windows with C#, .NET 11, and WinUI 3. Distribution MSIX bundles target x64 and ARM64. The minimum Windows version declared by the project does not guarantee compatibility with every environment.
 
-配布版には、Office・PDFの内容検索に使うOfficeOxide・PdfOxideと、TXT・CSVなどの内容検索に使うripgrepが含まれます。名前の検索は.NET標準APIでフォルダーを列挙して照合し、Windows Searchのインデックスは使いません。
+Distribution packages include OfficeOxide and PdfOxide for Office and PDF content search, and ripgrep for files such as TXT and CSV. Name search enumerates folders using standard .NET APIs without using the Windows Search index.
 
-スマートフォンはロック解除とファイル転送の許可が必要です。MTPはドライブ文字付きのファイルシステムとは異なり、端末・ドライバーにより速度や対応操作が異なります。Officeプレビューは文字表示で、文書のレイアウトを再現しません。
+Unlock your smartphone and allow file transfer before browsing it. MTP differs from a drive-letter file system, so speed and available operations depend on the device and driver. Office previews show extracted text without reproducing the document layout.
 
-## 不具合の報告
+## Reporting issues
 
-アプリのバージョン、Windowsのバージョン、x64／ARM64、操作手順、ローカル／UNC／MTPのどこで起きたかを添えてください。ログにはファイル名やパスが含まれるため、公開前に個人情報・組織名・共有先を確認してください。
+Include the app and Windows versions, architecture (x64 or ARM64), steps to reproduce, and whether the issue occurred locally, over UNC, or on an MTP device. Check logs for personal information, organization names, and network share paths before posting them.
 
-## ライセンス
+## License
 
-本体は[MIT License](LICENSE)です。依存製品・外部ツールの条件は[第三者情報](THIRD-PARTY-NOTICES.md)を参照してください。
+DirTrail is licensed under the [MIT License](LICENSE). See the [third-party notices](THIRD-PARTY-NOTICES.en.md) for the terms of dependencies and bundled tools.
