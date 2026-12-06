@@ -51,13 +51,18 @@ internal static class SearchTools
         return ResolveBundled(tool, "");
     }
 
+    internal static string BundledExecutablePath(string tool)
+    {
+        string architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        return Path.Combine(AppContext.BaseDirectory, "Tools", architecture, tool == "rg" ? "ripgrep" : tool, tool + ".exe");
+    }
+
     public static string? ResolveBundled(string tool, string legacyPath)
     {
         string name = tool + ".exe";
         if (tool is "rg" or "zoxide")
         {
-            string architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
-            string bundled = Path.Combine(AppContext.BaseDirectory, "Tools", architecture, tool == "rg" ? "ripgrep" : tool, name);
+            string bundled = BundledExecutablePath(tool);
             if (File.Exists(bundled)) return bundled;
         }
         if (Path.IsPathFullyQualified(legacyPath) && File.Exists(legacyPath)) return legacyPath;

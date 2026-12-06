@@ -15,17 +15,23 @@ public sealed partial class MainWindow
 
     private void Shell_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     { Shell_Click(this, new RoutedEventArgs()); args.Handled = true; }
-    private void Shell_Click(object sender, RoutedEventArgs e)
+    private async void Shell_Click(object sender, RoutedEventArgs e)
     {
         if (!_sessionReady || _dialogOpen) return;
         var pane = _menuPane ?? ActivePane;
         if (pane.IsPortableLocation || string.IsNullOrEmpty(pane.CurrentPath)) return;
+        string directory = pane.CurrentPath;
+        string configuredShell = _preferences.PowerShellPath;
+        string? zoxidePath = _preferences.ZoxideRecordVisits ? _preferences.ZoxidePath : null;
         try
         {
-            string? zo = _preferences.ZoxideRecordVisits
-                ? SearchTools.ResolveBundled("zoxide", _preferences.ZoxidePath)
-                : null;
-            ShellLauncher.Open(pane.CurrentPath, zo, _preferences.PowerShellPath);
+            string? zo = null;
+            if (zoxidePath is not null)
+            {
+                bool packaged = ShellRegistration.SupportsMenu;
+                zo = await Task.Run(() => ShellLauncher.PrepareZoxide(zoxidePath, packaged));
+            }
+            ShellLauncher.Open(directory, zo, configuredShell, PowerShellZoxideProfile.DataDirectory);
         }
         catch (Exception ex) { ReportError(UiText.Get("PowerShellFailed"), ex); }
     }
@@ -72,7 +78,7 @@ public sealed partial class MainWindow
             pane.ShowZoxideUnavailableNotice(UiText.Get("ZoxideSetupRequired"));
             return true;
         }
-        string? target = await new ZoxideService(ZoxideExecutable()).ResolveAsync(command.Words, current, _zoxideShutdown.Token);
+        string? target = await new ZoxideService(ZoxideExecutable(), PowerShellZoxideProfile.DataDirectory).ResolveAsync(command.Words, current, _zoxideShutdown.Token);
         ZoxideService.Log($"resolved target={target ?? "(none)"}");
         if (pane.NavigationVersion != version || pane.AddressInputVersion != request) return true;
         if (target is null) throw new DirectoryNotFoundException(UiText.Get("ZoxideNoMatch"));

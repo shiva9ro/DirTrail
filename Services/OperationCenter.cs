@@ -44,6 +44,8 @@ internal static class OperationCenter
     private static readonly Dictionary<Guid, OperationDecision?> Decisions = new();
     internal static OperationDecision Confirm(Guid id, OperationPrompt prompt, IEnumerable<string>? skippedPaths = null)
     {
+        var timing = System.Diagnostics.Stopwatch.StartNew();
+        AppLog.Write("operation-confirmation", $"id={id:N} phase=request count={prompt.Paths.Length} message={prompt.Message} elapsedMs=0");
         lock (Gate)
         {
             if (IsCancellationRequested(id)) return OperationDecision.Cancel;
@@ -54,6 +56,7 @@ internal static class OperationCenter
                 while (Decisions[id] is null && !IsCancellationRequested(id))
                     System.Threading.Monitor.Wait(Gate);
                 var decision = IsCancellationRequested(id) ? OperationDecision.Cancel : Decisions[id]!.Value;
+                AppLog.Write("operation-confirmation", $"id={id:N} phase=wait-ended decision={decision} elapsedMs={timing.ElapsedMilliseconds}");
                 if (decision == OperationDecision.Skip)
                     Change(id, item => item with { Issues = (item.Issues ?? Array.Empty<OperationIssue>())
                         .Concat((skippedPaths ?? prompt.Paths).Select(path => new OperationIssue(OperationIssueKind.UserSkipped, path))).ToArray() });
@@ -76,6 +79,7 @@ internal static class OperationCenter
             if (current is null || (decision == OperationDecision.Proceed && !current.CanProceed) ||
                 (decision == OperationDecision.Skip && !current.CanSkip)) return;
             Decisions[id] = decision;
+            AppLog.Write("operation-confirmation", $"id={id:N} phase=decision-accepted decision={decision}");
             Change(id, item => item with { Prompt = null });
             System.Threading.Monitor.PulseAll(Gate);
         }

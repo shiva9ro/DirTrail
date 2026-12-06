@@ -126,7 +126,12 @@ helper projects unless a clear technical need is demonstrated.
 6. Wait for explicit approval of that list. Implement only the approved changes.
    If another change is needed, explain its purpose and user-visible effect and
    get separate approval before editing it.
-7. Build and run applicable automated checks.
+7. Run applicable automated checks. Builds are not required by default because
+   they repeatedly fail in this agent environment. Run a build only when the
+   user explicitly requests it; approval to implement changes does not authorize
+   a build. This also applies to builds triggered by test scripts or test runners.
+   Prefer checks that do not build, and report any build-dependent checks as not
+   run. Do not request build approval or retry a build unless the user asks.
 8. Compare your actual diff with the approved list before reporting completion.
    Remove any unapproved changes you introduced and preserve all existing user
    changes.

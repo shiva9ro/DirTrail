@@ -1,4 +1,14 @@
-[
+﻿[
+  {
+    "Name": "HistoryCleanup",
+    "Group": "Fixture",
+    "Note": "専用フォルダーで履歴整理の存在判定とパス境界を確認。実際の履歴は変更しない。"
+  },
+  {
+    "Name": "PowerShellZoxideProfile",
+    "Group": "Fixture",
+    "Note": "専用プロファイルで登録状態・再実行・解除・不正状態を確認。利用者のプロファイルは変更しない。"
+  },
   {
     "Name": "BackgroundServices",
     "Group": "Safe",

@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
-$files = 'Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/SearchConditions.cs','Services/ContextMenuLayout.cs','Services/HistoryPreferences.cs','Services/VisitHistory.cs','Services/FolderViewSettings.cs','Models/FileItem.cs'
+$files = 'Services/SettingsPreferenceUpdate.cs','Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/SearchConditions.cs','Services/ContextMenuLayout.cs','Services/HistoryPreferences.cs','Services/VisitHistory.cs','Services/FolderViewSettings.cs','Models/FileItem.cs'
 $source = ($files | ForEach-Object {
     $s = Get-Content (Join-Path $PSScriptRoot "../$_") -Raw
     $m = [regex]::Match($s, 'namespace ([\w.]+);')
@@ -25,6 +25,14 @@ Check(defaults.RecordHistory && defaults.RememberFolderViews && defaults.ShowFil
 var edited=defaults with { RecordHistory=false, HistoryLimit=2000, HistoryExcludedPaths=@"\\server\share\private", ShowFileExtensions=false, RememberFolderViews=false, CompletedOperationLimit=30, LogRetentionDays=14, DetailedLogging=true, PowerShellPath=@"C:\tools\pwsh.exe" };
 await store.SaveAsync(edited);
 var loaded=await store.LoadAsync();
+var previous = defaults with { LastLeft = @"C:\before", SidebarWidth = 200 };
+var attempted = previous with { ShowFileExtensions = false };
+var concurrent = attempted with { LastLeft = @"C:\after", SidebarWidth = 300 };
+var rolledBack = SettingsPreferenceUpdate.Rollback(concurrent, previous, attempted);
+Check(rolledBack.ShowFileExtensions && rolledBack.LastLeft == @"C:\after" && rolledBack.SidebarWidth == 300, "Rollback overwrote concurrent navigation/layout");
+var newer = attempted with { HistoryLimit = 700 };
+var changedLimit = previous with { HistoryLimit = 500 };
+Check(SettingsPreferenceUpdate.Rollback(newer, previous, changedLimit).HistoryLimit == 700, "Rollback overwrote newer setting");
 Check(loaded.HistoryLimit==2000 && !loaded.RecordHistory && !loaded.ShowFileExtensions && !loaded.RememberFolderViews && loaded.CompletedOperationLimit==30 && loaded.LogRetentionDays==14 && loaded.DetailedLogging && loaded.PowerShellPath==edited.PowerShellPath,"Roundtrip");
 Check(HistoryPreferences.IsExcluded(@"\\SERVER\share\private\child",edited.HistoryExcludedPaths),"UNC descendant");
 Check(!HistoryPreferences.IsExcluded(@"\\server\share\private2",edited.HistoryExcludedPaths),"Sibling prefix");

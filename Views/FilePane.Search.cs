@@ -26,7 +26,7 @@ public sealed partial class FilePane
     internal bool ShowSearchOpenWith(FileItem[] entries) =>
         CanOpenWith(entries) && ContextMenuLayout.Parse(ContextMenuCommands).Contains("open-with");
 
-    internal void AddSearchExtensions(MenuFlyout menu, FileItem[] entries)
+    internal void AddSearchExtensions(MenuFlyout menu, FileItem[] entries, bool sidebar = false)
     {
         bool open = true;
         menu.Closed += (_, _) => open = false;
@@ -37,7 +37,7 @@ public sealed partial class FilePane
             sub.Items.Add(loading); menu.Items.Add(sub);
             _ = PopulateModernMenuAsync(entries, sub, loading, () => open);
         }
-        if (AddLegacyMenuItems(menu, entries, () => open) is { } loadPins)
+        if (AddLegacyMenuItems(menu, entries, () => open, sidebar) is { } loadPins)
             menu.Opened += async (_, _) => await loadPins();
     }
 }

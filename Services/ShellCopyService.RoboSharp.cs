@@ -77,6 +77,8 @@ public static partial class ShellCopyService
         Guid status, ref bool? result)
     {
         string staging = CopyStagingPath(target, status);
+        var preflightTiming = System.Diagnostics.Stopwatch.StartNew();
+        AppLog.Write("file-operation", $"kind=Copy phase=preflight-begin id={status:N} count={paths.Length} elapsedMs=0");
         bool networkTarget = NetworkLocation.IsNetwork(target);
         bool Cancelled() => OperationCenter.IsCancellationRequested(status);
 
@@ -199,6 +201,7 @@ public static partial class ShellCopyService
             }
         }
         preflightListings.Clear();
+        AppLog.Write("file-operation", $"kind=Copy phase=preflight-end id={status:N} conflicts={existing.Count} elapsedMs={preflightTiming.ElapsedMilliseconds}");
         OperationDecision decision = existing.Count == 0 ? OperationDecision.Proceed
             : OperationCenter.Confirm(status, new("CopyConflictPrompt", "OperationReplace", existing.Keys.ToArray(), CanSkip: true,
                 Items: publish.Where(item => !skipped.Contains(item.Staged) && existing.ContainsKey(item.Target))
@@ -486,8 +489,10 @@ public static partial class ShellCopyService
         try
         {
             if (OperationCenter.IsCancellationRequested(status)) return false;
+            var transferTiming = System.Diagnostics.Stopwatch.StartNew();
+            AppLog.Write("file-operation", $"kind=Copy engine=RoboSharp phase=start-begin count={job.Files.Count} id={status:N} elapsedMs=0");
             var copy = command.StartAsync();
-            AppLog.Write("file-operation", $"kind=Copy engine=RoboSharp count={job.Files.Count} id={status:N}");
+            AppLog.Write("file-operation", $"kind=Copy engine=RoboSharp phase=start-returned count={job.Files.Count} id={status:N} elapsedMs={transferTiming.ElapsedMilliseconds}");
             bool stopRequested = false;
             while (!copy.IsCompleted)
             {
@@ -510,7 +515,7 @@ public static partial class ShellCopyService
             if (!errors.IsEmpty || exitCode is null or < 0 or >= 8)
                 throw new IOException(errors.TryPeek(out string? error) ? error : $"Robocopy 終了コード: {exitCode}");
             progress(job.Files.Sum(file => file.Length));
-            AppLog.Write("file-operation", $"kind=Copy engine=RoboSharp phase=transferred id={status:N}");
+            AppLog.Write("file-operation", $"kind=Copy engine=RoboSharp phase=transferred id={status:N} elapsedMs={transferTiming.ElapsedMilliseconds}");
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

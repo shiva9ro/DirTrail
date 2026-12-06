@@ -15,12 +15,13 @@ public sealed partial class MainWindow
         try
         {
             _tray ??= new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this),
-                () => DispatcherQueue.TryEnqueue(() => QueueExternalOpen(null)),
+                QueueTrayOpen,
                 () => DispatcherQueue.TryEnqueue(async () => { _forceExit = true; await CloseOrBackgroundAsync(); }));
             if (!_tray.Show()) return false;
             SaveSession();
             SaveWindowPlacement();
             _background = true;
+            StopTrayRestoreRendering();
             ++_previewVersion;
             _previewKey = null;
             SharedPreview.Clear();
@@ -41,11 +42,16 @@ public sealed partial class MainWindow
         if (_background)
         {
             _background = false;
+            _trayRestore?.Log("show-start");
             AppWindow.Show();
+            _trayRestore?.Log("show-end");
             ShellProperties.SetOwnedWindowsVisible(WinRT.Interop.WindowNative.GetWindowHandle(this), true);
             _statusTimer.Start();
-            LeftPane.ResumeFromBackground();
-            RightPane.ResumeFromBackground();
+            _trayRestore?.Log("left-list-start");
+            var left = LeftPane.ResumeFromBackground();
+            _trayRestore?.Log("right-list-start");
+            var right = RightPane.ResumeFromBackground();
+            if (_trayRestore is { } measurement) _ = ObserveTrayListsAsync(measurement, left, right);
             UpdatePreview();
             AppLog.Write("lifetime", "resumed");
         }

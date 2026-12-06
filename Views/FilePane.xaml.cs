@@ -466,11 +466,11 @@ public sealed partial class FilePane : UserControl
         if (_pendingStartupPath is { } path) NavigateTo(path);
     }
 
-    private void LoadDirectory(string path, bool addHistory = true)
+    private Task<bool> LoadDirectory(string path, bool addHistory = true)
     {
-        if (_switchingTabs) return;
+        if (_switchingTabs) return Task.FromResult(false);
         if (addHistory) CloseRecycleBin();
-        _ = LoadDirectoryAsync(path, addHistory ? NavigationKind.Navigate : NavigationKind.Refresh);
+        return LoadDirectoryAsync(path, addHistory ? NavigationKind.Navigate : NavigationKind.Refresh);
     }
 
     private async Task<bool> LoadDirectoryAsync(string path, NavigationKind kind, bool background = false, bool resumeTab = false,
@@ -758,11 +758,15 @@ public sealed partial class FilePane : UserControl
         if (!string.IsNullOrEmpty(_currentPath) && Path.GetDirectoryName(_currentPath) is { Length: > 0 } parent)
             LoadDirectory(parent);
     }
-    public void RefreshLocation()
+    public void RefreshLocation() => _ = RefreshLocationAsync();
+
+    private Task RefreshLocationAsync()
     {
-        if (IsRecycleBinOpen) { _ = RunRecycleAsync(); return; }
-        if (_pendingStartupPath is { } pending) { LoadDirectory(pending); return; }
-        if (!string.IsNullOrEmpty(_currentPath)) { StopDirectoryWatching(); LoadDirectory(_currentPath, false); }
+        if (IsRecycleBinOpen) return RunRecycleAsync();
+        if (_pendingStartupPath is { } pending) return LoadDirectory(pending);
+        if (string.IsNullOrEmpty(_currentPath)) return Task.CompletedTask;
+        StopDirectoryWatching();
+        return LoadDirectory(_currentPath, false);
     }
     public void FocusAddress()
     {
@@ -1132,9 +1136,9 @@ public sealed partial class FilePane : UserControl
                 string? portable = PortableLocation.IsPortable(SessionPath) &&
                     string.Equals(input, PortableDeviceService.DisplayAddress(SessionPath), StringComparison.Ordinal)
                     ? SessionPath : PortableDeviceService.ResolveDisplayAddress(input);
-                if (portable is not null) { LoadDirectory(portable); return; }
+                if (portable is not null) { _ = LoadDirectory(portable); return; }
                 if (AddressCommandHandler is not null && await AddressCommandHandler(input)) return;
-                LoadDirectory(input);
+                _ = LoadDirectory(input);
             }
             catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("NavigateFailed"), UiText.ErrorMessage(ex.Message), ex); }
         }

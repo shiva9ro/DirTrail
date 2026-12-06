@@ -110,7 +110,7 @@ public sealed partial class MainWindow
                 }
                 try
                 {
-                    var service = new ZoxideService(ZoxideExecutable());
+                    var service = new ZoxideService(ZoxideExecutable(), PowerShellZoxideProfile.DataDirectory);
                     if (zoxideOnly)
                     {
                         scored = await service.QueryScoredAsync(locationCancellation.Token);

@@ -62,6 +62,14 @@ public static class VisitHistoryChecks
         Check(bounded.Visits.Count == VisitHistory.Capacity, "Retention bound missing");
         Check(Flatten(VisitHistory.Build(bounded.Visits)).Count(n => n.Visit != null) == 100, "Recent display bound missing");
         Check(Flatten(VisitHistory.Build(bounded.Visits, @"load\10")).Any(n => n.Path == @"C:\load\10"), "Search did not include older stored visits");
+        await reloaded.RemoveManyAsync(new[] { a, b, @"C:\external-only" });
+        Check(!reloaded.Visits.Any(v => v.Path.Equals(a, StringComparison.OrdinalIgnoreCase) || v.Path == b), "Batch removal failed");
+        var cleaned = new VisitHistory(file);
+        await cleaned.LoadAsync();
+        Check(cleaned.IsHidden(a.ToUpperInvariant()) && cleaned.IsHidden(@"C:\external-only"), "External history suppression not persisted");
+        Check(cleaned.Visits.Any(v => v.Path == c), "Batch removal changed a sibling");
+        await cleaned.RecordAsync(a);
+        Check(!cleaned.IsHidden(a) && cleaned.IsHidden(b), "Revisit must restore only the visited location");
         Console.WriteLine("PASS: compressed branches, visited ancestors, deep paths, UNC/drive roots, search, deduplication, concurrent writes, persistence, expansion, removal, corruption protection, retention.");
     }
 }

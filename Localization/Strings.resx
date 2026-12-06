@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+﻿<?xml version='1.0' encoding='utf-8'?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -496,9 +496,9 @@ Text: {0}</value></data>
   <data name="LogRetention" xml:space="preserve"><value>Log retention (1–90 days)</value></data>
   <data name="DetailedLogs" xml:space="preserve"><value>Record detailed logs (tree, drag and drop, icons and focus)</value></data>
   <data name="LogPrivacy" xml:space="preserve"><value>Logs are stored on this device. They contain paths and errors, but not file contents.</value></data>
-  <data name="OpenLogs" xml:space="preserve"><value>Close Settings and open the logs folder</value></data>
-  <data name="OpenLogsHelp" xml:space="preserve"><value>Settings are saved before the logs folder opens.</value></data>
-  <data name="SettingsAutoSave" xml:space="preserve"><value>Changes are saved automatically. Text entries, such as executable paths, are saved when you leave the field.</value></data>
+  <data name="OpenLogs" xml:space="preserve"><value>Open the logs folder</value></data>
+  <data name="OpenLogsHelp" xml:space="preserve"><value>Open the log folder in Explorer.</value></data>
+  <data name="SettingsAutoSave" xml:space="preserve"><value>Ordinary settings save automatically. Text and numbers commit when you leave the field. Settings with an Apply button require that button.</value></data>
   <data name="SettingsCategories" xml:space="preserve"><value>Settings categories</value></data>
   <data name="DiscardSettings" xml:space="preserve"><value>Discard unsaved changes and close</value></data>
   <data name="ClearCompleted" xml:space="preserve"><value>Clear completed</value></data>
@@ -530,11 +530,11 @@ Destination: </value></data>
   <data name="SearchAllocationSummary" xml:space="preserve"><value>Text {0} / Folder discovery, Office and PDF {1}</value></data>
   <data name="SearchParallelHelp" xml:space="preserve"><value>The search parallelism limit applies to name and full-text searches. Higher values can increase memory and network usage. The allocations below apply while rg is running.</value></data>
   <data name="HistoryRetentionHelp" xml:space="preserve"><value>Reducing the limit removes the oldest entries. The sidebar shows up to 100 entries; search uses all retained history. Exclusions apply to future visits and records sent to zoxide.</value></data>
-  <data name="ZoxideSharing" xml:space="preserve"><value>Jump to folders with z and share history with PowerShell</value></data>
-  <data name="ZoxideLegacyRead" xml:space="preserve"><value>Previous setting: show PowerShell locations only. Turn sharing on and then off to disable it.</value></data>
-  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>Previous setting: record DirTrail visits only. Turn sharing on and then off to disable it.</value></data>
+  <data name="ZoxideSharing" xml:space="preserve"><value>Share folder history with zoxide</value></data>
+  <data name="ZoxideLegacyRead" xml:space="preserve"><value>Legacy setting: only reading suggestions is enabled. Use the button below to turn it off.</value></data>
+  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>Legacy setting: only sending visits is enabled. Use the button below to turn it off.</value></data>
   <data name="ZoxideSharingTip" xml:space="preserve"><value>Enter zi in the address bar to see candidates. After opening another folder, use z followed by the folder name to return.</value></data>
-  <data name="ZoxideHelp" xml:space="preserve"><value>Folders visited in PowerShell appear in DirTrail history. Folder visits recorded by DirTrail are available to PowerShell. DirTrail sets this up when you open PowerShell from the app.</value></data>
+  <data name="ZoxideHelp" xml:space="preserve"><value>With history sharing on, DirTrail configures zoxide when it launches PowerShell. Sharing is enabled here; opening PowerShell is optional, for verification. For PowerShell 7 opened from Start or other launchers, use the Terminal settings.</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-Zip appears in the Windows classic menu; apps such as Office PDF Binder appear in the Windows 11 menu.</value></data>
   <data name="LegacyUnknown" xml:space="preserve"><value>Classic menu item (name unavailable)</value></data>
   <data name="AddDynamicCommands" xml:space="preserve"><value>Add an action from the current selection</value></data>
@@ -598,7 +598,7 @@ Destination: </value></data>
   <data name="Importing" xml:space="preserve"><value>Importing…</value></data>
   <data name="NoNewFolders" xml:space="preserve"><value>No new folders to add.</value></data>
   <data name="ImportFailed" xml:space="preserve"><value>Import failed: </value></data>
-  <data name="ExportFavorites" xml:space="preserve"><value>Add to Explorer…</value></data>
+  <data name="ExportFavorites" xml:space="preserve"><value>Choose favorites to add to Explorer</value></data>
   <data name="SelectExportFavorites" xml:space="preserve"><value>Select folders to add to Explorer Quick access</value></data>
   <data name="ExportFavoritesTitle" xml:space="preserve"><value>Favorites to add to Explorer</value></data>
   <data name="AddSelectedFolders" xml:space="preserve"><value>Add selected folders</value></data>
@@ -1043,4 +1043,51 @@ Modified: {2}</value></data>
   <data name="OperationAfterRename" xml:space="preserve"><value>After</value></data>
   <data name="OperationIncomingFile" xml:space="preserve"><value>Source</value></data>
   <data name="OperationExistingFile" xml:space="preserve"><value>Existing item</value></data>
+  <data name="ZoxideProfileEnable" xml:space="preserve"><value>Enable zoxide in PowerShell 7</value></data>
+  <data name="ZoxideProfileDisable" xml:space="preserve"><value>Remove PowerShell 7 integration</value></data>
+  <data name="ZoxideProfileUpdated" xml:space="preserve"><value>PowerShell profile updated. Open a new PowerShell session.</value></data>
+  <data name="SettingsAllPanes" xml:space="preserve"><value>Entire application</value></data>
+  <data name="SettingsLeftPane" xml:space="preserve"><value>Applies only to the active pane (currently: left)</value></data>
+  <data name="SettingsRightPane" xml:space="preserve"><value>Applies only to the active pane (currently: right)</value></data>
+  <data name="SettingsAdvanced" xml:space="preserve"><value>Advanced settings</value></data>
+  <data name="SettingsHistoryRecording" xml:space="preserve"><value>History recording</value></data>
+  <data name="SettingsHistoryCleanup" xml:space="preserve"><value>History cleanup</value></data>
+  <data name="SettingsHistoryDependency" xml:space="preserve"><value>History recording is off: visits are not sent to zoxide. Existing zoxide history is still displayed.</value></data>
+  <data name="SettingsDisableLegacySharing" xml:space="preserve"><value>Turn off legacy one-way sharing</value></data>
+  <data name="SettingsGoTerminal" xml:space="preserve"><value>Configure zoxide for PowerShell 7 outside DirTrail</value></data>
+  <data name="SettingsGoHistory" xml:space="preserve"><value>Go to history sharing settings</value></data>
+  <data name="SettingsApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="SettingsExecutableSource" xml:space="preserve"><value>Executable source</value></data>
+  <data name="SettingsSelectedCount" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="SettingsSelectAll" xml:space="preserve"><value>Select all</value></data>
+  <data name="SettingsSelectNone" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="SettingsGeneralStartup" xml:space="preserve"><value>General &amp; startup</value></data>
+  <data name="SettingsSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="SettingsSaving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="SettingsUnsaved" xml:space="preserve"><value>Unsaved changes. Check fields that require Apply or contain errors.</value></data>
+  <data name="SettingsIntegerRange" xml:space="preserve"><value>Enter a whole number from {0} to {1}.</value></data>
+  <data name="SettingsTrimConfirmation" xml:space="preserve"><value>This limit will remove {0} oldest history entries. Actual folders will not be deleted.</value></data>
+  <data name="SettingsBrowse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="SettingsPowerShellZoxide" xml:space="preserve"><value>Enable zoxide in PowerShell 7 opened outside DirTrail</value></data>
+  <data name="SettingsPowerShellZoxideHelp" xml:space="preserve"><value>Configures zoxide for PowerShell 7 opened from Start, Windows Terminal, or other launchers outside DirTrail. Applies to newly opened PowerShell 7 sessions, not Windows PowerShell 5.1. Turning this off removes only startup configuration added by DirTrail.</value></data>
+  <data name="SettingsOpenPowerShell" xml:space="preserve"><value>Open PowerShell from DirTrail to verify</value></data>
+  <data name="SettingsScanHistory" xml:space="preserve"><value>Check for missing history locations…</value></data>
+  <data name="SettingsMissingHistory" xml:space="preserve"><value>History entries proposed for removal</value></data>
+  <data name="SettingsRemoveSelectedHistory" xml:space="preserve"><value>Remove selected history entries</value></data>
+  <data name="SettingsHistoryScanHelp" xml:space="preserve"><value>Checks up to 1,000 entries and lists removal candidates. Unavailable drives or shares, access errors and timeouts are retained. Canceling preserves checked candidates. Actual folders are not deleted.</value></data>
+  <data name="SettingsHistoryScanResult" xml:space="preserve"><value>Checked {0} / {1}; {2} removal candidates; {3} unresolved</value></data>
+  <data name="SettingsHistoryRemoved" xml:space="preserve"><value>Removed {0} history entries.</value></data>
+  <data name="SettingsRemoveHistoryBranch" xml:space="preserve"><value>Remove this location and descendants from history…</value></data>
+  <data name="SettingsRemoveHistoryConfirm" xml:space="preserve"><value>Remove {0} history entries at or below this location. Actual folders are not deleted. Visiting again records the location again.</value></data>
+  <data name="SettingsRemoveSharedHistory" xml:space="preserve"><value>Also remove from shared zoxide history (affects PowerShell suggestions)</value></data>
+  <data name="SettingsShowHidden" xml:space="preserve"><value>Show hidden files (both panes)</value></data>
+  <data name="SettingsShowSystem" xml:space="preserve"><value>Show system files (both panes)</value></data>
+  <data name="SettingsPaneVisibilityMixed" xml:space="preserve"><value>The panes currently have different visibility settings. Changes here apply to both panes.</value></data>
+  <data name="SettingsPaneVisibilityShared" xml:space="preserve"><value>Changes here apply to both the left and right panes.</value></data>
+  <data name="SettingsWaitForOperation" xml:space="preserve"><value>A settings operation is in progress. Wait for it to finish before closing.</value></data>
+  <data name="SidebarOpenOtherPane" xml:space="preserve"><value>Open in the other pane</value></data>
+  <data name="SidebarOpenExplorer" xml:space="preserve"><value>Open in Explorer</value></data>
+  <data name="SidebarDeleteFolder" xml:space="preserve"><value>Delete the actual folder…</value></data>
+  <data name="TabMoveFailed" xml:space="preserve"><value>Could not move the tab</value></data>
+  <data name="HistoryLocalRemovalHelp" xml:space="preserve"><value>Unless shared-history removal is selected, zoxide data is retained and hidden in DirTrail. Locations visited again in DirTrail are recorded again.</value></data>
 </root>

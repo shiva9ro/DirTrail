@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $files = @('Models/NavigationHistory.cs', 'Models/FileItem.cs', 'Services/FileSystemService.cs', 'Services/DirectoryWork.cs', 'Services/NetworkShares.cs')
 $parts = foreach ($file in $files) {
     $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot "../$file") -Raw
@@ -22,6 +22,10 @@ public static class Checks {
         history.Navigate("B", "C");
         if (history.BackTarget != "B" || history.BackTarget != "B") throw new Exception("Peek mutated history.");
         if (history.Back("C") != "B" || history.ForwardTarget != "C") throw new Exception("Back failed.");
+        var moved = history.Clone();
+        if (moved.BackTarget != history.BackTarget || moved.ForwardTarget != "C") throw new Exception("Tab clone lost history");
+        if (moved.Forward("B") != "C" || history.ForwardTarget != "C") throw new Exception("Tab histories share mutable stacks");
+        if (moved.Back("C") != "B" || moved.Back("B") != "A") throw new Exception("Tab clone reversed stack order");
         history.Navigate("B", "B");
         if (history.ForwardTarget != "C") throw new Exception("Refresh cleared forward history.");
         if (history.Forward("B") != "C") throw new Exception("Forward failed.");

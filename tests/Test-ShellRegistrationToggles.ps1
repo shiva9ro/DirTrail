@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $id = [guid]::NewGuid().ToString('N')
 $testKey = 'Software\DirTrail\Tests\' + $id
 $testFolder = Join-Path $env:USERPROFILE ('Downloads/DirTrail-RegistrationTest-' + $id)
@@ -14,7 +14,18 @@ $launcher = $launcher.Replace('Path.Combine(Path.GetDirectoryName(SearchTools.Us
 $start = $launcher.IndexOf('    private static string PrepareLauncher()')
 $end = $launcher.IndexOf('    private static void WriteRecoveryState', $start)
 $launcher = $launcher.Substring(0,$start) + '    private static string PrepareLauncher() => @"C:\DirTrail-Test\DirTrail.FolderLauncher.exe";' + "`n" + $launcher.Substring($end)
-$parts = @($source,$open,$launcher) | ForEach-Object { 'namespace DirTrail.Services {' + $_.Replace('Software\Classes\Directory',"$testKey\Directory").Replace('namespace DirTrail.Services;','') + '}' }
+$registry = Get-Content "$PSScriptRoot/../Services/ShellRegistration.Registry.cs" -Raw
+$start = $registry.IndexOf('    private static void RunRegistryImport')
+$end = $registry.IndexOf('    private static void VerifyRegistryChanges', $start)
+$registry = $registry.Substring(0,$start) + @"
+    private static void RunRegistryImport(string path)
+    {
+        using var process = System.Diagnostics.Process.Start("reg.exe", "import \"" + path + "\"");
+        process!.WaitForExit();
+        if (process.ExitCode != 0) throw new System.InvalidOperationException("Test registry import failed.");
+    }
+"@ + "`n" + $registry.Substring($end)
+$parts = @($source,$open,$launcher,$registry) | ForEach-Object { 'namespace DirTrail.Services {' + $_.Replace('Software\Classes\Directory',"$testKey\Directory").Replace('namespace DirTrail.Services;','') + '}' }
 $checks = @'
 namespace Windows.ApplicationModel { public class Package { public static Package Current => new(); public Package Id => this; public string FamilyName => "DirTrail_TestFamily"; } }
 namespace DirTrail.Services {

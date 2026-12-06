@@ -136,6 +136,7 @@ public sealed partial class FolderTree : UserControl
     }
 
     public event EventHandler<string>? NavigateRequested;
+    internal Action<MenuFlyout, string>? AddLocationCommands { get; set; }
     public event EventHandler? RecycleBinRequested;
     internal Func<bool>? IsRecycleBinOpen { get; set; }
 
@@ -585,6 +586,8 @@ public sealed partial class FolderTree : UserControl
             return;
         }
         Add(UiText.Get("Open"), () => NavigateRequested?.Invoke(this, path));
+        AddLocationCommands?.Invoke(menu, path);
+        menu.Items.Add(new MenuFlyoutSeparator());
         if (entry.Kind == "favorite")
         {
             Add(UiText.Get("RemoveFavorite"), () => SaveFavorites(_favorites.Where(p => !SamePath(p, path)).ToList()));

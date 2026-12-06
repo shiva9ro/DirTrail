@@ -17,6 +17,10 @@ public static class MenuChecks
             !System.Linq.Enumerable.SequenceEqual(restored.PinnedLegacyVerbs, prefs.PinnedLegacyVerbs))
             throw new Exception("Menu persistence failed");
         var defaultOrder = ContextMenuLayout.Parse(null);
+        foreach (string verb in new[] { "DELETE", "Rename", "cut", "paste", "copy", "copyaspath", "properties", "format", "eject", "" })
+            if (ContextMenuLayout.IsSidebarExtension(verb)) throw new Exception($"Standard sidebar action leaked: {verb}");
+        foreach (string verb in new[] { "SevenZipCompressToZip", "OpenFileLocation", "session-command:42" })
+            if (!ContextMenuLayout.IsSidebarExtension(verb)) throw new Exception($"Shell extension lost: {verb}");
         if (defaultOrder.Length != 15 || !defaultOrder.Take(2).SequenceEqual(new[] { "open", "open-with" }))
             throw new Exception("Default menu must place Open with after Open");
         if (ContextMenuLayout.Parse("").Length != 0) throw new Exception("Empty selection ignored");

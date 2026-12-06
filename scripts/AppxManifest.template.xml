@@ -1,17 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
- xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
- IgnorableNamespaces="com desktop4 desktop5 virtualization uap uap5 rescap">
+ IgnorableNamespaces="com desktop4 desktop5 uap uap5 rescap">
  <Identity Name="placeholder" Publisher="CN=ribra" Version="1.0.0.0" ProcessorArchitecture="arm64"/>
- <Properties><DisplayName>DirTrail</DisplayName><PublisherDisplayName>ribra</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo><virtualization:RegistryWriteVirtualization><virtualization:ExcludedKeys>
-    <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Classes\Directory\shell</virtualization:ExcludedKey>
-    </virtualization:ExcludedKeys></virtualization:RegistryWriteVirtualization></Properties>
+ <Properties><DisplayName>DirTrail</DisplayName><PublisherDisplayName>ribra</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
  <Dependencies>
    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
    <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.5.1.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
@@ -39,5 +36,5 @@
         </uap5:Extension>
       </Extensions>
       </Application></Applications>
- <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/></Capabilities>
+ <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
 </Package>

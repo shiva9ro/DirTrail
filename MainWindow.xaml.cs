@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -42,6 +42,7 @@ public sealed partial class MainWindow : Window
         caption.ButtonPressedBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(255, 70, 70, 70);
         caption.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
         LeftPane.FavoriteRequested += (_, path) => SharedTree.AddFavoritePath(path);
+        SharedTree.AddLocationCommands = (menu, path) => ActivePane.AddSidebarCommands(menu, path);
         RightPane.FavoriteRequested += (_, path) => SharedTree.AddFavoritePath(path);
         LeftPane.TabsChanged += (_, _) => SaveSession();
         RightPane.TabsChanged += (_, _) => SaveSession();
@@ -65,6 +66,7 @@ public sealed partial class MainWindow : Window
         _sessionEndMonitor = new Services.SessionEndMonitor(LeftPane.OwnerWindowHandle, OnSessionEnd);
         _resizeBorder = new Services.WindowResizeBorder(LeftPane.OwnerWindowHandle);
         _resizeBorder.DevicesChanged = () => DispatcherQueue.TryEnqueue(() => SharedTree.NotifyDrivesChanged());
+        _resizeBorder.MinimizedSizeChanged = ObserveRestoreSize;
         LeftPane.FilesCopied += RefreshCopiedLocation;
         RightPane.FilesCopied += RefreshCopiedLocation;
         LeftPane.RevealInTreeRequested += (_, _) => { Activate(true); SharedTree.RevealCurrentPlace(); };
@@ -123,8 +125,10 @@ public sealed partial class MainWindow : Window
     {
         if (args.WindowActivationState != WindowActivationState.Deactivated)
         {
-            _ = SharedTree.RefreshDrivesAsync();
-            if (_sessionReady && _preferences.ZoxideEnabled) _ = RefreshZoxideHistoryAsync();
+            long restoreId = ObserveRestoreActivation();
+            MeasureRestoreRefresh(restoreId, "drives", SharedTree.RefreshDrivesAsync);
+            if (_sessionReady && _preferences.ZoxideEnabled)
+                MeasureRestoreRefresh(restoreId, "zoxide", RefreshZoxideHistoryAsync);
         }
         // Explicit diagnostic mode keeps the native test window out of normal startup.
         if (_oleDiagnostic is not null) return;
@@ -149,6 +153,9 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        _forceCloseSettings?.Invoke();
+        CompositionTarget.Rendering -= RestoreRendering;
+        StopTrayRestoreRendering();
         ++_previewVersion; SharedPreview.Clear();
         Services.ShellProperties.Shutdown();
         _sessionEndMonitor?.Dispose();

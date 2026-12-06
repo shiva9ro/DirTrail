@@ -16,6 +16,16 @@ public sealed partial class FolderTree
     private Task<bool> _historyReady = Task.FromResult(false);
     private bool _rebuildingHistory;
     private bool _historyDirty = true;
+    internal int HistoryTrimCount(int limit) => Math.Max(0, _visitHistory.Visits.Count - limit);
+    internal string[] HistoryPaths => CombinedHistory.Select(v => v.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    internal Func<string[], Task>? RemoveSharedHistory { get; set; }
+    internal async Task RemoveHistoryAsync(string[] paths, bool shared)
+    {
+        if (shared && RemoveSharedHistory is not null) await RemoveSharedHistory(paths);
+        await _visitHistory.RemoveManyAsync(paths);
+        _historyDirty = true;
+        RebuildHistory();
+    }
     internal async Task ConfigureHistoryAsync(int limit)
     {
         _visitHistory.RetentionLimit = Math.Clamp(limit, 100, 10000);
@@ -32,10 +42,10 @@ public sealed partial class FolderTree
     private string[] _externalHistory = Array.Empty<string>();
     private IEnumerable<FolderVisit> CombinedHistory => _visitHistory.Visits.Concat(_externalHistory
         .Where(path => !_visitHistory.Visits.Any(v => string.Equals(v.Path, path, StringComparison.OrdinalIgnoreCase)))
-        .Select(path => new FolderVisit(path, DateTimeOffset.MinValue, 0)));
+        .Select(path => new FolderVisit(path, DateTimeOffset.MinValue, 0))).Where(v => !_visitHistory.IsHidden(v.Path));
     internal void SetExternalHistory(string[] paths)
     {
-        _externalHistory = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _externalHistory = paths.Select(VisitHistory.Normalize).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         _historyDirty = true;
         RebuildHistory();
     }
@@ -312,6 +322,8 @@ public sealed partial class FolderTree
         var open = new MenuFlyoutItem { Text = UiText.Get("Open") };
         open.Click += (_, _) => NavigateRequested?.Invoke(this, branch.Path);
         menu.Items.Add(open);
+        AddLocationCommands?.Invoke(menu, branch.Path);
+        menu.Items.Add(new MenuFlyoutSeparator());
         var favorite = new MenuFlyoutItem { Text = UiText.Get("AddFavorite") };
         favorite.Click += (_, _) => AddFavorite(branch.Path);
         menu.Items.Add(favorite);
@@ -324,16 +336,39 @@ public sealed partial class FolderTree
             parents.Items.Add(item);
         }
         if (parents.Items.Count > 0) menu.Items.Add(parents);
-        if (branch.Visit is { Count: > 0 })
+        if (branch.Visit is not null)
         {
             var remove = new MenuFlyoutItem { Text = UiText.Get("RemoveHistory") };
             remove.Click += async (_, _) =>
             {
-                try { await _visitHistory.RemoveAsync(branch.Path); RebuildHistory(); }
+                try { await RemoveHistoryAsync(new[] { branch.Path }, false); }
                 catch (Exception ex) { HistoryError(ex); }
             };
             menu.Items.Add(remove);
         }
+        var removeBranch = new MenuFlyoutItem { Text = UiText.Get("SettingsRemoveHistoryBranch") };
+        removeBranch.Click += (_, _) =>
+        {
+            string[] paths = HistoryPaths.Where(path => HistoryCleanup.IsWithin(path, branch.Path)).ToArray();
+            var confirmation = new Flyout();
+            var body = new StackPanel { Spacing = 8, MaxWidth = 360 };
+            body.Children.Add(new TextBlock { Text = UiText.Format("SettingsRemoveHistoryConfirm", paths.Length), TextWrapping = TextWrapping.Wrap });
+            var shared = new CheckBox { Content = new TextBlock { Text = UiText.Get("SettingsRemoveSharedHistory"), TextWrapping = TextWrapping.Wrap } };
+            body.Children.Add(shared);
+            body.Children.Add(new TextBlock { Text = UiText.Get("HistoryLocalRemovalHelp"), TextWrapping = TextWrapping.Wrap });
+            var result = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var execute = new Button { Content = UiText.Get("RemoveHistory") };
+            execute.Click += async (_, _) =>
+            {
+                execute.IsEnabled = shared.IsEnabled = false;
+                try { await RemoveHistoryAsync(paths, shared.IsChecked == true); confirmation.Hide(); }
+                catch (Exception ex) { result.Text = UiText.ErrorMessage(ex.Message); }
+                finally { execute.IsEnabled = shared.IsEnabled = true; }
+            };
+            body.Children.Add(execute); body.Children.Add(result); confirmation.Content = body;
+            confirmation.ShowAt(element);
+        };
+        menu.Items.Add(removeBranch);
         menu.ShowAt(element, e.GetPosition(element));
         e.Handled = true;
     }

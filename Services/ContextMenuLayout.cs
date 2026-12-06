@@ -30,6 +30,11 @@ internal static class ContextMenuLayout
         !verb.StartsWith("session-command:", StringComparison.OrdinalIgnoreCase) &&
         verb.ToLowerInvariant() is not ("open" or "cut" or "copy" or "paste" or "rename" or "delete" or "properties" or "copyaspath");
 
+    internal static bool IsSidebarExtension(string verb) => !string.IsNullOrWhiteSpace(verb) &&
+        verb.ToLowerInvariant() is not ("open" or "opennew" or "opennewwindow" or "opennewtab" or
+        "cut" or "copy" or "paste" or "pastelink" or "rename" or "delete" or "properties" or "copyaspath" or
+        "link" or "pintohome" or "unpinfromhome" or "pintostartscreen" or "eject" or "format");
+
     // Known verbs can supply a label that is independent of the current selection.
     internal static string? LegacyPinLabelKey(string verb) => verb.ToLowerInvariant() switch
     {

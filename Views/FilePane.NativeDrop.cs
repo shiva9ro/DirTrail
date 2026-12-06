@@ -52,6 +52,38 @@ public sealed partial class FilePane
         return _currentPath;
     }
 
+    internal async System.Threading.Tasks.Task<bool> ReceiveLocalDropAsync(string[] paths, string destination, uint effect)
+    {
+        if (_copyInProgress || paths.Length == 0 || effect is not (1 or 2)) return false;
+        // Keep the existing portable-device path; only filesystem drops use the new await.
+        if (PortableLocation.IsPortable(destination) || paths.Any(PortableLocation.IsPortable))
+            return ReceiveNativeDrop(paths, destination, effect);
+        bool move = effect == 2;
+        try
+        {
+            Activated?.Invoke(this, EventArgs.Empty);
+            OleFileReceiver.Log($"LocalOperation pane={Name} destination={destination} count={paths.Length} move={move}");
+            bool completed = move
+                ? await ShellCopyService.MoveAsync(paths, destination, OwnerWindowHandle)
+                : await ShellCopyService.CopyAsync(paths, destination, OwnerWindowHandle);
+            OleFileReceiver.Log($"OperationResult pane={Name} destination={destination} completed={completed} move={move}");
+            return completed;
+        }
+        catch (Exception ex)
+        {
+            OleFileReceiver.Log("Operation " + ex);
+            OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
+            return false;
+        }
+        finally
+        {
+            FilesCopied?.Invoke(this, destination);
+            if (move)
+                foreach (var parent in paths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+                    FilesCopied?.Invoke(this, parent);
+        }
+    }
+
     internal bool ReceiveNativeDrop(string[] paths, string destination, uint effect)
     {
         if (_copyInProgress || paths.Length == 0 || effect is not (1 or 2)) return false;

@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+﻿<?xml version='1.0' encoding='utf-8'?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -496,9 +496,9 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="LogRetention" xml:space="preserve"><value>ログの保持日数（1～90日）</value></data>
   <data name="DetailedLogs" xml:space="preserve"><value>詳細ログを記録する（ツリー・D&amp;D・アイコン・フォーカス診断）</value></data>
   <data name="LogPrivacy" xml:space="preserve"><value>ログは端末内に保存されます。ファイルの内容は記録しませんが、操作したパスとエラー情報を含みます。</value></data>
-  <data name="OpenLogs" xml:space="preserve"><value>設定を閉じてログフォルダーを開く</value></data>
-  <data name="OpenLogsHelp" xml:space="preserve"><value>設定を保存してからログフォルダーを開きます。</value></data>
-  <data name="SettingsAutoSave" xml:space="preserve"><value>変更は自動保存されます。実行ファイルなどの入力は入力欄を離れると確定します。</value></data>
+  <data name="OpenLogs" xml:space="preserve"><value>ログフォルダーを開く</value></data>
+  <data name="OpenLogsHelp" xml:space="preserve"><value>ログの保存先をExplorerで開きます。</value></data>
+  <data name="SettingsAutoSave" xml:space="preserve"><value>通常の設定は自動保存されます。文字・数値は入力欄を離れると確定します。「適用」がある項目はボタンで確定します。</value></data>
   <data name="SettingsCategories" xml:space="preserve"><value>設定カテゴリ</value></data>
   <data name="DiscardSettings" xml:space="preserve"><value>未保存の変更を破棄して閉じる</value></data>
   <data name="ClearCompleted" xml:space="preserve"><value>完了分を消去</value></data>
@@ -530,11 +530,11 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="SearchAllocationSummary" xml:space="preserve"><value>テキスト {0} ／ フォルダー列挙・Office・PDF {1}</value></data>
   <data name="SearchParallelHelp" xml:space="preserve"><value>検索の並列度は、名前検索と全文検索の両方に適用されます。値が大きいほど、メモリや通信の負荷が上がることがあります。以下の配分はrgの実行中に適用されます。</value></data>
   <data name="HistoryRetentionHelp" xml:space="preserve"><value>保持件数を減らすと古い履歴から削除します。左側は最大100件を表示し、検索は保持している履歴が対象です。記録対象外は今後の訪問記録とzoxideへの送信に適用します。</value></data>
-  <data name="ZoxideSharing" xml:space="preserve"><value>z でフォルダーに移動し、PowerShell と履歴を共有する</value></data>
-  <data name="ZoxideLegacyRead" xml:space="preserve"><value>以前の設定を引き継ぎ、候補の表示だけが有効です。解除するには共有をオンにしてからオフにします。</value></data>
-  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>以前の設定を引き継ぎ、訪問先の記録だけが有効です。解除するには共有をオンにしてからオフにします。</value></data>
+  <data name="ZoxideSharing" xml:space="preserve"><value>zoxideとフォルダー履歴を共有する</value></data>
+  <data name="ZoxideLegacyRead" xml:space="preserve"><value>以前の設定を引き継ぎ、候補の表示だけが有効です。下のボタンで直接解除できます。</value></data>
+  <data name="ZoxideLegacyWrite" xml:space="preserve"><value>以前の設定を引き継ぎ、訪問先の送信だけが有効です。下のボタンで直接解除できます。</value></data>
   <data name="ZoxideSharingTip" xml:space="preserve"><value>アドレスバーで zi と入力すると候補が開きます。別のフォルダーに移動したあと、z フォルダー名 で戻れます。</value></data>
-  <data name="ZoxideHelp" xml:space="preserve"><value>PowerShell で移動したフォルダーが DirTrail の履歴に表示され、DirTrail が記録した訪問先は PowerShell からも開けます。DirTrail から PowerShell を開くと自動で使えるようになります。</value></data>
+  <data name="ZoxideHelp" xml:space="preserve"><value>履歴共有をオンにすると、DirTrailから開くPowerShellには起動時にzoxideを設定します。共有設定はこの画面で有効になり、確認のためにPowerShellを開く必要はありません。スタートメニュー等から開く通常のPowerShell 7にも設定する場合は「ターミナル」の設定を使います。</value></data>
   <data name="ShellMenuHelp" xml:space="preserve"><value>7-ZipはWindowsの旧メニュー、Office PDF BinderなどはWindows 11のメニューに表示されます。</value></data>
   <data name="LegacyUnknown" xml:space="preserve"><value>旧メニューの項目（名前未取得）</value></data>
   <data name="AddDynamicCommands" xml:space="preserve"><value>選択中の項目から操作を追加</value></data>
@@ -598,7 +598,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="Importing" xml:space="preserve"><value>取り込み中…</value></data>
   <data name="NoNewFolders" xml:space="preserve"><value>新しく追加するフォルダーはありません。</value></data>
   <data name="ImportFailed" xml:space="preserve"><value>取り込めませんでした：</value></data>
-  <data name="ExportFavorites" xml:space="preserve"><value>Explorerに追加する…</value></data>
+  <data name="ExportFavorites" xml:space="preserve"><value>Explorerに追加するお気に入りを選ぶ</value></data>
   <data name="SelectExportFavorites" xml:space="preserve"><value>Explorerのクイックアクセスに追加するフォルダーを選択</value></data>
   <data name="ExportFavoritesTitle" xml:space="preserve"><value>Explorerに追加するお気に入り</value></data>
   <data name="AddSelectedFolders" xml:space="preserve"><value>選択したフォルダーを追加</value></data>
@@ -1043,4 +1043,51 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="OperationAfterRename" xml:space="preserve"><value>変更後</value></data>
   <data name="OperationIncomingFile" xml:space="preserve"><value>コピー・移動元</value></data>
   <data name="OperationExistingFile" xml:space="preserve"><value>既存の項目</value></data>
+  <data name="ZoxideProfileEnable" xml:space="preserve"><value>PowerShell 7でzoxideを有効にする</value></data>
+  <data name="ZoxideProfileDisable" xml:space="preserve"><value>PowerShell 7連携を解除する</value></data>
+  <data name="ZoxideProfileUpdated" xml:space="preserve"><value>プロファイルを更新しました。新しくPowerShellを開いてください。</value></data>
+  <data name="SettingsAllPanes" xml:space="preserve"><value>アプリ全体</value></data>
+  <data name="SettingsLeftPane" xml:space="preserve"><value>操作中のペインだけに適用（現在：左）</value></data>
+  <data name="SettingsRightPane" xml:space="preserve"><value>操作中のペインだけに適用（現在：右）</value></data>
+  <data name="SettingsAdvanced" xml:space="preserve"><value>詳細設定</value></data>
+  <data name="SettingsHistoryRecording" xml:space="preserve"><value>履歴の記録</value></data>
+  <data name="SettingsHistoryCleanup" xml:space="preserve"><value>履歴の整理</value></data>
+  <data name="SettingsHistoryDependency" xml:space="preserve"><value>履歴の記録がオフのため、訪問先はzoxideへ送信しません。zoxideの履歴は引き続き表示します。</value></data>
+  <data name="SettingsDisableLegacySharing" xml:space="preserve"><value>以前の片方向共有を解除する</value></data>
+  <data name="SettingsGoTerminal" xml:space="preserve"><value>通常のPowerShell 7のzoxide設定へ</value></data>
+  <data name="SettingsGoHistory" xml:space="preserve"><value>履歴の共有設定へ</value></data>
+  <data name="SettingsApply" xml:space="preserve"><value>適用</value></data>
+  <data name="SettingsExecutableSource" xml:space="preserve"><value>実行ファイルの指定方法</value></data>
+  <data name="SettingsSelectedCount" xml:space="preserve"><value>{0}件選択</value></data>
+  <data name="SettingsSelectAll" xml:space="preserve"><value>すべて選択</value></data>
+  <data name="SettingsSelectNone" xml:space="preserve"><value>選択を解除</value></data>
+  <data name="SettingsGeneralStartup" xml:space="preserve"><value>一般・起動</value></data>
+  <data name="SettingsSaved" xml:space="preserve"><value>保存済み</value></data>
+  <data name="SettingsSaving" xml:space="preserve"><value>保存中…</value></data>
+  <data name="SettingsUnsaved" xml:space="preserve"><value>未保存の変更があります。適用が必要な項目や入力エラーを確認してください。</value></data>
+  <data name="SettingsIntegerRange" xml:space="preserve"><value>{0}～{1}の整数を入力してください。</value></data>
+  <data name="SettingsTrimConfirmation" xml:space="preserve"><value>保持件数の変更により、古い履歴を{0}件削除します。実際のフォルダーは削除しません。</value></data>
+  <data name="SettingsBrowse" xml:space="preserve"><value>参照…</value></data>
+  <data name="SettingsPowerShellZoxide" xml:space="preserve"><value>通常のPowerShell 7でもzoxideを有効にする</value></data>
+  <data name="SettingsPowerShellZoxideHelp" xml:space="preserve"><value>スタートメニューやWindows Terminalなど、DirTrail以外から開くPowerShell 7にもzoxideを設定します。新しく開くPowerShell 7で有効になります。Windows PowerShell 5.1は対象外です。オフにするとDirTrailが追加した起動設定だけを解除します。</value></data>
+  <data name="SettingsOpenPowerShell" xml:space="preserve"><value>DirTrailからPowerShellを開いて確認</value></data>
+  <data name="SettingsScanHistory" xml:space="preserve"><value>存在しない履歴を確認…</value></data>
+  <data name="SettingsMissingHistory" xml:space="preserve"><value>削除候補の履歴</value></data>
+  <data name="SettingsRemoveSelectedHistory" xml:space="preserve"><value>選択した履歴を削除</value></data>
+  <data name="SettingsHistoryScanHelp" xml:space="preserve"><value>最大1000件を確認し、削除候補を表示します。未接続のドライブ・共有、アクセス拒否、応答のない場所は削除せず保留します。中止しても確認済みの候補は残ります。実フォルダーは削除しません。</value></data>
+  <data name="SettingsHistoryScanResult" xml:space="preserve"><value>{0} / {1}件確認、削除候補{2}件、判定保留{3}件</value></data>
+  <data name="SettingsHistoryRemoved" xml:space="preserve"><value>履歴を{0}件削除しました。</value></data>
+  <data name="SettingsRemoveHistoryBranch" xml:space="preserve"><value>この場所以下を履歴から削除…</value></data>
+  <data name="SettingsRemoveHistoryConfirm" xml:space="preserve"><value>この場所以下の履歴を{0}件削除します。実フォルダーは削除しません。再訪問すると再び記録されます。</value></data>
+  <data name="SettingsRemoveSharedHistory" xml:space="preserve"><value>zoxideの共有履歴からも削除（PowerShellの候補にも反映）</value></data>
+  <data name="SettingsShowHidden" xml:space="preserve"><value>隠しファイルを表示する（左右共通）</value></data>
+  <data name="SettingsShowSystem" xml:space="preserve"><value>システムファイルを表示する（左右共通）</value></data>
+  <data name="SettingsPaneVisibilityMixed" xml:space="preserve"><value>現在は左右で表示状態が異なります。ここで変更すると両ペインに適用します。</value></data>
+  <data name="SettingsPaneVisibilityShared" xml:space="preserve"><value>この画面での変更は、左と右の両ペインに適用します。</value></data>
+  <data name="SettingsWaitForOperation" xml:space="preserve"><value>設定の処理中です。完了してから閉じてください。</value></data>
+  <data name="SidebarOpenOtherPane" xml:space="preserve"><value>反対のペインで開く</value></data>
+  <data name="SidebarOpenExplorer" xml:space="preserve"><value>Explorerで開く</value></data>
+  <data name="SidebarDeleteFolder" xml:space="preserve"><value>実フォルダーを削除…</value></data>
+  <data name="TabMoveFailed" xml:space="preserve"><value>タブを移動できませんでした</value></data>
+  <data name="HistoryLocalRemovalHelp" xml:space="preserve"><value>共有履歴からの削除を選ばない場合、zoxideのデータは残し、DirTrailで非表示にします。DirTrailで再訪問した場所は再び記録されます。</value></data>
 </root>

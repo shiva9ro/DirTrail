@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -72,14 +73,14 @@ internal static partial class ShellRegistration
         return new(menu, ours ? "DirTrail" : "その他（Windows側の設定）");
     }
 
-    private static void SaveDefault(RegistryKey root)
+    private static void SaveDefault(RegistryKey? root)
     {
         if (File.Exists(Backup)) return;
-        bool present = root.GetValueNames().Contains("");
-        if (present && root.GetValueKind("") is not (RegistryValueKind.String or RegistryValueKind.ExpandString))
+        bool present = root?.GetValueNames().Contains("") == true;
+        if (present && root!.GetValueKind("") is not (RegistryValueKind.String or RegistryValueKind.ExpandString))
             throw new InvalidOperationException("既存の既定設定を安全に保存できません。");
-        var old = new DefaultBackup(present, (string?)root.GetValue("", null, RegistryValueOptions.DoNotExpandEnvironmentNames),
-            present ? root.GetValueKind("") : RegistryValueKind.String);
+        var old = new DefaultBackup(present, (string?)root?.GetValue("", null, RegistryValueOptions.DoNotExpandEnvironmentNames),
+            present ? root!.GetValueKind("") : RegistryValueKind.String);
         Directory.CreateDirectory(Path.GetDirectoryName(Backup)!);
         using var stream = new FileStream(Backup, FileMode.CreateNew, FileAccess.Write);
         JsonSerializer.Serialize(stream, old);
@@ -95,34 +96,51 @@ internal static partial class ShellRegistration
 
     public static void SetDefaultEnabled(bool enabled)
     {
-        using var root = Registry.CurrentUser.CreateSubKey(ShellKey);
+        using var root = Registry.CurrentUser.OpenSubKey(ShellKey);
+        var changes = new List<RegistryChange>();
         if (enabled)
         {
             string exe = PrepareLauncher();
+            bool hadBackup = File.Exists(Backup);
+            bool hadOpenBackup = File.Exists(OpenBackup);
             SaveDefault(root);
-            RegisterOpenCommands(exe);
-            // The standard open verb is independent of our optional context menu.
-            root.SetValue("", "open");
+            RegisterOpenCommands(exe, changes);
+            changes.Add(new(ShellKey, "", new(true, "open", RegistryValueKind.String)));
+            try
+            {
+                ApplyRegistryChanges(changes);
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                if (!hadBackup && !hadOpenBackup)
+                {
+                    File.Delete(Backup);
+                    File.Delete(OpenBackup);
+                    RemoveLauncherState();
+                }
+                throw;
+            }
+            VerifyRegistryChanges(changes);
         }
         else
         {
-            string? current = root.GetValue("") as string;
-            bool ours = ReadStatus().Default == "DirTrail";
-            bool restore = ours && (current == "open" || current == Verb);
-            DefaultBackup? old = null;
+            string? current = root?.GetValue("") as string;
+            bool restore = ReadStatus().Default == "DirTrail" && (current == "open" || current == Verb);
             if (restore)
             {
                 if (!File.Exists(Backup)) throw new InvalidOperationException("復元用バックアップがないため、既定の登録を保持しました。");
-                old = JsonSerializer.Deserialize<DefaultBackup>(File.ReadAllText(Backup))
+                var old = JsonSerializer.Deserialize<DefaultBackup>(File.ReadAllText(Backup))
                     ?? throw new InvalidDataException("復元用バックアップを読み取れません。");
+                changes.Add(new(ShellKey, "", new(old.Present && old.Value != Verb, old.Value, old.Kind)));
             }
-            RestoreOpenCommands();
-            if (old is not null)
+            PlanOpenCommandRestore(changes);
+            if (changes.Count > 0)
             {
-                if (old.Present && old.Value != Verb) root.SetValue("", old.Value ?? "", old.Kind);
-                else root.DeleteValue("", false);
+                ApplyRegistryChanges(changes);
+                VerifyRegistryChanges(changes);
             }
-            if (File.Exists(Backup)) File.Delete(Backup);
+            File.Delete(OpenBackup);
+            File.Delete(Backup);
             RemoveLauncherState();
         }
         SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);

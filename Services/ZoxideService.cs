@@ -52,6 +52,12 @@ internal sealed class ZoxideService
         await RunAsync(new[] { "add", "--", path }, token, false);
     }
 
+    public async Task RemoveAsync(string path, CancellationToken token = default)
+    {
+        if (!Path.IsPathFullyQualified(path)) throw new ArgumentException("Absolute path required.");
+        await RunAsync(new[] { "remove", "--", path }, token, false);
+    }
+
     public async Task<string?> ResolveAsync(string[] words, string current, CancellationToken token = default)
     {
         var args = new List<string> { "query", "--exclude", current, "--" };

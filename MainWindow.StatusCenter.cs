@@ -20,6 +20,9 @@ public sealed partial class MainWindow
     private Flyout? _statusFlyout;
     private ContentDialog? _operationDialog;
     private OperationPrompt? _displayedOperationPrompt;
+    private OperationPrompt? _confirmationTimingPrompt;
+    private readonly System.Diagnostics.Stopwatch _confirmationTiming = new();
+    private int _confirmationRetries;
     private bool _statusClosed;
     private Button? _statusClear;
     private ScrollViewer? _statusScroll;
@@ -61,13 +64,13 @@ public sealed partial class MainWindow
         if (_statusScroll is not null) _statusScroll.Content = null;
         _statusScroll = new ScrollViewer { Content = _statusRows, MaxHeight = Math.Max(100, Math.Min(420, WindowRoot.XamlRoot.Size.Height - 180)),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        AutomationProperties.SetAutomationId(_statusScroll, "StatusCenter.Operations");
         content.Children.Add(_statusScroll);
         var clear = new Button { Content = UiText.Get("ClearCompleted"), FontSize = 12, Padding = new Thickness(8, 4, 8, 4) };
+        AutomationProperties.SetAutomationId(clear, "StatusCenter.ClearCompleted");
         _statusClear = clear;
-        AutomationProperties.SetAutomationId(_statusScroll, "StatusCenter.Operations");
         clear.Click += (_, _) => { OperationCenter.ClearCompleted(); RefreshStatusCenter(force: true); };
         Grid.SetColumn(clear, 1); header.Children.Add(clear);
-        AutomationProperties.SetAutomationId(clear, "StatusCenter.ClearCompleted");
         flyout.Content = content;
         _statusFlyout = flyout;
         flyout.Closed += (_, _) =>
@@ -85,8 +88,23 @@ public sealed partial class MainWindow
     private async void ShowOperationConfirmation(OperationSnapshot item)
     {
         if (WindowRoot.XamlRoot is not { } root || item.Prompt is not { } prompt) return;
+        if (!ReferenceEquals(_confirmationTimingPrompt, prompt))
+        {
+            _confirmationTimingPrompt = prompt;
+            _confirmationTiming.Restart();
+            _confirmationRetries = 0;
+            AppLog.Write("operation-confirmation", $"id={item.Id:N} phase=ui-build-begin elapsedMs=0");
+        }
         using var iconCancellation = new System.Threading.CancellationTokenSource();
         var dialog = BuildOperationDialog(prompt, root, iconCancellation.Token);
+        dialog.Opened += (_, _) => AppLog.Write("operation-confirmation",
+            $"id={item.Id:N} phase=opened retries={_confirmationRetries} elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
+        dialog.PrimaryButtonClick += (_, _) => AppLog.Write("operation-confirmation",
+            $"id={item.Id:N} phase=button decision=Proceed elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
+        dialog.SecondaryButtonClick += (_, _) => AppLog.Write("operation-confirmation",
+            $"id={item.Id:N} phase=button decision=Skip elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
+        dialog.CloseButtonClick += (_, _) => AppLog.Write("operation-confirmation",
+            $"id={item.Id:N} phase=button decision=Cancel elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
         _operationDialog = dialog;
         _displayedOperationPrompt = prompt;
         _statusFlyout?.Hide();
@@ -94,25 +112,36 @@ public sealed partial class MainWindow
         bool retry = false;
         try
         {
+            if (_confirmationRetries == 0)
+                AppLog.Write("operation-confirmation", $"id={item.Id:N} phase=show-begin elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
             decision = (await dialog.ShowAsync()) switch
             {
                 ContentDialogResult.Primary => OperationDecision.Proceed,
                 ContentDialogResult.Secondary => OperationDecision.Skip,
                 _ => OperationDecision.Cancel
             };
+            AppLog.Write("operation-confirmation", $"id={item.Id:N} phase=show-ended decision={decision} retries={_confirmationRetries} elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
         }
         catch (Exception ex) when (ex.HResult is unchecked((int)0x8000000E) or unchecked((int)0x80000019))
         {
             // Another app dialog on this XamlRoot is still open. Retry on the next tick.
             retry = true;
+            _confirmationRetries++;
+            // Sample persistent dialog contention instead of logging every timer tick.
+            if (_confirmationRetries == 1 || _confirmationRetries % 40 == 0)
+                AppLog.Write("operation-confirmation", $"id={item.Id:N} phase=show-retry retries={_confirmationRetries} elapsedMs={_confirmationTiming.ElapsedMilliseconds}", ex);
         }
-        catch (Exception ex) { AppLog.Write("operation-confirmation", item.Title, ex); }
+        catch (Exception ex) { AppLog.Write("operation-confirmation", $"id={item.Id:N} phase=show-failed elapsedMs={_confirmationTiming.ElapsedMilliseconds}", ex); }
         finally
         {
             iconCancellation.Cancel();
             _operationDialog = null;
             _displayedOperationPrompt = null;
-            if (!retry) OperationCenter.Decide(item.Id, decision, prompt);
+            if (!retry)
+            {
+                OperationCenter.Decide(item.Id, decision, prompt);
+                _confirmationTimingPrompt = null;
+            }
         }
     }
 
@@ -208,6 +237,13 @@ public sealed partial class MainWindow
                 ToolTipService.SetToolTip(card.Dismiss, UiText.Get("DismissResult"));
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card.Dismiss, UiText.Get("DismissResult"));
                 var id = item.Id;
+                string cardId = $"StatusCenter.Operation.{id:N}";
+                AutomationProperties.SetAutomationId(card.Root, cardId);
+                AutomationProperties.SetAutomationId(card.Title, $"{cardId}.Title");
+                AutomationProperties.SetAutomationId(card.State, $"{cardId}.State");
+                AutomationProperties.SetAutomationId(card.Detail, $"{cardId}.Details");
+                AutomationProperties.SetAutomationId(card.Cancel, $"{cardId}.Cancel");
+                AutomationProperties.SetAutomationId(card.Dismiss, $"{cardId}.Dismiss");
                 card.Cancel.Click += (_, _) =>
                 {
                     OperationCenter.Decide(id, OperationDecision.Cancel);
@@ -219,6 +255,7 @@ public sealed partial class MainWindow
                 card.Detail.Visibility = Visibility.Collapsed;
                 var details = card.Detail;
                 var toggle = new Button { Content = UiText.Get("ShowDetails"), FontSize = 12, Padding = new Thickness(6, 2, 6, 2), HorizontalAlignment = HorizontalAlignment.Left };
+                AutomationProperties.SetAutomationId(toggle, $"{cardId}.ToggleDetails");
                 toggle.Click += (_, _) => {
                     bool expand = details.Visibility == Visibility.Collapsed;
                     details.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
@@ -237,13 +274,6 @@ public sealed partial class MainWindow
                 : UiText.StateLabel(item.State) + (item.Active && item.Percent is { } percent ? $" · {percent:0}%" : "");
             if (!item.Active && item.Issues?.Length > 0)
                 card.State.Text += " · " + UiText.Format("OperationDetailCount", item.Issues.Length);
-                string cardId = $"StatusCenter.Operation.{id:N}";
-                AutomationProperties.SetAutomationId(card.Root, cardId);
-                AutomationProperties.SetAutomationId(card.Title, $"{cardId}.Title");
-                AutomationProperties.SetAutomationId(card.State, $"{cardId}.State");
-                AutomationProperties.SetAutomationId(card.Detail, $"{cardId}.Details");
-                AutomationProperties.SetAutomationId(card.Cancel, $"{cardId}.Cancel");
-                AutomationProperties.SetAutomationId(card.Dismiss, $"{cardId}.Dismiss");
             if (item.State == "中断" && item.CompletedItems > 0)
                 card.State.Text += " · " + UiText.Format("OperationItemsCompleted", item.CompletedItems);
             string color = item.Active ? "AccentFillColorDefaultBrush" : item.HasProblems ? "SystemFillColorCriticalBrush"
@@ -255,7 +285,6 @@ public sealed partial class MainWindow
             card.IconBackground.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[backgroundColor];
             bool isWaiting = item.State == "待機中";
             card.Icon.Glyph = isWaiting ? "\uE823" : item.Active ? "\uE895" : item.HasProblems ? "\uE7BA"
-                AutomationProperties.SetAutomationId(toggle, $"{cardId}.ToggleDetails");
                 : item.State == "完了" ? "\uE73E" : item.Title switch
                 {
                     "コピー" => "\uE8C8",

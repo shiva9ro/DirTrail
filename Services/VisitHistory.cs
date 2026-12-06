@@ -33,6 +33,7 @@ internal sealed class VisitHistory
     public sealed class Document
     {
         public List<FolderVisit> Visits { get; set; } = new();
+        public List<string> HiddenPaths { get; set; } = new();
         public Dictionary<string, bool> Expansion { get; set; } = new();
     }
     private readonly string _file;
@@ -41,6 +42,7 @@ internal sealed class VisitHistory
     private bool _loaded;
     public VisitHistory(string file) => _file = file;
     public IReadOnlyList<FolderVisit> Visits => _data.Visits;
+    public bool IsHidden(string path) => _data.HiddenPaths.Contains(path, StringComparer.OrdinalIgnoreCase);
     public bool IsExpanded(string path) => !_data.Expansion.TryGetValue(path, out bool expanded) || expanded;
 
     public static string Normalize(string path)
@@ -71,6 +73,7 @@ internal sealed class VisitHistory
                     catch (ArgumentException) { }
                 }
                 _data = new Document { Visits = visits.Values.OrderByDescending(v => v.LastVisited).Take(10000).ToList(),
+                    HiddenPaths = document.HiddenPaths ?? new(),
                     Expansion = new Dictionary<string, bool>(document.Expansion ?? new(), StringComparer.OrdinalIgnoreCase) };
             }
             _loaded = true;
@@ -81,6 +84,7 @@ internal sealed class VisitHistory
     public Task RecordAsync(string path) => ChangeAsync(copy =>
     {
         path = Normalize(path);
+        copy.HiddenPaths.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         var old = copy.Visits.FirstOrDefault(v => string.Equals(v.Path, path, StringComparison.OrdinalIgnoreCase));
         copy.Visits.RemoveAll(v => string.Equals(v.Path, path, StringComparison.OrdinalIgnoreCase));
         copy.Visits.Insert(0, new FolderVisit(path, DateTimeOffset.UtcNow, (old?.Count ?? 0) + 1));
@@ -89,6 +93,13 @@ internal sealed class VisitHistory
 
     public Task RemoveAsync(string path) => ChangeAsync(copy =>
         copy.Visits.RemoveAll(v => string.Equals(v.Path, path, StringComparison.OrdinalIgnoreCase)));
+
+    public Task RemoveManyAsync(IEnumerable<string> paths) => ChangeAsync(copy =>
+    {
+        var removed = paths.Select(Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        copy.Visits.RemoveAll(v => removed.Contains(v.Path));
+        copy.HiddenPaths = copy.HiddenPaths.Concat(removed).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    });
 
     public Task SetExpandedAsync(string path, bool expanded) => ChangeAsync(copy => copy.Expansion[path] = expanded);
     public Task SetExpansionsAsync(IReadOnlyDictionary<string, bool> states) => ChangeAsync(copy =>
@@ -103,6 +114,7 @@ internal sealed class VisitHistory
         try
         {
             var copy = new Document { Visits = _data.Visits.ToList(),
+                HiddenPaths = _data.HiddenPaths.ToList(),
                 Expansion = new Dictionary<string, bool>(_data.Expansion, StringComparer.OrdinalIgnoreCase) };
             change(copy);
             // Discard obsolete expansion state, including paths removed by retention.

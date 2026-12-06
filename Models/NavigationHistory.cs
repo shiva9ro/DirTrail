@@ -10,6 +10,14 @@ public class NavigationHistory
     public string? BackTarget => _back.TryPeek(out var path) ? path : null;
     public string? ForwardTarget => _forward.TryPeek(out var path) ? path : null;
 
+    internal NavigationHistory Clone()
+    {
+        var copy = new NavigationHistory();
+        foreach (string path in System.Linq.Enumerable.Reverse(_back)) copy._back.Push(path);
+        foreach (string path in System.Linq.Enumerable.Reverse(_forward)) copy._forward.Push(path);
+        return copy;
+    }
+
     public void Navigate(string currentPath, string newPath)
     {
         if (string.Equals(currentPath, newPath, StringComparison.OrdinalIgnoreCase)) return;

@@ -193,6 +193,7 @@
     <ShellCommandPlatform Condition="'$(ShellCommandPlatform)' == ''">$(Platform)</ShellCommandPlatform>
   </PropertyGroup>
   <ItemGroup Condition="'$(BuildPackagedShellCommand)' == 'true'">
+    <Content Include="scripts\Set-PowerShellZoxide.ps1" Link="Set-PowerShellZoxide.ps1" TargetPath="Set-PowerShellZoxide.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="scripts\Cleanup-FolderLauncher.ps1" Link="Cleanup-FolderLauncher.ps1" TargetPath="Cleanup-FolderLauncher.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Native\FolderLauncher\bin\$(ShellCommandPlatform)\$(Configuration)\DirTrail.FolderLauncher.exe" Link="DirTrail.FolderLauncher.exe" TargetPath="DirTrail.FolderLauncher.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Native\ShellCommand\bin\$(ShellCommandPlatform)\$(Configuration)\DirTrail.ShellCommand.dll" Link="DirTrail.ShellCommand.dll" TargetPath="DirTrail.ShellCommand.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

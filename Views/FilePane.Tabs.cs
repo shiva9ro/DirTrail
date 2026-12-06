@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,7 +20,7 @@ public sealed partial class FilePane
         public NavigationKind ReadKind;
         public FileItem[]? Items;
         public string? Error;
-        public bool Closed;
+        public bool Closed, ResumeTransferredNavigation;
         public NavigationHistory History = new();
         public int View;
         public double ScrollOffset;
@@ -32,7 +32,7 @@ public sealed partial class FilePane
     }
     private TabViewItem? _activeTab;
     private bool _switchingTabs, _settingTabSelection;
-    internal bool IsTabSwitching => _switchingTabs;
+    internal bool IsTabSwitching => _switchingTabs || _tabTransferInProgress;
     internal event EventHandler? TabsChanged;
     private readonly System.Collections.Generic.Stack<PaneTabState> _closedTabs = new();
     private string TabDiagnostic(TabViewItem? tab) => tab?.Tag is PaneTabState state
@@ -44,6 +44,7 @@ public sealed partial class FilePane
     }
     private void InitializeTabs()
     {
+        InitializeTabDrag();
         _activeTab = new TabViewItem { Header = UiText.Get("Folder"), IsClosable = false, Tag = new PaneTabState { History = _history } };
         PaneTabs.TabItems.Add(_activeTab);
         ConfigureTabMenu(_activeTab);
@@ -125,7 +126,11 @@ public sealed partial class FilePane
         // Reuse an outstanding/completed request instead of enumerating again.
         if (next.Items is null || (next.Read.Current is { } pendingRead &&
             (!pendingRead.Completion.IsCompletedSuccessfully || next.HistoryApplied != pendingRead)))
-            _ = LoadDirectoryAsync(next.Path, next.Read.Current is null ? NavigationKind.Refresh : next.ReadKind, resumeTab: true);
+        {
+            var kind = next.ResumeTransferredNavigation ? next.ReadKind : next.Read.Current is null ? NavigationKind.Refresh : next.ReadKind;
+            next.ResumeTransferredNavigation = false;
+            _ = LoadDirectoryAsync(next.Path, kind, resumeTab: true);
+        }
         else
         {
             LoadingIndicator.IsActive = false; LoadingIndicator.Visibility = Visibility.Collapsed;

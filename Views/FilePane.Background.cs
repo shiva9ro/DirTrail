@@ -33,11 +33,11 @@ public sealed partial class FilePane
         LoadingIndicator.IsActive = false;
         LoadingIndicator.Visibility = Visibility.Collapsed;
     }
-    internal void ResumeFromBackground()
+    internal System.Threading.Tasks.Task ResumeFromBackground()
     {
-        if (!_backgroundSuspended) return;
+        if (!_backgroundSuspended) return System.Threading.Tasks.Task.CompletedTask;
         _backgroundSuspended = false;
         if (_activeTab?.Tag is PaneTabState state) _selectionAfterRefresh = state.Selection;
-        RefreshLocation();
+        return RefreshLocationAsync();
     }
 }

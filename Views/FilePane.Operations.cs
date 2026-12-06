@@ -29,12 +29,13 @@ public sealed partial class FilePane
             : Task.FromResult(Array.Empty<LegacyContextMenu.Entry>());
     }
 
-    private Func<Task>? AddLegacyMenuItems(MenuFlyout root, FileItem[] selection, Func<bool> isCurrent)
+    private Func<Task>? AddLegacyMenuItems(MenuFlyout root, FileItem[] selection, Func<bool> isCurrent, bool sidebar = false)
     {
         if (selection.Length == 0 || selection.Any(item => item.IsPortable || item.RecycleEntry is not null)) return null;
         var paths = selection.Select(item => item.FullPath).ToArray();
         Func<Task>? loadPins = null;
         var pinned = PinnedLegacyVerbs.Where(ContextMenuLayout.CanPinLegacyCommand).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (sidebar) pinned = pinned.Where(ContextMenuLayout.IsSidebarExtension).ToArray();
         if (pinned.Length > 0)
         {
             var menu = new MenuFlyoutSubItem { Text = UiText.Get("PinnedWindowsActions") };
@@ -45,6 +46,20 @@ public sealed partial class FilePane
         }
         if (ShowLegacyShellMenu)
         {
+            if (sidebar)
+            {
+                var extensions = new MenuFlyoutSubItem { Text = UiText.Get("OpenClassicMenu") };
+                var placeholder = new MenuFlyoutItem { Text = UiText.Get("Loading"), IsEnabled = false };
+                extensions.Items.Add(placeholder);
+                root.Items.Add(extensions);
+                var loadPinned = loadPins;
+                loadPins = async () =>
+                {
+                    if (loadPinned is not null) await loadPinned();
+                    await PopulatePinnedLegacyAsync(paths, Array.Empty<string>(), extensions, placeholder, isCurrent, root, allExtensions: true);
+                };
+                return loadPins;
+            }
             var native = new MenuFlyoutItem { Text = UiText.Get("OpenClassicMenu") };
             native.Click += async (_, _) => await ShowLegacyMenuAsync(paths);
             root.Items.Add(native);
@@ -57,7 +72,7 @@ public sealed partial class FilePane
         ContextMenuLayout.LegacyPinLabelKey(verb) is { } key ? UiText.Get(key) : verb;
 
     private async Task PopulatePinnedLegacyAsync(string[] paths, string[] pinned, MenuFlyoutSubItem menu,
-        MenuFlyoutItem placeholder, Func<bool> isCurrent, MenuFlyout rootMenu)
+        MenuFlyoutItem placeholder, Func<bool> isCurrent, MenuFlyout rootMenu, bool allExtensions = false)
     {
         if (!isCurrent()) return;
         LegacyContextMenu.Session? session = null;
@@ -74,6 +89,9 @@ public sealed partial class FilePane
                     activeSession.Dispose();
             };
             var entries = await session.EntriesAsync();
+            if (allExtensions)
+                pinned = entries.Where(entry => ContextMenuLayout.IsSidebarExtension(entry.Verb))
+                    .Select(entry => entry.Verb).ToArray();
             AppLog.Write("legacy-pinned", "available=" + string.Join(",", entries.Select(item => item.Verb)));
             if (!isCurrent()) { session.Dispose(); return; }
             int position = menu.Items.IndexOf(placeholder);
@@ -87,7 +105,7 @@ public sealed partial class FilePane
                 if (!inserted.Add(entry.Verb)) continue;
                 AppLog.Write("legacy-pinned", $"insert requested={verb} verb={entry.Verb} enabled={entry.Enabled}");
                 var item = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8A5", FontSize = 16 },
-                    Text = PinnedLegacyLabels.TryGetValue(verb, out var label) && !string.IsNullOrWhiteSpace(label)
+                    Text = allExtensions ? entry.Title : PinnedLegacyLabels.TryGetValue(verb, out var label) && !string.IsNullOrWhiteSpace(label)
                         ? label : DefaultLegacyPinLabel(verb),
                     IsEnabled = entry.Enabled && !_modernCommandRunning };
                 item.Click += async (_, _) =>

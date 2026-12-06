@@ -9,6 +9,7 @@ internal sealed class WindowResizeBorder : IDisposable
     private readonly SubclassProc _callback;
     private IntPtr _window;
     internal Action? DevicesChanged { get; set; }
+    internal Action<bool>? MinimizedSizeChanged { get; set; }
     private static readonly UIntPtr Id = new(0x4D465252);
 
     internal WindowResizeBorder(IntPtr window)
@@ -21,6 +22,11 @@ internal sealed class WindowResizeBorder : IDisposable
 
     private IntPtr Handle(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
+        // WM_SIZE: capture the transition before dispatching to WinUI.
+        if (message == 0x0005 && wParam.ToInt64() is 0 or 1 or 2)
+        {
+            try { MinimizedSizeChanged?.Invoke(wParam.ToInt64() == 1); } catch { }
+        }
         var result = DefSubclassProc(window, message, wParam, lParam);
         if (message == 0x0219 && (wParam.ToInt64() is 0x8000 or 0x8004 or 0x0007))
         {

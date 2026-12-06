@@ -176,8 +176,11 @@ public static partial class ShellCopyService
     {
         Guid status = statusId ?? OperationCenter.Begin(OperationTitle(kind), sources, destination);
         OperationCenter.Start(status);
+        var timing = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            if (kind == Operation.Copy)
+                AppLog.Write("file-operation", $"kind=Copy phase=begin id={status:N} count={sources.Length} elapsedMs=0");
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=execute id={status:N} source={System.Text.Json.JsonSerializer.Serialize(sources)} destination={destination}");
             bool success = !OperationCenter.IsCancellationRequested(status)
@@ -185,10 +188,14 @@ public static partial class ShellCopyService
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=returned id={status:N} success={success}");
             OperationCenter.Complete(status, success);
+            if (kind == Operation.Copy)
+                AppLog.Write("file-operation", $"kind=Copy phase=end id={status:N} success={success} elapsedMs={timing.ElapsedMilliseconds}");
             return success;
         }
         catch (Exception ex)
         {
+            if (kind == Operation.Copy)
+                AppLog.Write("file-operation", $"kind=Copy phase=error id={status:N} elapsedMs={timing.ElapsedMilliseconds}", ex);
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=failed id={status:N}", ex);
             OperationCenter.CompleteFailure(status, ex);

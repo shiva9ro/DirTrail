@@ -26,11 +26,6 @@ internal static partial class ShellRegistration
             throw new InvalidOperationException("既存のフォルダー起動設定を安全に保存できません。");
         return new(true, (string?)key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), kind);
     }
-    private static void RestoreValue(RegistryKey key, string name, SavedValue value)
-    {
-        if (value.Present) key.SetValue(name, value.Text ?? "", value.Kind);
-        else key.DeleteValue(name, false);
-    }
     private static OpenState ReadOpenState()
     {
         var state = JsonSerializer.Deserialize<OpenState>(File.ReadAllText(OpenBackup))
@@ -40,7 +35,7 @@ internal static partial class ShellRegistration
             throw new InvalidDataException("復元対象のキーが一致しません。");
         return state;
     }
-    private static void RegisterOpenCommands(string exe)
+    private static void RegisterOpenCommands(string exe, List<RegistryChange> changes)
     {
         string command = "\"" + exe + "\" --open \"%1\"";
         OpenState state;
@@ -63,34 +58,25 @@ internal static partial class ShellRegistration
         WriteRecoveryState(state, command);
         foreach (string path in OpenKeys)
         {
-            using var key = Registry.CurrentUser.CreateSubKey(path);
-            key.SetValue("", command);
-            // A nonempty inherited DelegateExecute bypasses the command string.
-            key.SetValue("DelegateExecute", "");
-            AppLog.Write("shell-registration", $"configured {path}");
+            changes.Add(new(path, "", new(true, command, RegistryValueKind.String)));
+            changes.Add(new(path, "DelegateExecute", new(true, "", RegistryValueKind.String)));
         }
     }
-    private static void RestoreOpenCommands()
+
+    private static void PlanOpenCommandRestore(List<RegistryChange> changes)
     {
         if (!File.Exists(OpenBackup)) return;
         var state = ReadOpenState();
         foreach (var entry in state.Entries)
         {
-            using (var key = Registry.CurrentUser.OpenSubKey(entry.Key, true))
-            {
-                if (key is null || !state.AppliedCommands.Contains(key.GetValue("") as string) ||
-                    key.GetValue("DelegateExecute") as string != "") continue;
-                RestoreValue(key, "", entry.Command);
-                RestoreValue(key, "DelegateExecute", entry.Delegate);
-            }
-            if (!entry.KeyExisted)
-            {
-                using var empty = Registry.CurrentUser.OpenSubKey(entry.Key);
-                bool remove = empty is not null && empty.ValueCount == 0 && empty.SubKeyCount == 0;
-                empty?.Close();
-                if (remove) Registry.CurrentUser.DeleteSubKey(entry.Key, false);
-            }
+            using var key = Registry.CurrentUser.OpenSubKey(entry.Key);
+            if (key is null || !state.AppliedCommands.Contains(key.GetValue("") as string) ||
+                key.GetValue("DelegateExecute") as string != "") continue;
+
+            bool deleteKey = !entry.KeyExisted && !entry.Command.Present && !entry.Delegate.Present &&
+                key.SubKeyCount == 0 && key.GetValueNames().All(name => name is "" or "DelegateExecute");
+            changes.Add(new(entry.Key, "", entry.Command, deleteKey));
+            if (!deleteKey) changes.Add(new(entry.Key, "DelegateExecute", entry.Delegate));
         }
-        File.Delete(OpenBackup);
     }
 }

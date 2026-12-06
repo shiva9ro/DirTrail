@@ -59,8 +59,21 @@ public sealed partial class MainWindow
             {
                 _localDragTimer.Stop();
                 HideDragVisual();
-                try { if (effect != 0) NativeDrop(point, _localDragPaths, keys, effect); }
-                finally { EndLocalDrag(); }
+                try
+                {
+                    if (effect != 0)
+                    {
+                        var target = LocateNativeDrop(point);
+                        if (target.Pane is not null && target.Destination is not null)
+                        {
+                            _nativeDropRunning = true;
+                            ClearNativeDropFeedback();
+                            // Internal drops have no OLE caller to return a synchronous effect to.
+                            await target.Pane.ReceiveLocalDropAsync(_localDragPaths, target.Destination, effect);
+                        }
+                    }
+                }
+                finally { _nativeDropRunning = false; EndLocalDrag(); }
                 return;
             }
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
