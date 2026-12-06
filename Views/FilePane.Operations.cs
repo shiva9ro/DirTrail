@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using DirTrail.Models;
@@ -527,6 +528,36 @@ public sealed partial class FilePane
         await BeginCreatedItemEditAsync(entry.FullPath, clearFilterOnSuccess: !fromSearchResults);
     }
 
+    private async void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_inlineEditor is not null || IsRecycleBinOpen ||
+            e.Key is not (VirtualKey.Enter or VirtualKey.Back)) return;
+
+        for (var source = e.OriginalSource as DependencyObject; source is not null && source != FileList;
+             source = VisualTreeHelper.GetParent(source))
+        {
+            if (source is ButtonBase or TextBox) return;
+        }
+
+        const CoreVirtualKeyStates down = CoreVirtualKeyStates.Down;
+        if ((InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & down) != 0 ||
+            (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & down) != 0) return;
+        bool control = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & down) != 0;
+
+        if (e.Key == VirtualKey.Back)
+        {
+            if (control) return;
+            e.Handled = true;
+            GoBack();
+            return;
+        }
+
+        e.Handled = true;
+        var entries = SelectedEntries();
+        if (!control) await OpenEntriesAsync(entries);
+        else if (entries is [{ IsDirectory: true } folder]) await AddTabAsync(folder.FullPath);
+    }
+
     private async void FileList_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_inlineEditor is not null) return;
@@ -569,7 +600,6 @@ public sealed partial class FilePane
         }
         else if (!control && !shift)
         {
-            if (e.Key == VirtualKey.Enter) { e.Handled = true; task = OpenEntriesAsync(SelectedEntries()); }
             if (e.Key == VirtualKey.Delete) { e.Handled = true; task = DeleteSelectedAsync(); }
             else if (e.Key == VirtualKey.F2) { e.Handled = true; task = RenameSelectedAsync(); }
         }
