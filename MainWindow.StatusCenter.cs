@@ -4,6 +4,7 @@ using System.Linq;
 using DirTrail.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
 
 namespace DirTrail;
 
@@ -63,8 +64,10 @@ public sealed partial class MainWindow
         content.Children.Add(_statusScroll);
         var clear = new Button { Content = UiText.Get("ClearCompleted"), FontSize = 12, Padding = new Thickness(8, 4, 8, 4) };
         _statusClear = clear;
+        AutomationProperties.SetAutomationId(_statusScroll, "StatusCenter.Operations");
         clear.Click += (_, _) => { OperationCenter.ClearCompleted(); RefreshStatusCenter(force: true); };
         Grid.SetColumn(clear, 1); header.Children.Add(clear);
+        AutomationProperties.SetAutomationId(clear, "StatusCenter.ClearCompleted");
         flyout.Content = content;
         _statusFlyout = flyout;
         flyout.Closed += (_, _) =>
@@ -234,6 +237,13 @@ public sealed partial class MainWindow
                 : UiText.StateLabel(item.State) + (item.Active && item.Percent is { } percent ? $" · {percent:0}%" : "");
             if (!item.Active && item.Issues?.Length > 0)
                 card.State.Text += " · " + UiText.Format("OperationDetailCount", item.Issues.Length);
+                string cardId = $"StatusCenter.Operation.{id:N}";
+                AutomationProperties.SetAutomationId(card.Root, cardId);
+                AutomationProperties.SetAutomationId(card.Title, $"{cardId}.Title");
+                AutomationProperties.SetAutomationId(card.State, $"{cardId}.State");
+                AutomationProperties.SetAutomationId(card.Detail, $"{cardId}.Details");
+                AutomationProperties.SetAutomationId(card.Cancel, $"{cardId}.Cancel");
+                AutomationProperties.SetAutomationId(card.Dismiss, $"{cardId}.Dismiss");
             if (item.State == "中断" && item.CompletedItems > 0)
                 card.State.Text += " · " + UiText.Format("OperationItemsCompleted", item.CompletedItems);
             string color = item.Active ? "AccentFillColorDefaultBrush" : item.HasProblems ? "SystemFillColorCriticalBrush"
@@ -245,6 +255,7 @@ public sealed partial class MainWindow
             card.IconBackground.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[backgroundColor];
             bool isWaiting = item.State == "待機中";
             card.Icon.Glyph = isWaiting ? "\uE823" : item.Active ? "\uE895" : item.HasProblems ? "\uE7BA"
+                AutomationProperties.SetAutomationId(toggle, $"{cardId}.ToggleDetails");
                 : item.State == "完了" ? "\uE73E" : item.Title switch
                 {
                     "コピー" => "\uE8C8",

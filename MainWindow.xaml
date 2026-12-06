@@ -49,7 +49,7 @@
                                 <AppBarButton Icon="Setting" Label="{loc:Text Key=Settings}" LabelPosition="Collapsed" ToolTipService.ToolTip="{loc:Text Key=Settings}" Click="Settings_Click"/>
 
                         </CommandBar>
-                        <Button x:Name="StatusCenterButton" Grid.Column="2" MinWidth="40" Height="40" Padding="2" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Text Key=Operations}" Click="StatusCenter_Click" VerticalAlignment="Center" ToolTipService.ToolTip="{loc:Text Key=OperationsTip}">
+                        <Button x:Name="StatusCenterButton" AutomationProperties.AutomationId="StatusCenterButton" Grid.Column="2" MinWidth="40" Height="40" Padding="2" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Text Key=Operations}" Click="StatusCenter_Click" VerticalAlignment="Center" ToolTipService.ToolTip="{loc:Text Key=OperationsTip}">
                             <Grid ColumnDefinitions="Auto,Auto">
                               <Grid Width="32" Height="32">
                                 <Border x:Name="StatusCenterResultCircle" CornerRadius="16" Visibility="Collapsed"/>
@@ -82,10 +82,10 @@
                 <primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"/></ControlTemplate></primitives:Thumb.Template>
             </primitives:Thumb>
             <Border x:Name="LeftBorder" Grid.Row="2" Grid.Column="2" BorderThickness="1" CornerRadius="8">
-                <views:FilePane x:Name="LeftPane"/>
+                <views:FilePane x:Name="LeftPane" AutomationProperties.AutomationId="Pane.Left"/>
             </Border>
             <Border x:Name="RightBorder" Grid.Row="2" Grid.Column="4" BorderThickness="1" CornerRadius="8">
-                <views:FilePane x:Name="RightPane"/>
+                <views:FilePane x:Name="RightPane" AutomationProperties.AutomationId="Pane.Right"/>
             </Border>
             <primitives:Thumb x:Name="PreviewSplitter" Grid.Row="2" Grid.Column="5" Visibility="Collapsed" Background="Transparent" Loaded="SidebarWidth_Loaded" DragDelta="PreviewWidth_Delta" DragCompleted="PreviewWidth_Completed" AutomationProperties.Name="{loc:Text Key=PreviewWidth}">
                 <primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"/></ControlTemplate></primitives:Thumb.Template>

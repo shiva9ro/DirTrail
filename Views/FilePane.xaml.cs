@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Data;
 using DirTrail.Models;
 using DirTrail.Services;
 using Windows.Storage;
@@ -115,8 +116,33 @@ public sealed partial class FilePane : UserControl
     private int _viewMode;
     private double PreviewSize => _viewMode switch { 2 => 48, 3 => 96, 4 => 160, _ => 24 };
 
+    private ItemAutomationIdConverter? _fileAutomationIds;
+
+    internal void InitializeAutomation()
+    {
+        string paneId = AutomationProperties.GetAutomationId(this);
+        AutomationProperties.SetAutomationId(FileList, $"{paneId}.FileList");
+        AutomationProperties.SetAutomationId(AddressCrumbs, $"{paneId}.AddressCrumbs");
+        AutomationProperties.SetAutomationId(EditAddressButton, $"{paneId}.EditAddress");
+        AutomationProperties.SetAutomationId(PathBox, $"{paneId}.AddressEditor");
+        _fileAutomationIds = new ItemAutomationIdConverter(path => ItemAutomationIdConverter.ForPath($"{paneId}.FileItem", path as string));
+    }
+
     private void FileList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        if (args.InRecycleQueue)
+        {
+            args.ItemContainer.ClearValue(AutomationProperties.AutomationIdProperty);
+            args.ItemContainer.ClearValue(AutomationProperties.NameProperty);
+        }
+        else if (args.Phase == 0 && args.Item is FileItem automationItem)
+        {
+            args.ItemContainer.SetBinding(AutomationProperties.AutomationIdProperty,
+                new Binding { Source = automationItem, Path = new PropertyPath(nameof(FileItem.FullPath)), Converter = _fileAutomationIds });
+            args.ItemContainer.SetBinding(AutomationProperties.NameProperty,
+                new Binding { Source = automationItem, Path = new PropertyPath(nameof(FileItem.DisplayName)) });
+        }
+
         if (AppLog.DetailedLogging)
             AppLog.Write("preview-detail", $"container pane={Name} recycle={args.InRecycleQueue} phase={args.Phase} item={(args.Item as FileItem)?.FullPath} root={args.ItemContainer.ContentTemplateRoot?.GetType().Name}");
         if (!args.InRecycleQueue && args.ItemContainer.ContentTemplateRoot is Grid { Name: "DetailsRow" } row)

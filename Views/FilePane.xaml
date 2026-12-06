@@ -102,7 +102,7 @@
             <Border Grid.Column="4" Background="Transparent" Tapped="AddressArea_Tapped" DoubleTapped="AddressArea_DoubleTapped">
                 <BreadcrumbBar x:Name="AddressCrumbs" FontSize="14" ItemClicked="AddressCrumb_Click" VerticalAlignment="Center" HorizontalAlignment="Left"/>
             </Border>
-<Button Grid.Column="5" Style="{StaticResource NavigationButton}" Click="EditAddress_Click" ToolTipService.ToolTip="{loc:Text Key=EditAddress}"><FontIcon Glyph="&#xE70F;" FontSize="14"/></Button>
+<Button x:Name="EditAddressButton" Grid.Column="5" Style="{StaticResource NavigationButton}" Click="EditAddress_Click" AutomationProperties.Name="{loc:Text Key=EditAddress}" ToolTipService.ToolTip="{loc:Text Key=EditAddress}"><FontIcon Glyph="&#xE70F;" FontSize="14"/></Button>
 <Button Grid.Column="6" Style="{StaticResource NavigationButton}" Click="ToggleFilter_Click" ToolTipService.ToolTip="{loc:Text Key=FilterTip}" AutomationProperties.Name="{loc:Text Key=Filter}"><FontIcon Glyph="&#xE71C;" FontSize="14"/></Button>
             <Button x:Name="ClosePaneButton" Grid.Column="7" Style="{StaticResource NavigationButton}"
                 Visibility="Collapsed" AllowFocusOnInteraction="False" Click="ClosePane_Click">
@@ -156,7 +156,7 @@
         </Border>
 
         <ListView
-            x:Name="FileList" ItemTemplate="{StaticResource DetailsTemplate}" ItemsPanel="{StaticResource RowsPanel}"
+            x:Name="FileList" AutomationProperties.Name="{loc:Text Key=List}" ItemTemplate="{StaticResource DetailsTemplate}" ItemsPanel="{StaticResource RowsPanel}"
             ItemContainerStyle="{StaticResource PaneListItemStyle}"
             ContainerContentChanging="FileList_ContainerContentChanging"
             Grid.Row="3" Padding="8,0,64,48" Background="Transparent"

@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LeftPane.InitializeAutomation();
+        RightPane.InitializeAutomation();
         InitializeStatusCenter();
         LeftPane.PreviewRequested += (_, _) => { Activate(true); SetPreviewVisible(true); };
         RightPane.PreviewRequested += (_, _) => { Activate(false); SetPreviewVisible(true); };

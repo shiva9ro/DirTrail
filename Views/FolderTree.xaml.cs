@@ -5,6 +5,9 @@ using System.Linq;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 using System.Threading.Tasks;
 using DirTrail.Services;
@@ -13,6 +16,44 @@ namespace DirTrail.Views;
 
 public sealed partial class FolderTree : UserControl
 {
+    private static readonly ItemAutomationIdConverter TreeItemAutomationIds = new(content => content switch
+    {
+        FolderEntry { Path: { Length: > 0 } path } entry => ItemAutomationIdConverter.ForPath($"Sidebar.Places.Item.{entry.Kind}", path),
+        FolderEntry { Kind: "recycle" } => "Sidebar.Places.Item.RecycleBin",
+        FolderEntry { Kind: "section" } entry => "Sidebar.Places.Item." + (entry.Name switch
+        {
+            "ホーム" => "Home",
+            "お気に入り" => "Favorites",
+            "ネットワーク" => "Network",
+            "PC" => "PC",
+            _ => ItemAutomationIdConverter.ForPath("Section", entry.Name)
+        }),
+        HistoryBranch branch => ItemAutomationIdConverter.ForPath("Sidebar.History.Item", branch.Path),
+        _ => ""
+    });
+
+    private void TreeItemContent_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: TreeViewNode node } content) return;
+        DependencyObject? parent = VisualTreeHelper.GetParent(content);
+        while (parent is not null && parent is not TreeViewItem)
+            parent = VisualTreeHelper.GetParent(parent);
+        if (parent is not TreeViewItem container) return;
+
+        string name = node.Content is HistoryBranch ? nameof(HistoryBranch.Name) : nameof(FolderEntry.DisplayName);
+        container.SetBinding(AutomationProperties.NameProperty, new Binding
+        {
+            Source = content,
+            Path = new PropertyPath($"DataContext.Content.{name}")
+        });
+        container.SetBinding(AutomationProperties.AutomationIdProperty, new Binding
+        {
+            Source = content,
+            Path = new PropertyPath("DataContext.Content"),
+            Converter = TreeItemAutomationIds
+        });
+    }
+
     private sealed class FolderEntry
     {
         public FolderEntry(string name, string? path = null, string kind = "folder")

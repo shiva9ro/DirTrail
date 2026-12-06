@@ -16,7 +16,9 @@ public class FileItem : INotifyPropertyChanged
             Attributes != value.Attributes || WpdObject != value.WpdObject;
         string sizeText = SizeText, modifiedText = ModifiedText, createdText = CreatedText, attributesText = AttributesText;
         bool renamed = Name != value.Name;
+        bool pathChanged = FullPath != value.FullPath;
         Name = value.Name; FullPath = value.FullPath;
+        if (pathChanged) Notify(nameof(FullPath));
         Size = value.Size; Modified = value.Modified; Created = value.Created; Attributes = value.Attributes;
         WpdObject = value.WpdObject;
         if (renamed) { Notify(nameof(Name)); Notify(nameof(DisplayName)); Notify(nameof(Type)); Notify(nameof(Extension)); }
