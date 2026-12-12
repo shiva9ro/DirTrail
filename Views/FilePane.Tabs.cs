@@ -150,10 +150,12 @@ public sealed partial class FilePane
         foreach (var tab in PaneTabs.TabItems.OfType<TabViewItem>())
             if (tab.Tag is PaneTabState state) { state.Read.Dispose(); state.HistoryApplied = null; }
     }
-    internal async Task AddTabAsync(string? path = null)
+    internal Task AddHomeTabAsync() =>
+        AddTabAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal async Task AddTabAsync(string path)
     {
         if (_copyInProgress || _switchingTabs || _inlineEditor is not null || _currentPath.Length == 0) return;
-        path ??= _currentPath;
         var state = new PaneTabState { Path = path, View = _viewMode, Sort = _sortColumn, Descending = _sortDescending,
             FilesOnly = FilesOnly, Hidden = ShowHidden, System = ShowSystem, Columns = new Services.FolderViewSettings().ColumnWidths, VisibleColumns = VisibleColumnSettings, DateGrouping = GroupByCreated };
         if (!Services.PortableLocation.IsPortable(path) && !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
@@ -197,7 +199,7 @@ public sealed partial class FilePane
     {
         foreach (TabViewItem tab in PaneTabs.TabItems) tab.IsClosable = PaneTabs.TabItems.Count > 1;
     }
-    private async void Tabs_Add(TabView sender, object args) => await AddTabAsync();
+    private async void Tabs_Add(TabView sender, object args) => await AddHomeTabAsync();
     private async void Tabs_Close(TabView sender, TabViewTabCloseRequestedEventArgs args) => await CloseTabAsync(args.Tab);
     private async void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {

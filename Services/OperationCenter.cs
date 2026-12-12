@@ -9,13 +9,30 @@ internal sealed record OperationSnapshot(Guid Id, string Title, string Source, s
     bool CanCancel = false, bool CancellationRequested = false, OperationPrompt? Prompt = null,
     OperationIssue[]? Issues = null, int CompletedItems = 0)
 {
+    internal bool HasFailureHeadline { get; init; }
     public bool Active => State is "待機中" or "準備中" or "処理中";
     public bool HasProblems => Issues?.Any(issue => issue.Kind != OperationIssueKind.UserSkipped) == true;
+    public bool HasUnreviewedProblems => Issues?.Any(issue => !issue.Reviewed && issue.Kind != OperationIssueKind.UserSkipped) == true;
 }
 internal enum OperationIssueKind { Failed, Unsupported, UserSkipped }
-internal sealed record OperationIssue(OperationIssueKind Kind, string Message);
+internal sealed record OperationIssue(OperationIssueKind Kind, string Message, int? ErrorCode = null, string? Path = null, bool Reviewed = false)
+{
+    internal string? ReasonKey => ErrorCode switch
+    {
+        unchecked((int)0x80070020) or -2144927705 or -2144927704 => "OperationReasonInUse",
+        unchecked((int)0x80070005) or -2144927711 or -2144927710 => "OperationReasonAccessDenied",
+        unchecked((int)0x80070002) or unchecked((int)0x80070003) => "OperationReasonMissing",
+        unchecked((int)0x80070070) or unchecked((int)0x80070027) => "OperationReasonDiskFull",
+        unchecked((int)0x800700CE) => "OperationReasonPathTooLong",
+        unchecked((int)0x80070050) or unchecked((int)0x800700B7) => "OperationReasonExists",
+        _ => null
+    };
+}
 internal enum OperationDecision { Cancel, Skip, Proceed }
-internal sealed record OperationPrompt(string Message, string Action, string[] Paths, bool CanSkip = false, bool CanProceed = true, OperationPromptItem[]? Items = null);
+internal sealed record OperationPrompt(string Message, string Action, string[] Paths, bool CanSkip = false, bool CanProceed = true, OperationPromptItem[]? Items = null)
+{
+    internal bool WasShown { get; set; }
+}
 internal sealed record OperationPromptItem(string Path, string? OtherPath = null, bool? IsFolder = null, string? DisplayName = null, string? Location = null);
 internal static class OperationCenter
 {
@@ -24,17 +41,24 @@ internal static class OperationCenter
 
     internal static void CompleteFailure(Guid id, Exception error, string? message = null)
     {
-        Complete(id, false, message ?? error.Message);
-        error.Data[ReportedFailure] = true;
+        var cause = error.GetBaseException();
+        Complete(id, false, message ?? error.Message, cause.HResult, (cause as System.IO.FileNotFoundException)?.FileName);
+        error.Data[ReportedFailure] = id;
     }
 
-    internal static void ReportFailure(string title, string message, Exception? error = null)
+    internal static void ReviewPresentedError(Exception error)
+    {
+        if (error.Data[ReportedFailure] is Guid id) Review(id);
+    }
+
+    internal static void ReportFailure(string title, string message, Exception? error = null, bool hasFailureHeadline = true)
     {
         if (error?.Data.Contains(ReportedFailure) == true) return;
         lock (Gate)
         {
             Items.Insert(0, new(Guid.NewGuid(), title, "", "", "失敗",
-                Issues: [new(OperationIssueKind.Failed, message)]));
+                Issues: [new(OperationIssueKind.Failed, message, error?.GetBaseException().HResult)])
+                { HasFailureHeadline = hasFailureHeadline });
             if (error is not null) error.Data[ReportedFailure] = true;
             Trim();
         }
@@ -118,6 +142,8 @@ internal static class OperationCenter
     {
         lock (Gate) Items.RemoveAll(item => !item.Active && ids.Contains(item.Id));
     }
+    internal static void Review(Guid id) => Change(id, item => item.Active || !item.HasUnreviewedProblems ? item :
+        item with { Issues = item.Issues!.Select(issue => issue with { Reviewed = true }).ToArray() });
     private static void Change(Guid id, Func<OperationSnapshot, OperationSnapshot> change)
     {
         lock (Gate)
@@ -139,12 +165,14 @@ internal static class OperationCenter
     internal static void Progress(Guid id, uint total, uint done) => Change(id, item => !item.Active ? item :
         item with { State = "処理中", Percent = total == 0 ? null : Math.Clamp(100.0 * done / total, 0, 100) });
     internal static void ItemCompleted(Guid id) => Change(id, item => item.Active ? item with { CompletedItems = item.CompletedItems + 1 } : item);
-    internal static void Issue(Guid id, string error, OperationIssueKind kind = OperationIssueKind.Failed) =>
-        Change(id, item => item.Active ? item with { Issues = [.. item.Issues ?? Array.Empty<OperationIssue>(), new(kind, error)] } : item);
-    internal static void Complete(Guid id, bool success, string? error = null) => Change(id, item => !item.Active ? item : item with
+    internal static void Issue(Guid id, string error, OperationIssueKind kind = OperationIssueKind.Failed, int? errorCode = null, string? path = null, bool reviewed = false) =>
+        Change(id, item => item.Active ? item with { Issues = [.. item.Issues ?? Array.Empty<OperationIssue>(), new(kind, error, errorCode, path, reviewed)] } : item);
+    internal static void Complete(Guid id, bool success, string? error = null, int? errorCode = null, string? path = null) => Change(id, item => !item.Active ? item : item with
     {
-        State = error is not null ? item.CompletedItems > 0 ? "一部失敗" : "失敗" : !success ? "中断" : item.HasProblems ? "一部失敗" : "完了",
+        State = error is not null || (!success && item.HasProblems && !item.CancellationRequested)
+            ? item.CompletedItems > 0 ? "一部失敗" : "失敗"
+            : !success ? "中断" : item.HasProblems ? "一部失敗" : "完了",
         Percent = success && error is null && !item.HasProblems ? 100 : item.Percent,
-        Issues = error is null ? item.Issues : [.. item.Issues ?? Array.Empty<OperationIssue>(), new(OperationIssueKind.Failed, error)]
+        Issues = error is null ? item.Issues : [.. item.Issues ?? Array.Empty<OperationIssue>(), new(OperationIssueKind.Failed, error, errorCode, path)]
     });
 }

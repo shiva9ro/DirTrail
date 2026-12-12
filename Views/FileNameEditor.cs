@@ -118,7 +118,11 @@ public sealed class FileNameEditor : Grid
         }
         catch (Exception ex)
         {
-            if (version == _editVersion) Editor.Description = UiText.ErrorMessage(ex.Message);
+            if (version == _editVersion)
+            {
+                Editor.Description = UiText.ErrorMessage(ex.Message);
+                Services.OperationCenter.ReviewPresentedError(ex);
+            }
         }
         finally
         {

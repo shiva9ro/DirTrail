@@ -125,6 +125,17 @@ public sealed partial class FilePane : UserControl
         AutomationProperties.SetAutomationId(AddressCrumbs, $"{paneId}.AddressCrumbs");
         AutomationProperties.SetAutomationId(EditAddressButton, $"{paneId}.EditAddress");
         AutomationProperties.SetAutomationId(PathBox, $"{paneId}.AddressEditor");
+        AutomationProperties.SetAutomationId(PaneTabs, $"{paneId}.PaneTabs");
+        AutomationProperties.SetAutomationId(BackButton, $"{paneId}.BackButton");
+        AutomationProperties.SetAutomationId(ForwardButton, $"{paneId}.ForwardButton");
+        AutomationProperties.SetAutomationId(ParentButton, $"{paneId}.ParentButton");
+        AutomationProperties.SetAutomationId(RefreshButton, $"{paneId}.RefreshButton");
+        AutomationProperties.SetAutomationId(ToggleFilterButton, $"{paneId}.ToggleFilterButton");
+        AutomationProperties.SetAutomationId(FilterBox, $"{paneId}.FilterBox");
+        AutomationProperties.SetAutomationId(PaneStatus, $"{paneId}.PaneStatus");
+        AutomationProperties.SetAutomationId(SelectionStatus, $"{paneId}.SelectionStatus");
+        AutomationProperties.SetAutomationId(LoadingIndicator, $"{paneId}.LoadingIndicator");
+        AutomationProperties.SetAutomationId(ClosePaneButton, $"{paneId}.ClosePaneButton");
         _fileAutomationIds = new ItemAutomationIdConverter(path => ItemAutomationIdConverter.ForPath($"{paneId}.FileItem", path as string));
     }
 
@@ -346,7 +357,7 @@ public sealed partial class FilePane : UserControl
     }
 
     internal void ShowZoxideUnavailableNotice(string message)
-        => OperationCenter.ReportFailure("zoxide", message);
+        => OperationCenter.ReportFailure("zoxide", message, hasFailureHeadline: false);
 
     public async System.Threading.Tasks.Task RefreshAfterCopyAsync(string destination)
     {
@@ -842,10 +853,11 @@ public sealed partial class FilePane : UserControl
         _parkedFocusTab = null;
     }
 
-    private void RestoreListFocusAfterLayout(TabViewItem? tab)
+    private void RestoreListFocusAfterLayout(TabViewItem? tab, string? preferredPath = null)
     {
         if (tab is null) return;
         int version = ++_focusRestoreVersion;
+        int navigationVersion = _navigationVersion;
         // Queue at low priority; update layout explicitly when the callback runs.
         bool queued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
@@ -860,8 +872,21 @@ public sealed partial class FilePane : UserControl
                     if (AppLog.DetailedLogging) AppLog.Write("group-focus", $"stage=restore-skipped pane={Name} reason=focus-changed actual={DescribeGroupFocusElement(current)}");
                     return;
                 }
-                FileList.UpdateLayout();
-                bool restored = FileList.Focus(FocusState.Programmatic);
+                bool restored = false;
+                if (preferredPath is not null && navigationVersion == _navigationVersion &&
+                    FileList.SelectedItem is FileItem selected &&
+                    string.Equals(selected.FullPath, preferredPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    FileList.ScrollIntoView(selected);
+                    FileList.UpdateLayout();
+                    if (FileList.ContainerFromItem(selected) is ListViewItem row)
+                        restored = row.Focus(FocusState.Programmatic);
+                }
+                if (!restored)
+                {
+                    FileList.UpdateLayout();
+                    restored = FileList.Focus(FocusState.Programmatic);
+                }
                 if (AppLog.DetailedLogging)
                     AppLog.Write("group-focus", $"stage=restore-after pane={Name} success={restored} actual={DescribeGroupFocusElement(FocusManager.GetFocusedElement(XamlRoot))}");
             }

@@ -30,6 +30,17 @@ internal sealed class VisitHistory
         int limit = Math.Clamp(RetentionLimit, 100, 10000);
         if (copy.Visits.Count > limit) copy.Visits.RemoveRange(limit, copy.Visits.Count - limit);
     });
+    internal async Task<bool> TrySetRetentionLimitAsync(int limit, int allowedRemovals)
+    {
+        limit = Math.Clamp(limit, 100, 10000);
+        bool applied = false;
+        await ChangeAsync(copy => {
+            if (copy.Visits.Count > limit) copy.Visits.RemoveRange(limit, copy.Visits.Count - limit);
+        }, canChange: copy => Math.Max(0, copy.Visits.Count - limit) <= allowedRemovals,
+        onChanged: () => { RetentionLimit = limit; applied = true; });
+        return applied;
+    }
+
     public sealed class Document
     {
         public List<FolderVisit> Visits { get; set; } = new();
@@ -107,7 +118,7 @@ internal sealed class VisitHistory
         foreach (var pair in states) copy.Expansion[pair.Key] = pair.Value;
     });
 
-    private async Task ChangeAsync(Action<Document> change)
+    private async Task ChangeAsync(Action<Document> change, Func<Document, bool>? canChange = null, Action? onChanged = null)
     {
         await LoadAsync();
         await _gate.WaitAsync();
@@ -116,6 +127,7 @@ internal sealed class VisitHistory
             var copy = new Document { Visits = _data.Visits.ToList(),
                 HiddenPaths = _data.HiddenPaths.ToList(),
                 Expansion = new Dictionary<string, bool>(_data.Expansion, StringComparer.OrdinalIgnoreCase) };
+            if (canChange is not null && !canChange(copy)) return;
             change(copy);
             // Discard obsolete expansion state, including paths removed by retention.
             var ancestors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -135,6 +147,7 @@ internal sealed class VisitHistory
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
             });
             _data = copy;
+            onChanged?.Invoke();
         }
         finally { _gate.Release(); }
     }

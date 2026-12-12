@@ -155,8 +155,11 @@ public sealed partial class FilePane
                 CancelInlineEdit();
                 if (reveal) FilterBox.Text = "";
                 else _selectionAfterRefresh = new[] { renamedPath };
-                bool refreshed = await LoadDirectoryAsync(parent, NavigationKind.Refresh, background: true);
-                if (reveal && refreshed && string.Equals(parent, _currentPath, StringComparison.OrdinalIgnoreCase))
+                var refresh = LoadDirectoryAsync(parent, NavigationKind.Refresh, background: true);
+                int refreshVersion = _navigationVersion;
+                bool refreshed = await refresh;
+                if (reveal && refreshed && refreshVersion == _navigationVersion &&
+                    string.Equals(parent, _currentPath, StringComparison.OrdinalIgnoreCase))
                 {
                     // Sort or filter changes can rebuild the list while the refresh is running.
                     var renamed = _items.FirstOrDefault(entry => string.Equals(entry.FullPath, renamedPath, StringComparison.OrdinalIgnoreCase));
@@ -166,6 +169,12 @@ public sealed partial class FilePane
                         FileList.SelectedItem = renamed;
                         FileList.ScrollIntoView(renamed);
                     }
+                }
+                if (refreshed && refreshVersion == _navigationVersion &&
+                    FileList.SelectedItem is FileItem selected &&
+                    string.Equals(selected.FullPath, renamedPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    RestoreListFocusAfterLayout(ParkListFocus(FileList), renamedPath);
                 }
             }
             if (OtherPane is { } other) _ = other.RefreshAfterCopyAsync(parent);

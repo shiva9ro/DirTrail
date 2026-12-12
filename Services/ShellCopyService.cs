@@ -15,6 +15,7 @@ public static partial class ShellCopyService
     private const uint RecycleOnDelete = 0x00080000u;
     private const uint SilentProgress = 0x0004u; // FOF_SILENT
     private const uint NoConfirmation = 0x0010u;
+    private const uint NoErrorUi = 0x0400u;
     private const int OperationAborted = unchecked((int)0x80004004);
     internal const uint DeleteOperationFlags = RecycleOnDelete | WantNukeWarning | SilentProgress;
     // All COM objects are created, used and released on this operation's STA.
@@ -27,11 +28,14 @@ public static partial class ShellCopyService
     public static Task<bool> DeleteAsync(IEnumerable<string> sources, IntPtr owner)
         => RunAsync(sources, null, owner, Operation.Delete);
 
-    public static Task<bool> RenameAsync(string source, string name, IntPtr owner)
+    public static Task<bool> RenameAsync(string source, string name, IntPtr owner, bool extensionConfirmed = false)
     {
         ValidateName(name);
-        return RunAsync(new[] { source }, null, owner, Operation.Rename, name);
+        return RunAsync(new[] { source }, null, owner, Operation.Rename, name, extensionConfirmed);
     }
+
+    internal static bool ChangesExtension(string source, string name) =>
+        !string.Equals(Path.GetExtension(source), Path.GetExtension(name), StringComparison.OrdinalIgnoreCase);
 
     internal static void ValidateName(string name)
     {
@@ -45,7 +49,7 @@ public static partial class ShellCopyService
             throw new ArgumentException("Windowsで予約された名前は使用できません。");
     }
 
-    private static Task<bool> RunAsync(IEnumerable<string> sources, string? destination, IntPtr owner, Operation kind, string? name = null)
+    private static Task<bool> RunAsync(IEnumerable<string> sources, string? destination, IntPtr owner, Operation kind, string? name = null, bool extensionConfirmed = false)
     {
         string[] paths = sources.Select(Path.GetFullPath).ToArray();
         destination = destination is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
@@ -72,7 +76,7 @@ public static partial class ShellCopyService
         {
             try
             {
-                var thread = new Thread(() => RunMutation(completion, finish, () => Execute(paths, destination, owner, kind, name, status),
+                var thread = new Thread(() => RunMutation(completion, finish, () => Execute(paths, destination, owner, kind, name, status, extensionConfirmed: extensionConfirmed),
                     ex => AppLog.Write("file-operation", $"kind={kind} destination={destination}", ex)))
                     { IsBackground = true, Name = "Shell file operation" };
                 thread.SetApartmentState(ApartmentState.STA);
@@ -172,7 +176,7 @@ public static partial class ShellCopyService
     { Operation.Copy => "コピー", Operation.Move => "移動", Operation.Delete => "削除", _ => "名前の変更" };
 
     private static bool Execute(string[] sources, string? destination, IntPtr owner, Operation kind, string? name, Guid? statusId = null,
-        Action<CopySink>? capture = null)
+        Action<CopySink>? capture = null, bool extensionConfirmed = false)
     {
         Guid status = statusId ?? OperationCenter.Begin(OperationTitle(kind), sources, destination);
         OperationCenter.Start(status);
@@ -184,7 +188,7 @@ public static partial class ShellCopyService
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=execute id={status:N} source={System.Text.Json.JsonSerializer.Serialize(sources)} destination={destination}");
             bool success = !OperationCenter.IsCancellationRequested(status)
-                && ExecuteCore(sources, destination, owner, kind, name, status, capture);
+                && ExecuteCore(sources, destination, owner, kind, name, status, capture, extensionConfirmed: extensionConfirmed);
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=returned id={status:N} success={success}");
             OperationCenter.Complete(status, success);
@@ -204,7 +208,8 @@ public static partial class ShellCopyService
     }
 
     private static bool ExecuteCore(string[] sources, string? destination, IntPtr owner, Operation kind, string? name, Guid status,
-        Action<CopySink>? capture, bool recycleOnly = false)
+        Action<CopySink>? capture, bool recycleOnly = false, bool extensionConfirmed = false,
+        Action<string, int>? onRecycleLock = null)
     {
         string? target = destination is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
         if (target is not null && !Directory.Exists(target)) throw new DirectoryNotFoundException(target);
@@ -223,8 +228,8 @@ public static partial class ShellCopyService
             paths = paths.Where(path => !string.Equals(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)), target, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (paths.Length == 0) return true;
 
-        if (kind == Operation.Rename && !_replaying && File.Exists(paths[0]) &&
-            !string.Equals(Path.GetExtension(paths[0]), Path.GetExtension(name), StringComparison.OrdinalIgnoreCase) &&
+        if (kind == Operation.Rename && !_replaying && !extensionConfirmed && File.Exists(paths[0]) &&
+            ChangesExtension(paths[0], name!) &&
             OperationCenter.Confirm(status, new("RenameExtensionPrompt", "Rename",
                 paths, Items: new[] { new OperationPromptItem(paths[0], Path.Combine(Path.GetDirectoryName(paths[0])!, name!)) })) != OperationDecision.Proceed)
             return false;
@@ -236,14 +241,13 @@ public static partial class ShellCopyService
             if (permanent.Length > 0 && OperationCenter.Confirm(status,
                 new("PermanentDeletePrompt", "PermanentDelete", permanent)) != OperationDecision.Proceed) return false;
             if (OperationCenter.IsCancellationRequested(status)) return false;
-            if (recycle.Length > 0 && !ExecuteCore(recycle, null, owner, kind, null, status, capture, recycleOnly: true))
+            if (recycle.Length > 0 && !RecycleWithLockPrompt(recycle, owner, status, capture))
                 return false;
             Exception? deletionFailure = null;
             int deleted = 0;
-            for (int i = 0; i < permanent.Length; i++)
+            var lockedFiles = new List<(string Path, IOException Error, (FileAttributes Attributes, long Size, DateTime Modified)? Snapshot)>();
+            void DeletePermanent(string path)
             {
-                if (OperationCenter.IsCancellationRequested(status)) return false;
-                string path = permanent[i];
                 try
                 {
                     var attributes = File.GetAttributes(path);
@@ -254,10 +258,14 @@ public static partial class ShellCopyService
                     OperationCenter.ItemCompleted(status);
                     AppLog.Write("file-operation-item", $"kind=Delete engine=FileSystem id={status:N} source={path} completed=True");
                 }
+                catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020) && File.Exists(path))
+                {
+                    lockedFiles.Add((path, ex, MoveDestination(path)));
+                }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     deletionFailure = ex;
-                    OperationCenter.Issue(status, $"{path}: {ex.Message}");
+                    OperationCenter.Issue(status, $"{path}: {ex.Message}", errorCode: ex.HResult, path: path);
                     AppLog.Write("file-operation-item", $"kind=Delete engine=FileSystem id={status:N} source={path} completed=False", ex);
                 }
                 finally
@@ -266,11 +274,40 @@ public static partial class ShellCopyService
                     lock (HistoryGate) _redoCopies.Clear();
                     InvalidateTransferHistory(false, paths, "", "permanent-delete", affectedTargets: new[] { path });
                 }
+            }
+            for (int i = 0; i < permanent.Length; i++)
+            {
+                if (OperationCenter.IsCancellationRequested(status)) return false;
+                DeletePermanent(permanent[i]);
                 OperationCenter.Progress(status, (uint)permanent.Length, (uint)(i + 1));
             }
-            if (recycle.Length == 0 && deleted == 0 && deletionFailure is not null)
-                throw new IOException("選択した項目を削除できませんでした。", deletionFailure);
-            return true;
+            while (lockedFiles.Count > 0)
+            {
+                var failed = lockedFiles.ToArray();
+                lockedFiles.Clear();
+                var prompt = new OperationPrompt("OperationLockedDeletePrompt", "OperationRetry",
+                    failed.Select(file => file.Path).ToArray(), CanProceed: failed.Any(file => file.Snapshot is not null));
+                bool retry = OperationCenter.Confirm(status, prompt) == OperationDecision.Proceed;
+                foreach (var (path, error, snapshot) in failed)
+                {
+                    if (retry && !OperationCenter.IsCancellationRequested(status))
+                    {
+                        if (snapshot is not null && File.Exists(path) && MoveDestination(path) == snapshot)
+                        {
+                            DeletePermanent(path);
+                            continue;
+                        }
+                        deletionFailure = error;
+                        OperationCenter.Issue(status, $"{path}: {UiText.Get("OperationRetryTargetChanged")}", path: path);
+                    }
+                    else
+                    {
+                        deletionFailure = error;
+                        OperationCenter.Issue(status, $"{path}: {error.Message}", errorCode: error.HResult, path: path, reviewed: prompt.WasShown);
+                    }
+                }
+            }
+            return recycle.Length > 0 || deleted > 0 || deletionFailure is null;
         }
 
         if (kind == Operation.Copy)
@@ -330,7 +367,7 @@ public static partial class ShellCopyService
         Marshal.ThrowExceptionForHR(OleInitialize(IntPtr.Zero));
         IFileOperation? operation = null;
         var items = new List<IntPtr>();
-        var copied = new CopySink(paths, target, status) { RecycleOnly = recycleOnly, ValidateMove = validateMove };
+        var copied = new CopySink(paths, target, status) { RecycleOnly = recycleOnly, ValidateMove = validateMove, OnRecycleLock = onRecycleLock };
         capture?.Invoke(copied);
         uint cookie = 0;
         bool advised = false;
@@ -347,7 +384,7 @@ public static partial class ShellCopyService
             // Recycle when possible and ask Shell to warn before permanent deletion.
             // OperationCenter shows progress. Shell still handles error and confirmation prompts.
             uint flags = kind == Operation.Delete ? DeleteOperationFlags : SilentProgress;
-            if (recycleOnly) flags = RecycleOnDelete | SilentProgress | NoConfirmation;
+            if (recycleOnly) flags = RecycleOnDelete | SilentProgress | NoConfirmation | NoErrorUi;
             if (kind == Operation.Move) flags |= NoConfirmation;
             if (duplicateInPlace) flags |= 0x0008u;
             operation.SetOperationFlags(flags);
@@ -426,9 +463,13 @@ public static partial class ShellCopyService
                 operation.GetAnyOperationsAborted(out bool aborted);
                 copied.TraceProgress($"returned hr=0x{hr:X8} aborted={aborted}");
                 AppLog.Write("file-operation", $"kind={kind} count={shellSources.Count} hr=0x{hr:X8} aborted={aborted} id={status:N}");
-                if (aborted || (hr < 0 && copied.CancellationObserved))
+                if (OperationCenter.IsCancellationRequested(status) || (hr < 0 && copied.CancellationObserved))
+                    return false;
+                if (recycleOnly && hr < 0 && !copied.HasDeleteItemFailure)
+                    Marshal.ThrowExceptionForHR(hr);
+                if (aborted)
                     return false; // May have copied a subset; caller must refresh.
-                Marshal.ThrowExceptionForHR(hr);
+                if (!recycleOnly || !copied.HasDeleteItemFailure) Marshal.ThrowExceptionForHR(hr);
             }
             foreach (var (source, output) in fallbackSources)
             {
@@ -461,6 +502,40 @@ public static partial class ShellCopyService
             foreach (IntPtr item in items) Marshal.Release(item);
             OleUninitialize();
         }
+    }
+
+    private static bool RecycleWithLockPrompt(string[] paths, IntPtr owner, Guid status, Action<CopySink>? capture)
+    {
+        var locked = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        while (!OperationCenter.IsCancellationRequested(status))
+        {
+            locked.Clear();
+            bool completed = ExecuteCore(paths, null, owner, Operation.Delete, null, status, capture,
+                recycleOnly: true, onRecycleLock: (path, error) => locked[path] = error);
+            if (locked.Count == 0) return completed;
+
+            var stamps = locked.Keys.ToDictionary(path => path, path => File.Exists(path) ? MoveDestination(path) : null,
+                StringComparer.OrdinalIgnoreCase);
+            var prompt = new OperationPrompt("OperationLockedDeletePrompt", "OperationRetry", locked.Keys.ToArray(),
+                CanProceed: stamps.Values.Any(stamp => stamp is not null));
+            if (OperationCenter.Confirm(status, prompt) != OperationDecision.Proceed)
+            {
+                foreach (var (path, error) in locked)
+                    OperationCenter.Issue(status, $"{path} (0x{error:X8})", errorCode: error, path: path,
+                        reviewed: prompt.WasShown);
+                return completed;
+            }
+
+            var retryPaths = new List<string>();
+            foreach (var (path, stamp) in stamps)
+            {
+                if (stamp is not null && File.Exists(path) && MoveDestination(path) == stamp) retryPaths.Add(path);
+                else OperationCenter.Issue(status, $"{path}: {UiText.Get("OperationRetryTargetChanged")}", path: path);
+            }
+            if (retryPaths.Count == 0) return completed;
+            paths = retryPaths.ToArray();
+        }
+        return false;
     }
 
     private static (FileAttributes Attributes, long Size, DateTime Modified)? MoveDestination(string path)

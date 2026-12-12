@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $source = Get-Content (Join-Path $PSScriptRoot '../Services/AppLog.cs') -Raw
-$source = $source.Replace('namespace DirTrail.Services;', 'namespace DirTrail.Services {') + '}'
+$pathsSource = Get-Content (Join-Path $PSScriptRoot '../Services/AppDataPaths.cs') -Raw
+$pathsType = $pathsSource.Substring($pathsSource.IndexOf('internal static class AppDataPaths'))
+$source = $source.Replace('namespace DirTrail.Services;', 'namespace DirTrail.Services {') + $pathsType + '}'
 $stub = @"
 namespace Windows.Storage {
  public sealed class ApplicationData {

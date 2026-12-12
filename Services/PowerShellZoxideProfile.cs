@@ -10,6 +10,7 @@ namespace DirTrail.Services;
 internal static class PowerShellZoxideProfile
 {
     internal static string DataDirectory =>
+        AppDataPaths.OverrideDirectory is { } directory ? Path.Combine(directory, "zoxide") :
         Environment.GetEnvironmentVariable("_ZO_DATA_DIR") is { Length: > 0 } configured
             ? configured
             : Path.GetFullPath(Path.Combine(SearchTools.UserToolsDirectory, "..", "..", "zoxide"));

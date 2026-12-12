@@ -75,6 +75,8 @@ Enter these commands in the DirTrail address bar. Distribution packages include 
 - **`23 / 275`** means 23 of 275 unique entries loaded from zoxide match the current filter. The sidebar also includes DirTrail's own history, so its count may differ.
 - **`0.5` or `4.0`** at the left of a result is its zoxide score, which reflects visit frequency and recency. Filtering preserves zoxide's score order.
 
+In Settings → History, the retention limit saves when the entry is committed. If lowering the limit would remove stored entries, DirTrail shows the number before deleting them. Cancel to keep the previous limit and history.
+
 ### Share history with PowerShell
 
 In History settings, enable the option to navigate with z and share history with PowerShell. Eligible current folders and folders you subsequently visit in DirTrail are recorded in zoxide. DirTrail also shows zoxide entries in its history panel. Duplicate paths are merged, using DirTrail's own timestamps and visit counts.

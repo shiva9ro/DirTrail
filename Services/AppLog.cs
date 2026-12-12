@@ -13,6 +13,7 @@ internal static class AppLog
     private static readonly Lazy<string> Folder = new(() =>
     {
         string root;
+        if (AppDataPaths.OverrideDirectory is { } directory) return Path.Combine(directory, "Logs");
         try { root = ApplicationData.Current.LocalFolder.Path; }
         catch { root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DirTrail"); }
         return Path.Combine(root, "Logs");

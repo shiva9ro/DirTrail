@@ -109,8 +109,7 @@ public sealed partial class FolderTree : UserControl
     private readonly DispatcherTimer _driveTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private string _activePath = string.Empty;
 
-    private static readonly string SettingsDirectory = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DirTrail");
+    private static readonly string SettingsDirectory = AppDataPaths.DirectoryPath;
     private static readonly string FavoritesFile = System.IO.Path.Combine(SettingsDirectory, "favorites.json");
     private static readonly string FavoriteOrderFile = System.IO.Path.Combine(SettingsDirectory, "favorite-order.json");
     private static readonly string NetworkFile = System.IO.Path.Combine(SettingsDirectory, "network.json");

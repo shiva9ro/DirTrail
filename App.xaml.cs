@@ -49,7 +49,24 @@ namespace DirTrail
         protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
-            _instance = Microsoft.Windows.AppLifecycle.AppInstance.FindOrRegisterForKey("DirTrail.MainWindow");
+            (string? openPath, string? dataDirectory) launch;
+            try
+            {
+                launch = Services.ActivationPath.Read(activation, startup: true);
+                Services.AppDataPaths.Initialize(launch.dataDirectory);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"DirTrail startup arguments failed: {ex}");
+                Environment.ExitCode = 2;
+                Exit();
+                return;
+            }
+            string key = "DirTrail.MainWindow";
+            if (launch.dataDirectory is { } directory)
+                key += "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(directory.ToUpperInvariant())));
+            _instance = Microsoft.Windows.AppLifecycle.AppInstance.FindOrRegisterForKey(key);
             if (!_instance.IsCurrent)
             {
                 try { await _instance.RedirectActivationToAsync(activation); }
@@ -62,7 +79,7 @@ namespace DirTrail
             {
                 try
                 {
-                    var path = Services.ActivationPath.Read(incoming);
+                    var path = Services.ActivationPath.Read(incoming).OpenPath;
                     if (_window is MainWindow existing) existing.QueueExternalOpen(path);
                     else _pendingActivations.Enqueue(path);
                 }
@@ -73,7 +90,7 @@ namespace DirTrail
             _window = mainWindow;
             await mainWindow.PrepareLaunchAsync();
             _window.Activate();
-            mainWindow.QueueExternalOpen(Services.ActivationPath.Read(activation) ?? Services.ShellRegistration.StartupPath());
+            mainWindow.QueueExternalOpen(launch.openPath);
             while (_pendingActivations.Count > 0) mainWindow.QueueExternalOpen(_pendingActivations.Dequeue());
         }
     }

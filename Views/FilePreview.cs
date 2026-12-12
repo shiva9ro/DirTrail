@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -42,7 +43,19 @@ public sealed class FilePreview : Grid
     private void TracePreview(string action)
     {
         if (!AppLog.DetailedLogging) return;
-        AppLog.Write("preview-detail", $"id={_diagnosticId} request={_diagnosticRequest} action={action} path={_item?.FullPath} dataPath={(DataContext as FileItem)?.FullPath} loaded={IsLoaded} image={_image.Source is not null} imageVisibility={_image.Visibility} fallbackVisibility={_icon.Visibility} pending={_request is not null} size={_logicalSize} bounds={ActualWidth}x{ActualHeight}");
+
+        string details;
+        try
+        {
+            details = $"id={_diagnosticId} request={_diagnosticRequest} action={action} path={_item?.FullPath} dataPath={(DataContext as FileItem)?.FullPath} loaded={IsLoaded} image={_image.Source is not null} imageVisibility={_image.Visibility} fallbackVisibility={_icon.Visibility} pending={_request is not null} size={_logicalSize} bounds={ActualWidth}x{ActualHeight}";
+        }
+        catch (COMException)
+        {
+            // WinUI properties can become unavailable while the preview is being recycled.
+            return;
+        }
+
+        AppLog.Write("preview-detail", details);
     }
 
     internal void RetryMissing()

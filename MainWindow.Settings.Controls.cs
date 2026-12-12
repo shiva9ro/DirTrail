@@ -106,23 +106,29 @@ public sealed partial class MainWindow
         return (() => cancellation?.Cancel(), () => removing);
     }
 
-    private sealed class SettingsField(StackPanel page, TextBlock status, bool explicitApply, Func<Task> save)
+    private sealed class SettingsField(StackPanel page, UIElement control, TextBlock status, Func<string> capture)
     {
-        internal StackPanel Page = page;
-        internal TextBlock Status = status;
-        internal bool ExplicitApply = explicitApply, Dirty;
-        internal int Revision;
-        internal Func<Task> Save = save;
-        internal Action Watch = () => { };
+        internal StackPanel Page { get; } = page;
+        internal UIElement Control { get; } = control;
+        internal TextBlock Status { get; } = status;
+        private readonly SettingsDraft _draft = new(capture);
+        internal string Capture() => _draft.Capture();
+        internal string Saved { get => _draft.Saved; set => _draft.Saved = value; }
+        internal bool Dirty => _draft.Dirty;
+        internal Func<Task> Save { get; set; } = () => Task.CompletedTask;
+        internal Action Watch { get; set; } = () => { };
     }
 
-    private void AddBrowse(StackPanel parent, TextBox input, bool folder)
+    private void AddBrowse(StackPanel parent, TextBox input, bool folder, Func<Task>? selected = null, Action<bool>? picking = null, string? automationId = null)
     {
         var button = new Button { Content = UiText.Get("SettingsBrowse"), IsEnabled = input.IsEnabled };
+        if (automationId is not null)
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, automationId);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         input.IsEnabledChanged += (_, _) => button.IsEnabled = input.IsEnabled;
         button.Click += async (_, _) =>
         {
+            picking?.Invoke(true);
             button.IsEnabled = false;
             try
             {
@@ -136,11 +142,16 @@ public sealed partial class MainWindow
                     picker.FileTypeFilter.Add(".exe");
                     path = (await picker.PickSingleFileAsync())?.Path;
                 }
-                if (!string.IsNullOrEmpty(path)) { input.Text = path; input.Focus(FocusState.Programmatic); }
+                if (!string.IsNullOrEmpty(path))
+                {
+                    input.Text = path;
+                    input.Focus(FocusState.Programmatic);
+                    if (selected is not null) await selected();
+                }
                 status.Text = "";
             }
             catch (Exception ex) { status.Text = UiText.ErrorMessage(ex.Message); }
-            finally { button.IsEnabled = input.IsEnabled; }
+            finally { picking?.Invoke(false); button.IsEnabled = input.IsEnabled; }
         };
         parent.Children.Add(button); parent.Children.Add(status);
     }

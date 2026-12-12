@@ -16,7 +16,7 @@
    ./tests/Invoke-Tests.ps1 -Release -StoreBundle '<提出用msixbundleのパス>'
    ```
 
-   xUnit、全文検索、ネットワークコピー分岐、コピー競合・中断、移動などの取り消し／やり直しを実行します。Downloadsの `DirTrail-TestRun-*` に結果一覧、各試験のログ、xUnitのTRXを保存します。途中で失敗した場合も、独立した試験は続行します。`-Release -WithoutVSTest` ではxUnitをPowerShell版の試験で代替し、xUnit専用ケースは対象外になります。
+   xUnit、全文検索、ネットワークコピー分岐、コピー競合・中断、移動などの取り消し／やり直しを実行します。`Downloads/DirTrail-TestResults/DirTrail-TestRun-Release-*` に結果一覧、各試験のログ、xUnitのTRXを保存します。途中で失敗した場合も、独立した試験は続行します。`-Release -WithoutVSTest` ではxUnitをPowerShell版の試験で代替し、xUnit専用ケースは対象外になります。
 
 2. **インストール済み候補版のGUI試験を実行する。** 下の「インストール済みMSIXのGUI自動試験」を参照してください。クリップボードを置き換え、取り消し時にWindowsの確認画面が出る場合があります。
 3. **候補版で実機試験を行う。** 下の「実機試験」に従い、Explorerとの双方向D&D、実SMB、USB・MTP、アンインストール後の復旧などを確認します。
@@ -50,7 +50,7 @@ Integration・Toolchain・Artifactは `tests/test-manifest.json` で管理しま
 ./tests/Invoke-Tests.ps1 -IncludeFixtures -WithoutVSTest
 ```
 
-出力先は既定でDownloadsです。`-ResultsRoot` で変更できます。実行ごとのサブフォルダーに `results.csv`、個別ログ、ファイルシステム試験用データが残ります。
+出力先は既定で `Downloads/DirTrail-TestResults` です。ランナーのフォルダー名は `DirTrail-TestRun-Release-<GUID>` または `DirTrail-TestRun-Selected-<GUID>` です。`-ResultsRoot` で変更できます。実行ごとのサブフォルダーに `results.csv`、個別ログ、ファイルシステム試験用データが残ります。
 
 DirectoryWorkはキャンセル後の枠保持・回復を確認します。実ネットワークや15秒タイムアウトの実時間試験ではありません。署名除外も判定ロジックの試験であり、Windowsのタブ表示の保証ではありません。
 
@@ -84,7 +84,44 @@ DirTrailの既知のパッケージ名から、現在のWindowsユーザーに�
 
 試験はDirTrailを起動し、専用フォルダーのファイルをGUIでコピー、貼り付け、取り消しします。宛先へはアドレス欄で移動し、移動後のパスと一覧の目印ファイルをそれぞれ確認します。コピーが一覧に表示されることとSHA-256の一致を確認し、取り消し後はコピーが一覧とディスクから消え、元ファイルと宛先に置いた別ファイルが変わっていないことを検証します。
 
-試験中はキーボードとクリップボードを使用します。取り消しでWindowsの削除確認が表示された場合は、タイムアウトを失敗として記録します。試験用ファイルと `smoke.log` はDownloadsの `DirTrail-InstalledSmoke-*` に残ります。実行後に試験用DirTrailを終了してください。ARM64とx64のパッケージは各環境で実行します。
+試験中はキーボードとクリップボードを使用します。取り消しでWindowsの削除確認が表示された場合は、タイムアウトを失敗として記録します。既定の結果フォルダーは `Downloads/DirTrail-TestResults/DirTrail-TestRun-InstalledSmoke-WinApp-<GUID>` です。ログはその中の `evidence/smoke.log` に残ります。試験が起動したDirTrailプロセスは、試験終了時に強制終了し、終了を確認します。ARM64とx64のパッケージは各環境で実行します。
+
+### ファイル一覧のキーボード操作
+
+```powershell
+pwsh -NoProfile -STA -File ./tests/Test-InstalledAppSmoke.ps1 -RunInteractive -KeyboardNavigation
+```
+
+対象ビルドにはファイル一覧のショートカットと左右の `PaneTabs` AutomationId が必要です。左右それぞれで Enter、Backspace、Ctrl+Enter を実キー入力で送り、一覧の目印、アドレス、タブ数を検証します。証跡は `DirTrail-TestRun-KeyboardNavigation-WinApp-<GUID>` の `evidence` に保存します。
+
+### ランナー経由のGUI試験
+
+GUI試験には `--data-dir <絶対パス>` 対応版が必要です。各実行で試験専用の `profile` を指定し、設定、フォルダー表示、履歴、お気に入り、ネットワーク場所、サイドバーレイアウト、メニュー候補、ログ、zoxideデータを隔離します。保存先は `run.json` の `ProfileDirectory` で確認できます。試験後もプロファイルは証跡として残ります。
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest InstalledAppSmoke
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest KeyboardNavigation
+```
+
+1回の呼び出しにつき、指定したGUI試験を1件実行します。GUI操作には WinApp CLI を使用します。展開済みの0.8.0 ARM64版が `artifacts/winapp-0.8.0-arm64-*/bin/winapp.exe` に1個あれば、その絶対パスを使用します。別の場所には `-WinApp <exeのパス>` を指定できます。実行ごとに事前にDirTrailを終了し、ロック解除済みのデスクトップで実行します。ランナーの `results.csv` と `results.json` の `Evidence` 列から、個別試験の `run.json` を参照できます。
+
+### 左右ペイン間のドラッグ＆ドロップ
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest PaneDragDrop
+```
+
+WinApp CLIの `ui drag` に左右のファイル行のAutomationIdを渡してドロップします。0.8.0では `ui drag --help` に修飾キー指定がなく、`ui drag 1,1 2,2 --modifiers ctrl` は引数エラーでした。Ctrlを押して離す処理だけをWin32で補います。コピーの完了カードと、右ペインの一覧、宛先のSHA-256、コピー元と選択外ファイルの保全を照合します。実行中はマウスとキーボードを操作しないでください。
+
+### エクスプローラーとの相互運用
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ExplorerInterop
+```
+
+コピーと貼り付け、切り取りと貼り付け、Ctrl＋ドラッグによるコピーを、DirTrail と Windows エクスプローラーの両方向で確認します。試験専用のウィンドウとフォルダーを使い、各操作後に両フォルダーのファイル名と SHA-256 を照合します。切り取りではコピー元からの消失も判定します。
+
+WinApp CLI 0.8.0 の `ui drag --help` にある画面座標指定を使います。ドラッグの始点と終点は UI Automation で確認し、ウィンドウの配置と Ctrl キーの保持は Win32 で補います。試験中はクリップボードを使用します。失敗時はそのケースのログと試験データが残ります。
 
 ## 実機試験
 

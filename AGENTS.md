@@ -154,6 +154,17 @@ Keep durable project documentation under the project repository.
 
 Do not use Jupyter notebooks for project workflows.
 
+### GUI automation and accessibility
+
+- Treat testability as part of product quality. Consider GUI automation and
+  accessibility when adding controls or workflows.
+- Follow the [UI automation contract](docs/development/ui-automation.md) and
+  check existing tests when changing an AutomationId.
+- Add regression coverage for fixes where practical.
+- Verify actual results independently of test or application success flags.
+  Report unrun and blocked checks separately from passed checks.
+- Exercise normal production paths. Avoid bypasses added solely for tests.
+
 ### Diagnostics and performance
 
 - Reuse existing logs when they identify the failing stage. Add targeted logs

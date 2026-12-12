@@ -16,9 +16,7 @@ internal static class MenuDiscoveryStore
 {
     private static readonly SemaphoreSlim Gate = new(1);
     private static MenuCandidates? _known;
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DirTrail", "menu-candidates.json");
+    private static readonly string FilePath = Path.Combine(AppDataPaths.DirectoryPath, "menu-candidates.json");
     internal static MenuCandidate[] Merge(IEnumerable<MenuCandidate>? previous, IEnumerable<MenuCandidate> discovered) =>
         (previous ?? Array.Empty<MenuCandidate>()).Concat(discovered)
         .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Id) && !string.IsNullOrWhiteSpace(item.Title))

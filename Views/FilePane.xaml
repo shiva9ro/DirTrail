@@ -83,7 +83,7 @@
         </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Background="{StaticResource DirTrailCanvasBackground}">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Background="{StaticResource DirTrailCanvasBackground}">
         <StackPanel Grid.Row="0">
         <Grid>
         <TabView x:Name="PaneTabs" Height="44" TabWidthMode="SizeToContent" CanDragTabs="False" CanReorderTabs="False"
@@ -99,14 +99,14 @@
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="3" MinHeight="36">
             <Button x:Name="BackButton" Style="{StaticResource NavigationButton}" IsEnabled="False" Click="Back_Click" ToolTipService.ToolTip="{loc:Text Key=BackTip}" AutomationProperties.Name="{loc:Text Key=Back}"><FontIcon Glyph="&#xE72B;" FontSize="14"/></Button>
             <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource NavigationButton}" IsEnabled="False" Click="Forward_Click" ToolTipService.ToolTip="{loc:Text Key=ForwardTip}" AutomationProperties.Name="{loc:Text Key=Forward}"><FontIcon Glyph="&#xE72A;" FontSize="14"/></Button>
-            <Button Grid.Column="2" Style="{StaticResource NavigationButton}" Click="Parent_Click" ToolTipService.ToolTip="{loc:Text Key=UpTip}" AutomationProperties.Name="{loc:Text Key=Up}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
-            <Button Grid.Column="3" Style="{StaticResource NavigationButton}" Click="Refresh_Click" ToolTipService.ToolTip="{loc:Text Key=RefreshTip}" AutomationProperties.Name="{loc:Text Key=Refresh}"><FontIcon Glyph="&#xE72C;" FontSize="14"/></Button>
+            <Button x:Name="ParentButton" Grid.Column="2" Style="{StaticResource NavigationButton}" Click="Parent_Click" ToolTipService.ToolTip="{loc:Text Key=UpTip}" AutomationProperties.Name="{loc:Text Key=Up}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>
+            <Button x:Name="RefreshButton" Grid.Column="3" Style="{StaticResource NavigationButton}" Click="Refresh_Click" ToolTipService.ToolTip="{loc:Text Key=RefreshTip}" AutomationProperties.Name="{loc:Text Key=Refresh}"><FontIcon Glyph="&#xE72C;" FontSize="14"/></Button>
             <ProgressRing x:Name="LoadingIndicator" Grid.Column="3" Width="18" Height="18" IsHitTestVisible="False" IsActive="False" Visibility="Collapsed"/>
             <Border Grid.Column="4" Background="Transparent" Tapped="AddressArea_Tapped" DoubleTapped="AddressArea_DoubleTapped">
                 <BreadcrumbBar x:Name="AddressCrumbs" FontSize="14" ItemClicked="AddressCrumb_Click" VerticalAlignment="Center" HorizontalAlignment="Left"/>
             </Border>
 <Button x:Name="EditAddressButton" Grid.Column="5" Style="{StaticResource NavigationButton}" Click="EditAddress_Click" AutomationProperties.Name="{loc:Text Key=EditAddress}" ToolTipService.ToolTip="{loc:Text Key=EditAddress}"><FontIcon Glyph="&#xE70F;" FontSize="14"/></Button>
-<Button Grid.Column="6" Style="{StaticResource NavigationButton}" Click="ToggleFilter_Click" ToolTipService.ToolTip="{loc:Text Key=FilterTip}" AutomationProperties.Name="{loc:Text Key=Filter}"><FontIcon Glyph="&#xE71C;" FontSize="14"/></Button>
+<Button x:Name="ToggleFilterButton" Grid.Column="6" Style="{StaticResource NavigationButton}" Click="ToggleFilter_Click" ToolTipService.ToolTip="{loc:Text Key=FilterTip}" AutomationProperties.Name="{loc:Text Key=Filter}"><FontIcon Glyph="&#xE71C;" FontSize="14"/></Button>
             <Button x:Name="ClosePaneButton" Grid.Column="7" Style="{StaticResource NavigationButton}"
                 Visibility="Collapsed" AllowFocusOnInteraction="False" Click="ClosePane_Click">
                 <FontIcon Glyph="&#xE8BB;" FontSize="14"/>
@@ -139,7 +139,7 @@
 <primitives:Thumb Grid.Column="2" Tag="2" Width="12" Loaded="ColumnResize_Loaded" HorizontalAlignment="Right" Background="Transparent" DragDelta="ColumnResize_Delta" DragCompleted="ColumnResize_Completed" DoubleTapped="ColumnResize_Reset" ToolTipService.ToolTip="{loc:Text Key=ResizeColumn}"><primitives:Thumb.Template><ControlTemplate TargetType="primitives:Thumb"><Grid Background="Transparent"><Border Width="1" HorizontalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/></Grid></ControlTemplate></primitives:Thumb.Template></primitives:Thumb>
         </Grid>
 
-        <StackPanel Grid.Row="4" Spacing="4">
+        <StackPanel Grid.Row="5" Spacing="4">
             <Grid x:Name="FolderSizeStatus" Visibility="Collapsed" ColumnDefinitions="*,Auto" Margin="8,4">
                 <TextBlock x:Name="FolderSizeProgress" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
                 <Button Grid.Column="1" Content="{loc:Text Key=Cancel}" Click="FolderSizeCancel_Click" Margin="8,0,0,0"/>
@@ -148,7 +148,7 @@
                 <TextBlock x:Name="RestoreNetworkText" Text="{loc:Text Key=RestoreNetwork}" TextWrapping="Wrap" FontSize="12"/>
             </Button>
         </StackPanel>
-        <Border x:Name="PaneFooter" Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="16,9">
+        <Border x:Name="PaneFooter" Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="16,9">
             <StackPanel Spacing="3">
                 <StackPanel Orientation="Horizontal" Spacing="16">
                     <TextBlock x:Name="PaneStatus" Text="{loc:Text Key=Preparing}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -158,11 +158,17 @@
             </StackPanel>
         </Border>
 
+        <InfoBar x:Name="OperationFailureBanner" x:FieldModifier="internal" Grid.Row="3" Severity="Error"
+                 IsOpen="False" IsClosable="True">
+            <InfoBar.ActionButton>
+                <Button x:Name="OperationFailureDetails" x:FieldModifier="internal" Content="{loc:Text Key=ShowDetails}"/>
+            </InfoBar.ActionButton>
+        </InfoBar>
         <ListView
             x:Name="FileList" AutomationProperties.Name="{loc:Text Key=List}" ItemTemplate="{StaticResource DetailsTemplate}" ItemsPanel="{StaticResource RowsPanel}"
             ItemContainerStyle="{StaticResource PaneListItemStyle}"
             ContainerContentChanging="FileList_ContainerContentChanging"
-            Grid.Row="3" Padding="8,0,64,48" Background="Transparent"
+            Grid.Row="4" Padding="8,0,64,48" Background="Transparent"
             HorizontalContentAlignment="Stretch"
             DoubleTapped="FileList_DoubleTapped"
             PreviewKeyDown="FileList_PreviewKeyDown"
@@ -193,10 +199,10 @@
 
 
         </ListView>
-        <Canvas x:Name="SelectionOverlay" Grid.Row="3" IsHitTestVisible="False">
+        <Canvas x:Name="SelectionOverlay" Grid.Row="4" IsHitTestVisible="False">
             <Rectangle x:Name="SelectionBox" Visibility="Collapsed" Fill="#3378A9FF" Stroke="#80B7FF" StrokeThickness="1"/>
         </Canvas>
-        <Border x:Name="NativeDragBadge" Grid.Row="3" Visibility="Collapsed" IsHitTestVisible="False"
+        <Border x:Name="NativeDragBadge" Grid.Row="4" Visibility="Collapsed" IsHitTestVisible="False"
                 VerticalAlignment="Top" HorizontalAlignment="Center" Margin="8" Padding="12,6"
                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource SystemControlHighlightAccentBrush}"
                 BorderThickness="1" CornerRadius="6">

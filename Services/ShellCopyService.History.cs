@@ -433,7 +433,16 @@ public static partial class ShellCopyService
         public int PreRenameItem(uint flags, IntPtr item, string name) => CheckCancellation();
         public int PostRenameItem(uint flags, IntPtr item, string name, int hr, IntPtr created)
         {
-            if (hr < 0 || created == IntPtr.Zero || _replaying) return 0;
+            if (hr < 0)
+            {
+                if (_status is { } id && !(CancellationObserved && hr is OperationAborted or unchecked((int)0x800704C7)))
+                {
+                    string source = _sources.Single();
+                    OperationCenter.Issue(id, $"{source} (0x{hr:X8})", errorCode: hr, path: source);
+                }
+                return 0;
+            }
+            if (created == IntPtr.Zero || _replaying) return 0;
             try
             {
                 string source = _sources.Single();
@@ -492,7 +501,7 @@ public static partial class ShellCopyService
                 else if (hr < 0)
                     AppLog.Write("file-operation", $"phase=post-transfer id={_status:N} hr=0x{hr:X8}");
                 if (hr < 0 && _status is { } id)
-                    OperationCenter.Issue(id, $"処理できなかった項目: {source} (0x{hr:X8})");
+                    OperationCenter.Issue(id, $"処理できなかった項目: {source} (0x{hr:X8})", errorCode: hr, path: source);
                 if (!_sources.Contains(source)) return 0;
                 if (hr < 0 || created == IntPtr.Zero) { Unsafe = _unknownTarget = true; return 0; }
                 string target = ItemPath(created);
@@ -522,21 +531,31 @@ public static partial class ShellCopyService
             catch (Exception ex) { AppLog.Write("file-operation", "Could not identify the source item before deletion.", ex); }
             return 0;
         }
+        internal Action<string, int>? OnRecycleLock { get; init; }
+        internal bool HasDeleteItemFailure { get; private set; }
+
         public int PostDeleteItem(uint flags, IntPtr item, int hr, IntPtr created)
         {
             if (CancellationObserved && hr is OperationAborted or unchecked((int)0x800704C7)) return 0;
+            if (hr < 0) HasDeleteItemFailure = true;
             AppLog.Write("file-operation-item", $"kind=Delete phase=post id={_status:N} transferFlags=0x{flags:X8} hr=0x{hr:X8} recycled={created != IntPtr.Zero}");
             if (AppLog.DetailedLogging && _deleting.TryGetValue(item, out var deletedPath))
                 AppLog.Write("file-operation-item", $"kind=Delete phase=target-result id={_status:N} hr=0x{hr:X8} source={deletedPath}");
             if (_status is { } id && _deleting.TryGetValue(item, out var path))
             {
                 if (hr < 0)
-                    OperationCenter.Issue(id, $"{path} (0x{hr:X8})");
+                {
+                    if (OnRecycleLock is { } locked && _sources.Contains(path) &&
+                        hr is unchecked((int)0x80070020) or -2144927705 or -2144927704)
+                        locked(path, hr);
+                    else
+                        OperationCenter.Issue(id, $"{path} (0x{hr:X8})", errorCode: hr, path: path);
+                }
                 else if (_sources.Contains(path) && (hr is 0 or CopyEngineDontProcessChildren || created != IntPtr.Zero))
                     OperationCenter.ItemCompleted(id);
             }
             else if (hr < 0 && _status is { } unknownId)
-                OperationCenter.Issue(unknownId, $"削除できなかった項目があります (0x{hr:X8})");
+                OperationCenter.Issue(unknownId, $"削除できなかった項目があります (0x{hr:X8})", errorCode: hr);
             if (hr < 0) return 0;
             DeletedItemsChanged |= hr is 0 or CopyEngineDontProcessChildren || created != IntPtr.Zero;
             if (created == IntPtr.Zero) return 0;

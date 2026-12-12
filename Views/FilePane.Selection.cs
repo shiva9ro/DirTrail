@@ -10,6 +10,7 @@ using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
 using Microsoft.UI.Input;
+using DirTrail.Models;
 
 namespace DirTrail.Views;
 
@@ -63,6 +64,9 @@ public sealed partial class FilePane
             {
                 _nativeDragOrigin = e.GetCurrentPoint(FileList).Position;
                 _nativeDragItem = item;
+                if ((Services.AppLog.DetailedLogging || Services.AppDataPaths.OverrideDirectory is not null) &&
+                    FileList.ItemFromContainer(item) is FileItem pressed)
+                    Services.OleFileReceiver.Log($"Source pointer pressed pane={Name} name={pressed.Name} position={_nativeDragOrigin}");
                 return;
             }
         }

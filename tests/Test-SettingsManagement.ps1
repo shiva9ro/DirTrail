@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
-$files = 'Services/SettingsPreferenceUpdate.cs','Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/SearchConditions.cs','Services/ContextMenuLayout.cs','Services/HistoryPreferences.cs','Services/VisitHistory.cs','Services/FolderViewSettings.cs','Models/FileItem.cs'
+$files = 'Services/SettingsPreferenceUpdate.cs','Services/WindowPlacementSettings.cs','Services/AppPreferences.cs','Services/SearchConditions.cs','Services/ContextMenuLayout.cs','Services/HistoryPreferences.cs','Services/VisitHistory.cs','Services/FolderViewSettings.cs','Services/AppDataPaths.cs','Models/FileItem.cs'
 $source = ($files | ForEach-Object {
     $s = Get-Content (Join-Path $PSScriptRoot "../$_") -Raw
     $m = [regex]::Match($s, 'namespace ([\w.]+);')

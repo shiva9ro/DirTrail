@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         XamlRoot root, CancellationToken token)
     {
         bool permanent = prompt.Action is "PermanentDelete" or "EmptyRecycleBin";
-        bool rename = prompt.Message == "RenameExtensionPrompt";
+        bool rename = prompt.Message is "RenameExtensionPrompt" or "MultiRenameExtensionPrompt";
         var content = new StackPanel { Spacing = 16 };
         content.Children.Add(new TextBlock
         {
@@ -87,7 +87,8 @@ public sealed partial class MainWindow
             } : null,
             SecondaryButtonText = prompt.CanSkip ? UiText.Get("OperationSkip") : "",
             CloseButtonText = UiText.Get("Cancel"),
-            DefaultButton = prompt.CanSkip || prompt.Action is "EmptyRecycleBin" or "Open"
+            DefaultButton = !prompt.CanProceed || prompt.CanSkip || prompt.Message == "MultiRenameExtensionPrompt" ||
+                prompt.Action is "EmptyRecycleBin" or "Open" or "OperationRetry"
                 ? ContentDialogButton.Close : ContentDialogButton.Primary
         };
     }

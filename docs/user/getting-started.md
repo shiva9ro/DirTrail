@@ -23,7 +23,9 @@ A pane is a list of files and folders. In dual-pane mode, each pane can display 
 |---|---|
 | Open the manual | Press **F1** or use the user manual link under app information in Settings. |
 | Identify the active pane | The border marks the active pane. Toolbar actions apply to that pane. |
-| Switch pane modes and add tabs | Use the toolbar to switch between one and two panes. Select **+** in a pane to add a tab. |
+| Switch pane modes | Use the toolbar to switch between one and two panes. |
+| Open home in a new tab | Press **Ctrl+T** to open your Windows user folder (for example, `C:\Users\name`) in the active pane, or select **+** in the pane where you want the new tab. |
+| Open the same folder in another tab | Right-click the tab header and select **Duplicate tab**. |
 | Reopen a closed tab | Press **Ctrl+Shift+T** in the original pane or use the reopen command in the tab context menu. |
 | Enter a path | Select the edit button in the address bar. |
 | Filter the current list | Press **Ctrl+F** to filter displayed items by name. |
@@ -93,5 +95,7 @@ See [Current limitations](limitations.md) for supported operations and known lim
 The toolbar can open the active pane's folder in one configured external app. The default is **VS Code**, detected automatically when installed normally. Select **Open in VS Code** to open the active folder.
 
 To use another app, set its display name and executable path (.exe) in the external app settings. The toolbar button uses that display name. For portable VS Code, enter the full path to `Code.exe`.
+
+The display name, executable and launch arguments save together when you leave their section or close Settings. Selecting an executable also saves the group after validation.
 
 Usually you can leave launch arguments blank. If you need extra options, enter arguments such as `--new-window {folder}`. DirTrail replaces `{folder}` with the current folder path.

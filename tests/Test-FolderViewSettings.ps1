@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $source = Get-Content (Join-Path $PSScriptRoot '../Services/FolderViewSettings.cs') -Raw
+$pathsSource = Get-Content (Join-Path $PSScriptRoot '../Services/AppDataPaths.cs') -Raw
+$pathsType = $pathsSource.Substring($pathsSource.IndexOf('internal static class AppDataPaths'))
+$source += "`n" + $pathsType
 $checks = @'
 public static class FolderViewSettingsChecks
 {

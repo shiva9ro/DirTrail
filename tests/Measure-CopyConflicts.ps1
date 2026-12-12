@@ -191,6 +191,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 internal static class UiText {
+    internal static string Get(string key) => key;
     internal static string Format(string key, params object[] args) => key + " " + string.Join(", ", args);
 }
 internal static class AppLog {

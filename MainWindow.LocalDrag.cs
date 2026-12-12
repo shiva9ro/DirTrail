@@ -33,6 +33,9 @@ public sealed partial class MainWindow
             paths.Length == 1 ? appearance.Name : UiText.Format("ItemCount", paths.Length), appearance.Folder, appearance.Image);
         UpdateDragVisual();
         OleFileReceiver.Log($"Local session begin pane={source.Name} count={paths.Length}");
+        if (AppLog.DetailedLogging || AppDataPaths.OverrideDirectory is not null)
+            OleFileReceiver.Log("Local session filenames=" + System.Text.Json.JsonSerializer.Serialize(
+                Array.ConvertAll(paths, path => System.IO.Path.GetFileName(path))));
         _localDragTimer.Start();
     }
 

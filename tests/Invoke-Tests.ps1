@@ -1,4 +1,4 @@
-﻿# Requires PowerShell 7. Fixture tests require explicit opt-in.
+# Requires PowerShell 7. Fixture tests require explicit opt-in.
 [CmdletBinding()]
 param(
     [switch]$List,
@@ -7,7 +7,10 @@ param(
     [switch]$IncludeFixtures,
     [switch]$WithoutVSTest,
     [string[]]$Name,
-    [string]$ResultsRoot = (Join-Path $env:USERPROFILE 'Downloads'),
+    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry')][string]$GuiTest,
+    [string]$WinApp,
+    [switch]$UseTestProfile,
+    [string]$ResultsRoot = (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults'),
     [ValidateRange(1,600)][int]$TimeoutSeconds = 60
 )
 $ErrorActionPreference = 'Stop'
@@ -26,11 +29,31 @@ if ($List) { $manifest | Format-Table Name, Group, Note -Wrap; return }
 if (-not $IsWindows) { throw 'Run on Windows with PowerShell 7.' }
 if ($Release -and ($Name -or $IncludeFixtures)) { throw '-Release already selects the release suite.' }
 if ($StoreBundle -and !$Release) { throw '-StoreBundle requires -Release.' }
+if ($GuiTest -and ($Release -or $Name -or $IncludeFixtures -or $WithoutVSTest)) {
+    throw '-GuiTest selects a single interactive GUI test. Run other suites separately.'
+}
 if ($Release -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
+if ($GuiTest -eq 'ExplorerInterop' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 240 }
 $resultsDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ResultsRoot)
-$runName = "DirTrail-TestRun-" + [guid]::NewGuid().ToString('N')
+$suite = if ($Release) { 'Release' } elseif ($GuiTest) { "GUI-$GuiTest-WinApp" } else { 'Selected' }
+$runName = "DirTrail-TestRun-$suite-" + [guid]::NewGuid().ToString('N')
 $output = Join-Path $resultsDirectory $runName
 [void][IO.Directory]::CreateDirectory($output)
+if ($GuiTest) {
+    $guiArguments = @('-NoProfile', '-STA', '-File', (Join-Path $PSScriptRoot 'Test-InstalledAppSmoke.ps1'),
+        '-RunInteractive', '-WorkRoot', $output)
+    if ($GuiTest -eq 'KeyboardNavigation') { $guiArguments += '-KeyboardNavigation' }
+    if ($GuiTest -eq 'SettingsAutosave') { $guiArguments += '-SettingsAutosave' }
+    if ($GuiTest -eq 'PaneDragDrop') { $guiArguments += '-PaneDragDrop' }
+    if ($GuiTest -eq 'ExplorerInterop') { $guiArguments += '-ExplorerInterop' }
+    if ($GuiTest -eq 'RenameFocus') { $guiArguments += '-RenameFocus' }
+    if ($GuiTest -eq 'RenameFocusNoReorder') { $guiArguments += '-RenameFocusNoReorder' }
+    if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
+    if ($WinApp) { $guiArguments += @('-WinApp', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WinApp)) }
+    $manifest = @([pscustomobject]@{
+        Name=$GuiTest; Group='GUI'; Command=(Join-Path $PSHOME 'pwsh.exe'); Arguments=$guiArguments
+    })
+}
 if ($Release) {
     $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
     if ($architecture -notin 'arm64', 'x64') { throw "Unsupported release test architecture: $architecture" }
@@ -71,10 +94,10 @@ if ($Release) {
 Write-Host "Results: $output"
 $results = [Collections.Generic.List[object]]::new()
 foreach ($test in $manifest) {
-    $status = 'Skipped'; $reason = $test.Note; $duration = 0; $code = $null
+    $status = 'Skipped'; $reason = $test.Note; $duration = 0; $code = $null; $evidence = $null
     if ($Name -and $test.Name -notin $Name) { $reason = 'Not selected' }
     elseif ($WithoutVSTest -and $test.Runner -eq 'VSTest') { $reason = 'Requires VSTest' }
-    elseif ($test.Group -in 'Safe','Release' -or ($IncludeFixtures -and $test.Group -eq 'Fixture')) {
+    elseif ($test.Group -in 'Safe','Release','GUI' -or ($IncludeFixtures -and $test.Group -eq 'Fixture')) {
         $executable = $test.Command ?? (Join-Path $PSHOME 'pwsh.exe')
         $script = $test.Script ?? "Test-$($test.Name).ps1"
         $arguments = if ($test.Command) { $test.Arguments } else {
@@ -102,6 +125,29 @@ foreach ($test in $manifest) {
                 $process.Kill($true)
                 $process.WaitForExit()
                 $status = 'Timeout'; $reason = "Exceeded $TimeoutSeconds seconds"
+                if ($test.Group -eq 'GUI') {
+                    try {
+                        $markers = @(Get-ChildItem -LiteralPath $output -Directory | ForEach-Object {
+                            $path = Join-Path $_.FullName 'evidence/process.json'
+                            if (Test-Path -LiteralPath $path -PathType Leaf) { $path }
+                        })
+                        if ($markers.Count -eq 1) {
+                            $identity = Get-Content -LiteralPath $markers[0] -Raw | ConvertFrom-Json
+                            $app = Get-Process -Id $identity.Pid -ErrorAction SilentlyContinue
+                            if ($app) {
+                                try {
+                                    if ($app.ProcessName -eq 'DirTrail' -and
+                                        $app.StartTime.ToUniversalTime().Ticks.ToString() -eq $identity.StartUtcTicks) {
+                                        try { $app.Kill() }
+                                        catch { if (!$app.HasExited) { throw } }
+                                        if (!$app.WaitForExit(10000)) { throw "DirTrail PID $($app.Id) did not exit." }
+                                        $reason += "; DirTrail PID $($app.Id) exited"
+                                    }
+                                } finally { $app.Dispose() }
+                            }
+                        }
+                    } catch { $reason += "; GUI cleanup failed: $($_.Exception.Message)" }
+                }
             } else {
                 $code = $process.ExitCode
                 $status = if ($code -eq 0) { 'Passed' } else { 'Failed' }
@@ -109,6 +155,22 @@ foreach ($test in $manifest) {
             }
             ($stdout.GetAwaiter().GetResult() + [Environment]::NewLine + $stderr.GetAwaiter().GetResult()) |
                 Set-Content (Join-Path $output "$($test.Name).log") -Encoding utf8
+            if ($test.Group -eq 'GUI') {
+                $reports = @(Get-ChildItem -LiteralPath $output -Directory | ForEach-Object {
+                    $path = Join-Path $_.FullName 'evidence/run.json'
+                    if (Test-Path -LiteralPath $path -PathType Leaf) { $path }
+                })
+                if ($reports.Count -eq 1) { $evidence = $reports[0] }
+                if ($status -eq 'Passed') {
+                    if (!$evidence) { throw 'The GUI test returned success without a unique run.json.' }
+                    $report = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+                    $caseId = if ($GuiTest -eq 'InstalledAppSmoke') { 'PS-024' } else { $GuiTest }
+                    if ($report.CaseId -ne $caseId -or $report.Driver -ne 'WinApp' -or
+                        $report.Result -ne 'Pass' -or $report.Operation -ne 'Pass' -or $report.Verification -ne 'Pass') {
+                        throw 'The GUI run.json did not confirm the selected test and driver passed.'
+                    }
+                }
+            }
             if ($test.ResultFile -and $status -eq 'Passed') {
                 [xml]$report = Get-Content -LiteralPath $test.ResultFile -Raw
                 if ([int]$report.TestRun.ResultSummary.Counters.executed -lt 1) {
@@ -120,7 +182,7 @@ foreach ($test in $manifest) {
         } finally { $duration = $watch.ElapsedMilliseconds; $process.Dispose() }
         Write-Host "$($test.Name): $status ($duration ms)"
     }
-    $results.Add([pscustomobject]@{Name=$test.Name; Group=$test.Group; Status=$status; DurationMs=$duration; ExitCode=$code; Reason=$reason})
+    $results.Add([pscustomobject]@{Name=$test.Name; Group=$test.Group; Status=$status; DurationMs=$duration; ExitCode=$code; Reason=$reason; Evidence=$evidence})
     # Save after each test so an interrupted run still has its completed results.
     $results | Export-Csv (Join-Path $output 'results.csv') -NoTypeInformation -Encoding utf8
 }

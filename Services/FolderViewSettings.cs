@@ -18,9 +18,7 @@ internal sealed record FolderViewSettings(int ViewMode = 0, string SortColumn = 
 // Shared persistence, but no change notifications: open panes keep their own snapshot.
 internal sealed class FolderViewSettingsStore
 {
-    public static FolderViewSettingsStore Shared { get; } = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DirTrail", "folder-views.json"));
+    public static FolderViewSettingsStore Shared { get; } = new(Path.Combine(AppDataPaths.DirectoryPath, "folder-views.json"));
     internal static bool Remember { get; set; } = true;
     private readonly string _file;
     private readonly SemaphoreSlim _gate = new(1);

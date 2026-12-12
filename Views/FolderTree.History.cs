@@ -16,7 +16,19 @@ public sealed partial class FolderTree
     private Task<bool> _historyReady = Task.FromResult(false);
     private bool _rebuildingHistory;
     private bool _historyDirty = true;
-    internal int HistoryTrimCount(int limit) => Math.Max(0, _visitHistory.Visits.Count - limit);
+    internal async Task<int> GetHistoryTrimCountAsync(int limit)
+    {
+        if (!await _historyReady) throw new InvalidOperationException(UiText.Get("HistoryLoadFailed"));
+        return Math.Max(0, _visitHistory.Visits.Count - limit);
+    }
+
+    internal async Task<bool> TryConfigureHistoryAsync(int limit, int allowedRemovals)
+    {
+        if (!await _historyReady) throw new InvalidOperationException(UiText.Get("HistoryLoadFailed"));
+        if (!await _visitHistory.TrySetRetentionLimitAsync(limit, allowedRemovals)) return false;
+        _historyDirty = true; RebuildHistory();
+        return true;
+    }
     internal string[] HistoryPaths => CombinedHistory.Select(v => v.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     internal Func<string[], Task>? RemoveSharedHistory { get; set; }
     internal async Task RemoveHistoryAsync(string[] paths, bool shared)

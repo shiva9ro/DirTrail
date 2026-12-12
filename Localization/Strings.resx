@@ -498,7 +498,6 @@ Text: {0}</value></data>
   <data name="LogPrivacy" xml:space="preserve"><value>Logs are stored on this device. They contain paths and errors, but not file contents.</value></data>
   <data name="OpenLogs" xml:space="preserve"><value>Open the logs folder</value></data>
   <data name="OpenLogsHelp" xml:space="preserve"><value>Open the log folder in Explorer.</value></data>
-  <data name="SettingsAutoSave" xml:space="preserve"><value>Ordinary settings save automatically. Text and numbers commit when you leave the field. Settings with an Apply button require that button.</value></data>
   <data name="SettingsCategories" xml:space="preserve"><value>Settings categories</value></data>
   <data name="DiscardSettings" xml:space="preserve"><value>Discard unsaved changes and close</value></data>
   <data name="ClearCompleted" xml:space="preserve"><value>Clear completed</value></data>
@@ -1056,15 +1055,18 @@ Modified: {2}</value></data>
   <data name="SettingsDisableLegacySharing" xml:space="preserve"><value>Turn off legacy one-way sharing</value></data>
   <data name="SettingsGoTerminal" xml:space="preserve"><value>Configure zoxide for PowerShell 7 outside DirTrail</value></data>
   <data name="SettingsGoHistory" xml:space="preserve"><value>Go to history sharing settings</value></data>
-  <data name="SettingsApply" xml:space="preserve"><value>Apply</value></data>
   <data name="SettingsExecutableSource" xml:space="preserve"><value>Executable source</value></data>
   <data name="SettingsSelectedCount" xml:space="preserve"><value>{0} selected</value></data>
   <data name="SettingsSelectAll" xml:space="preserve"><value>Select all</value></data>
   <data name="SettingsSelectNone" xml:space="preserve"><value>Clear selection</value></data>
   <data name="SettingsGeneralStartup" xml:space="preserve"><value>General &amp; startup</value></data>
   <data name="SettingsSaved" xml:space="preserve"><value>Saved</value></data>
-  <data name="SettingsSaving" xml:space="preserve"><value>Saving…</value></data>
-  <data name="SettingsUnsaved" xml:space="preserve"><value>Unsaved changes. Check fields that require Apply or contain errors.</value></data>
+  <data name="SettingsUnsaved" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="SettingsReturn" xml:space="preserve"><value>Return to settings</value></data>
+  <data name="SettingsReset" xml:space="preserve"><value>Reset to default</value></data>
+  <data name="SettingsResetConfirmation" xml:space="preserve"><value>Reset the selected setting to its default?</value></data>
+  <data name="SettingsConfirmHistoryTrim" xml:space="preserve"><value>Delete history and save</value></data>
+  <data name="SettingsHistoryChanged" xml:space="preserve"><value>More history entries were added after confirmation. Confirm the limit again.</value></data>
   <data name="SettingsIntegerRange" xml:space="preserve"><value>Enter a whole number from {0} to {1}.</value></data>
   <data name="SettingsTrimConfirmation" xml:space="preserve"><value>This limit will remove {0} oldest history entries. Actual folders will not be deleted.</value></data>
   <data name="SettingsBrowse" xml:space="preserve"><value>Browse…</value></data>
@@ -1090,4 +1092,16 @@ Modified: {2}</value></data>
   <data name="SidebarDeleteFolder" xml:space="preserve"><value>Delete the actual folder…</value></data>
   <data name="TabMoveFailed" xml:space="preserve"><value>Could not move the tab</value></data>
   <data name="HistoryLocalRemovalHelp" xml:space="preserve"><value>Unless shared-history removal is selected, zoxide data is retained and hidden in DirTrail. Locations visited again in DirTrail are recorded again.</value></data>
+  <data name="MultiRenameExtensionPrompt" xml:space="preserve"><value>Change the extensions of {0} files? The associated apps might no longer be able to open them.</value></data>
+  <data name="OperationRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="OperationLockedDeletePrompt" xml:space="preserve"><value>{0} files are in use. Close the apps using them, then retry deleting these files.</value></data>
+  <data name="OperationFailureNotice" xml:space="preserve"><value>{0} failed</value></data>
+  <data name="OperationPartialNotice" xml:space="preserve"><value>{0} partially completed</value></data>
+  <data name="OperationReasonInUse" xml:space="preserve"><value>A file is in use.</value></data>
+  <data name="OperationReasonAccessDenied" xml:space="preserve"><value>Access was denied.</value></data>
+  <data name="OperationReasonMissing" xml:space="preserve"><value>The file or folder could not be found.</value></data>
+  <data name="OperationReasonDiskFull" xml:space="preserve"><value>There is not enough space on the destination drive.</value></data>
+  <data name="OperationReasonPathTooLong" xml:space="preserve"><value>A file name or path is too long.</value></data>
+  <data name="OperationReasonExists" xml:space="preserve"><value>An item with the same name already exists.</value></data>
+  <data name="OperationRetryTargetChanged" xml:space="preserve"><value>The file changed while waiting. Deletion was skipped.</value></data>
 </root>

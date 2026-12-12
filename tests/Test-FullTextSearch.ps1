@@ -10,7 +10,7 @@ param(
     [string]$BaselineRef,
     [string]$Office = "$env:USERPROFILE/.cargo/bin/office-oxide.exe",
     [string]$Pdf = 'C:/Program Files/poppler-24.08.0/Library/bin/pdftotext.exe',
-    [string]$WorkRoot = "$env:USERPROFILE/Downloads"
+    [string]$WorkRoot = ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults'))
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
@@ -340,8 +340,8 @@ Console.WriteLine("PASS: full-text coordination, literal/regex/Unicode, extensio
 }
 }
 "@
-$work = Join-Path $WorkRoot ('DirTrail-FullTextTest-'+[guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $work | Out-Null
+$work = Join-Path $WorkRoot ('DirTrail-TestRun-FullTextSearch-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($work)
 $worker = [System.Security.SecurityElement]::Escape((Join-Path $PSScriptRoot '../PdfWorker/DirTrail.PdfWorker.csproj'))
 $references = if ($BaselineRef) {
     '<PropertyGroup><DefineConstants>LEGACY</DefineConstants></PropertyGroup>'

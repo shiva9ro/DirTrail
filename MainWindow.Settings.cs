@@ -11,8 +11,7 @@ namespace DirTrail;
 
 public sealed partial class MainWindow
 {
-    private readonly AppPreferencesStore _preferencesStore = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DirTrail", "settings.json"));
+    private readonly AppPreferencesStore _preferencesStore = new(Path.Combine(AppDataPaths.DirectoryPath, "settings.json"));
     private AppPreferences _preferences = new();
     private bool _startupStarted, _sessionReady, _settingsWritable, _closing, _allowClose;
     private Task _lastSave = Task.CompletedTask;
@@ -77,9 +76,9 @@ public sealed partial class MainWindow
         LeftPane.ShowModernShellMenu = RightPane.ShowModernShellMenu = _preferences.ShowModernShellMenu;
     }
 
-    private void ReportError(string title, Exception error)
+    private void ReportError(string title, Exception error, bool hasFailureHeadline = true)
     {
-        OperationCenter.ReportFailure(title, UiText.ErrorMessage(error.Message), error);
+        OperationCenter.ReportFailure(title, UiText.ErrorMessage(error.Message), error, hasFailureHeadline);
     }
 
     private async void Startup_Loaded(object sender, RoutedEventArgs e)
@@ -227,6 +226,8 @@ public sealed partial class MainWindow
         try
         {
             Action refreshSettingsHooks = () => { };
+            Func<Action> refreshDiscoveredSettings = () => () => { };
+            Func<Button, Task<bool>> confirmSettingsReset = _ => Task.FromResult(false);
             var language = new ComboBox { Header = UiText.Get("Language"), ItemsSource = new[] { UiText.Get("LanguageSystem"), "日本語", "English" },
                 SelectedIndex = _preferences.UiLanguage == "ja" ? 1 : _preferences.UiLanguage == "en" ? 2 : 0 };
             var restore = new ToggleSwitch { Header = UiText.Get("RestoreSession"), IsOn = _preferences.RestoreSession };
@@ -239,7 +240,6 @@ public sealed partial class MainWindow
             UpdateStarts();
             var contentExclusions = new TextBox { Header = UiText.Get("SearchExcluded"), Text = _preferences.ContentSearchExcludedExtensions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
             var resetContentExclusions = new Button { Content = UiText.Get("SearchExcludedReset") };
-            resetContentExclusions.Click += (_, _) => contentExclusions.Text = SearchOptions.DefaultContentExcludedExtensions;
             var searchAllocations = new[] { UiText.Get("SearchAllocationDocuments"), UiText.Get("SearchAllocationText") };
             (ComboBox Parallelism, RadioButtons Allocation) AddSearchSettings(StackPanel parent, string parallelismKey, string allocationKey, int value, bool preferRipgrep)
             {
@@ -302,8 +302,11 @@ public sealed partial class MainWindow
             var terminalPanel = new StackPanel { Spacing = 12 };
             terminalPanel.Children.Add(new TextBlock { Text = UiText.Get("TerminalHelp"), TextWrapping = TextWrapping.Wrap });
             terminalPanel.Children.Add(powershellPath);
-            AddBrowse(terminalPanel, powershellPath, false);
-            RadioButtons AddToolStatus(StackPanel parent, TextBox input, Func<string?> find, string? automatic = null)
+            var pickedPathHandlers = new System.Collections.Generic.Dictionary<TextBox, Func<Task>>();
+            Task CommitPickedPath(TextBox input) => pickedPathHandlers.TryGetValue(input, out var save) ? save() : Task.CompletedTask;
+            bool pickingFolderApp = false;
+            AddBrowse(terminalPanel, powershellPath, false, () => CommitPickedPath(powershellPath));
+            RadioButtons AddToolStatus(StackPanel parent, TextBox input, Func<string?> find, string? automatic = null, string? checkId = null)
             {
                 var mode = new RadioButtons { Header = UiText.Get("SettingsExecutableSource"), ItemsSource = new[] { UiText.Get("AutoDetect"), UiText.Get("SpecifiedPath") }, SelectedIndex = string.IsNullOrWhiteSpace(input.Text) ? 0 : 1 };
                 parent.Children.Insert(Math.Max(0, parent.Children.IndexOf(input)), mode);
@@ -318,6 +321,8 @@ public sealed partial class MainWindow
                 parent.Children.Add(new TextBlock { Text = automatic ?? UiText.Get("AutomaticToolHelp"), TextWrapping = TextWrapping.Wrap });
                 var state = new TextBlock { TextWrapping = TextWrapping.Wrap };
                 var check = new Button { Content = UiText.Get("CheckExecutable") };
+                if (checkId is not null)
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(check, checkId);
                 int version = 0;
                 async Task Update()
                 {
@@ -349,13 +354,11 @@ public sealed partial class MainWindow
             folderAppPanel.Children.Add(new TextBlock { Text = UiText.Get("FolderAppHelp"), TextWrapping = TextWrapping.Wrap });
             appInputs.Children.Add(folderAppName);
             appInputs.Children.Add(folderAppPath);
-            AddBrowse(appInputs, folderAppPath, false);
-            AddToolStatus(appInputs, folderAppPath, FolderAppLauncher.FindVSCode, UiText.Get("FolderAppDetection"));
+            AddBrowse(appInputs, folderAppPath, false, () => CommitPickedPath(folderAppPath), active => pickingFolderApp = active, "Settings.ExternalApp.Browse");
+            AddToolStatus(appInputs, folderAppPath, FolderAppLauncher.FindVSCode, UiText.Get("FolderAppDetection"), "Settings.ExternalApp.CheckExecutable");
             appInputs.Children.Add(folderAppArguments);
             appInputs.Children.Add(new TextBlock { Text = UiText.Get("FolderAppArgs"), TextWrapping = TextWrapping.Wrap });
             folderAppPanel.Children.Add(appInputs);
-            var applyFolderApp = new Button { Content = UiText.Get("SettingsApply") };
-            folderAppPanel.Children.Add(applyFolderApp);
             var panel = new StackPanel { Spacing = 12 };
             var generalPanel = panel;
             var homeOptions = HomeFolders.Get().Select(entry => new CheckBox {
@@ -376,7 +379,7 @@ public sealed partial class MainWindow
             panel.Children.Add(leaveRunning);
             panel.Children.Add(restoreWindow);
             panel.Children.Add(new TextBlock { Text = UiText.Get("DefaultWindowHelp"), TextWrapping = TextWrapping.Wrap });
-            panel.Children.Add(restore); panel.Children.Add(left); AddBrowse(panel, left, true); panel.Children.Add(right); AddBrowse(panel, right, true);
+            panel.Children.Add(restore); panel.Children.Add(left); AddBrowse(panel, left, true, () => CommitPickedPath(left)); panel.Children.Add(right); AddBrowse(panel, right, true, () => CommitPickedPath(right));
             searchPanel.Children.Add(new TextBlock { Text = UiText.Get("SearchSettingsHelp"), TextWrapping = TextWrapping.Wrap });
             var searchAdvanced = new StackPanel { Spacing = 12 };
             searchAdvanced.Children.Add(new TextBlock { Text = UiText.Get("SearchParallelHelp"), TextWrapping = TextWrapping.Wrap });
@@ -496,7 +499,6 @@ public sealed partial class MainWindow
             UpdateMoveButtons(menuRows);
             panel.Children.Add(menuRows);
             var resetMenu = new Button { Content = UiText.Get("MenuReset") };
-            resetMenu.Click += (_, _) => FillMenuRows(ContextMenuLayout.Parse(ContextMenuLayout.DefaultOrder));
             panel.Children.Add(resetMenu);
             panel.Children.Add(new TextBlock { Text = UiText.Get("NewItemOrder"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             var newItemRows = new StackPanel { Spacing = 4 };
@@ -533,7 +535,6 @@ public sealed partial class MainWindow
             FillNewItemRows(_preferences.NewItemOrder);
             panel.Children.Add(newItemRows);
             var resetNewItems = new Button { Content = UiText.Get("NewItemReset") };
-            resetNewItems.Click += (_, _) => FillNewItemRows(null);
             panel.Children.Add(resetNewItems);
             panel = extensionPanel;
 
@@ -646,7 +647,9 @@ public sealed partial class MainWindow
                     var entries = await ActivePane.GetModernCustomizationEntriesAsync();
                     var candidates = entries.Select(entry => new MenuCandidate(entry.ClassId.ToString("D"), entry.Title)).ToArray();
                     modernKnown = MenuDiscoveryStore.Merge(modernKnown, candidates);
+                    var updateBaseline = refreshDiscoveredSettings();
                     AddModernRows(candidates);
+                    updateBaseline();
                     modernResult.Text = entries.Length == 0 ? UiText.Get("NoNewCommands") : UiText.Format("AddedCount", entries.Length);
                 }
                 catch (Exception ex) { modernResult.Text = UiText.ErrorMessage(ex.Message); }
@@ -654,9 +657,6 @@ public sealed partial class MainWindow
             };
             panel.Children.Add(loadModern); panel.Children.Add(modernRows);
             var resetModern = new Button { Content = UiText.Get("ResetModernCommands") };
-            resetModern.Click += (_, _) => {
-                hiddenModern.Clear(); modernOrder.Clear(); modernRows.Children.Clear(); AddModernRows(modernKnown);
-            };
             panel.Children.Add(resetModern);
             menuPanel.Children.Add(new Expander { Header = UiText.Get("OtherAppCommands"), Content = extensionPanel, HorizontalAlignment = HorizontalAlignment.Stretch });
             var logDays = new NumberBox { Header = UiText.Get("LogRetention"), Minimum = 1, Maximum = 90, Value = _preferences.LogRetentionDays, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
@@ -814,11 +814,13 @@ public sealed partial class MainWindow
             rightContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             rightContent.Children.Add(heading);
             Grid.SetRow(pageHost, 1); rightContent.Children.Add(pageHost);
+            Action<object?> categoryLeaving = _ => { };
             category.SelectionChanged += (_, _) =>
             {
                 if (category.SelectedIndex < 0) return;
                 if (pages[category.SelectedIndex] == integrationPanel) RefreshIntegration();
                 heading.Text = displayLabels[category.SelectedIndex];
+                categoryLeaving(pageHost.Content);
                 pageHost.Content = pages[category.SelectedIndex];
                 pageHost.ChangeView(0, 0, null);
             };
@@ -836,9 +838,7 @@ public sealed partial class MainWindow
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.Children.Add(body);
-            var hint = new TextBlock { Text = UiText.Get("SettingsAutoSave"), TextWrapping = TextWrapping.Wrap };
-            Grid.SetRow(hint, 1); layout.Children.Add(hint);
-            Grid.SetRow(error, 2); layout.Children.Add(error);
+            Grid.SetRow(error, 1); layout.Children.Add(error);
             var black = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DirTrailCanvasBackground"];
             var content = new Grid { Background = black, Padding = new Thickness(20), RequestedTheme = ElementTheme.Dark };
             content.Children.Add(layout);
@@ -851,40 +851,54 @@ public sealed partial class MainWindow
             settingsWindow.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(
                 area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
             content.SizeChanged += (_, _) => navigationWidth.Width = new GridLength(content.ActualWidth < 600 ? 140 : 180);
-            var discardInvalid = new Button { Content = UiText.Get("DiscardSettings"), Visibility = Visibility.Collapsed };
-            Grid.SetRow(discardInvalid, 3); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.Children.Add(discardInvalid);
             var fields = new System.Collections.Generic.List<SettingsField>();
             var saveGate = new SemaphoreSlim(1);
-            int pendingSaves = 0;
+            bool settingsClosePending = false, settingsDialogOpen = false, savingField = false;
+            var initialPreferences = _preferences;
             bool settingsVisible = false;
             bool refreshingPaneVisibility = false;
             Action refreshPaneSettings = () => { };
             void RefreshSaveStatus()
             {
-                bool pending = fields.Any(f => f.Dirty);
-                hint.Text = UiText.Get(pending ? "SettingsUnsaved" : "SettingsAutoSave");
-                discardInvalid.Visibility = pending || !_settingsWritable ? Visibility.Visible : Visibility.Collapsed;
                 for (int i = 0; i < pages.Length; i++)
                     ((TextBlock)((ListViewItem)category.Items[i]).Content).Text = displayLabels[i]
-                        + (fields.Any(f => f.Page == pages[i] && f.Dirty) ? " •" : "");
+                        + (fields.Any(f => f.Page == pages[i] && f.Status.Visibility == Visibility.Visible && f.Dirty) ? " •" : "");
             }
+            void ClearError(SettingsField field)
+            {
+                if (field.Status.Visibility == Visibility.Visible && !field.Dirty) field.Status.Visibility = Visibility.Collapsed;
+                RefreshSaveStatus();
+            }
+            int? confirmedHistoryRemovals = null;
             async Task ApplySettingsAsync(AppPreferences next)
             {
                 var previous = _preferences;
                 if (System.Text.Json.JsonSerializer.Serialize(next) == System.Text.Json.JsonSerializer.Serialize(previous)) return;
                 _preferences = next;
-                try { _lastSave = _preferencesStore.SaveAsync(next); await _lastSave; }
+                bool settingsWritten = false;
+                try
+                {
+                    _lastSave = _preferencesStore.SaveAsync(next);
+                    await _lastSave;
+                    settingsWritten = true;
+                    if (previous.HistoryLimit != next.HistoryLimit &&
+                        !await SharedTree.TryConfigureHistoryAsync(next.HistoryLimit, confirmedHistoryRemovals ?? 0))
+                        throw new InvalidOperationException(UiText.Get("SettingsHistoryChanged"));
+                }
                 catch
                 {
                     bool changedDuringSave = !ReferenceEquals(_preferences, next);
                     _preferences = SettingsPreferenceUpdate.Rollback(_preferences, previous, next);
-                    if (changedDuringSave) _lastSave = PersistPreferencesAsync(_preferences);
+                    if (changedDuringSave || settingsWritten)
+                    {
+                        _lastSave = PersistPreferencesAsync(_preferences);
+                        await _lastSave;
+                    }
                     throw;
                 }
                 SharedTree.ConfigureHome(next.HomeFolders);
                 ApplyMenuSettings();
                 UpdateCommands();
-                if (previous.HistoryLimit != next.HistoryLimit) await SharedTree.ConfigureHistoryAsync(next.HistoryLimit);
                 if (previous.ZoxideEnabled != next.ZoxideEnabled || previous.ZoxideRecordVisits != next.ZoxideRecordVisits)
                 {
                     if (next.ZoxideEnabled && next.ZoxideRecordVisits)
@@ -904,53 +918,79 @@ public sealed partial class MainWindow
             }
             async Task CommitAsync(SettingsField field)
             {
-                pendingSaves++;
                 await saveGate.WaitAsync();
                 try
                 {
-                    if (!field.Dirty) return;
-                    int revision = field.Revision;
-                    field.Status.Visibility = Visibility.Visible;
-                    field.Status.Text = UiText.Get("SettingsSaving");
+                    if (!settingsVisible || !field.Dirty) return;
                     if (!_settingsWritable) throw new IOException(UiText.Get("SettingsReadFailed"));
+                    savingField = true;
                     await field.Save();
-                    if (revision == field.Revision) field.Dirty = false;
-                    field.Status.Text = UiText.Get(field.Dirty ? "SettingsUnsaved" : "SettingsSaved");
-                    field.Status.Visibility = field.Dirty ? Visibility.Visible : Visibility.Collapsed;
                 }
-                catch (Exception ex) { field.Status.Text = UiText.Get("SettingsSaveFailed") + " " + UiText.ErrorMessage(ex.Message); }
-                finally { pendingSaves--; saveGate.Release(); RefreshSaveStatus(); refreshPaneSettings(); }
+                catch (Exception ex)
+                {
+                    field.Status.Text = UiText.Get("SettingsSaveFailed") + " " + UiText.ErrorMessage(ex.Message);
+                    field.Status.Visibility = Visibility.Visible;
+                }
+                finally { savingField = false; saveGate.Release(); ClearError(field); refreshPaneSettings(); }
             }
             SettingsField Bind(UIElement control, StackPanel container, StackPanel page, Func<AppPreferences, AppPreferences> change,
-                bool explicitApply = false, Func<Task>? after = null)
+                bool grouped = false, Func<Task>? after = null, Func<AppPreferences, Task<bool>>? before = null,
+                Func<string>? capture = null, string? automationId = null)
             {
                 var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+                if (automationId is not null)
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(status, automationId);
                 int index = container.Children.IndexOf(control);
                 if (index >= 0) container.Children.Insert(index + 1, status); else container.Children.Add(status);
-                var field = new SettingsField(page, status, explicitApply, async () => {
-                    await ApplySettingsAsync(change(_preferences));
+                string Capture()
+                {
+                    try { return System.Text.Json.JsonSerializer.Serialize(change(initialPreferences)); }
+                    catch (ArgumentException) when (control is TextBox text) { return "invalid:" + text.Text; }
+                    catch (ArgumentException) when (control is NumberBox number) { return "invalid:" + number.Text; }
+                }
+                var field = new SettingsField(page, control, status, capture ?? Capture);
+                field.Save = async () => {
+                    string draft = field.Capture();
+                    var next = change(_preferences);
+                    if (before is not null)
+                    {
+                        if (!await before(next) || draft != field.Capture()) return;
+                        next = change(_preferences);
+                    }
+                    await ApplySettingsAsync(next);
                     if (after is not null) await after();
-                });
+                    field.Saved = draft;
+                    field.Status.Visibility = Visibility.Collapsed;
+                };
                 fields.Add(field);
                 var watched = new System.Collections.Generic.HashSet<UIElement>();
                 void Mark()
                 {
-                    if (!settingsVisible || refreshingPaneVisibility) return;
-                    field.Dirty = true; field.Revision++;
-                    status.Visibility = Visibility.Visible; status.Text = UiText.Get("SettingsUnsaved"); RefreshSaveStatus();
+                    if (settingsVisible && !refreshingPaneVisibility) ClearError(field);
                 }
-                async void Save(object? sender, RoutedEventArgs args) { if (refreshingPaneVisibility) return; Mark(); if (settingsVisible && !explicitApply) await CommitAsync(field); }
+                async void Save(object? sender, RoutedEventArgs args)
+                {
+                    if (!settingsVisible || refreshingPaneVisibility || grouped || settingsClosePending || settingsDialogOpen) return;
+                    if (field.Dirty || savingField) await CommitAsync(field);
+                }
                 void Watch(UIElement item)
                 {
                     if (watched.Add(item))
                     {
                         if (item is ToggleSwitch toggle) toggle.Toggled += Save;
-                        else if (item is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button) button.Click += Save;
-                        else if (item is TextBox text) { text.TextChanged += (_, _) => Mark(); text.LostFocus += Save; }
+                        else if (item is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase button)
+                        {
+                            if (!grouped) button.Click += Save;
+                        }
+                        else if (item is TextBox text) { text.TextChanged += (_, _) => Mark(); if (!grouped) text.LostFocus += Save; }
                         else if (item is NumberBox number) { number.ValueChanged += (_, _) => Mark(); number.LostFocus += Save; }
                         else if (item is ComboBox combo) combo.SelectionChanged += (_, _) => Save(combo, new RoutedEventArgs());
                         else if (item is RadioButtons radio) radio.SelectionChanged += (_, _) => Save(radio, new RoutedEventArgs());
+                        if (item is TextBox or NumberBox)
+                            item.AddHandler(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => {
+                                if (args.Key == Windows.System.VirtualKey.Enter) Save(item, args);
+                            }), true);
                     }
                     if (item is Panel panel) foreach (var child in panel.Children) Watch(child);
                 }
@@ -976,8 +1016,10 @@ public sealed partial class MainWindow
             Bind(leaveRunning, generalPanel, generalPanel, p => p with { LeaveAppRunning = leaveRunning.IsOn });
             Bind(restoreWindow, generalPanel, generalPanel, p => p with { RestoreWindow = restoreWindow.IsOn });
             Bind(restore, generalPanel, generalPanel, p => p with { RestoreSession = restore.IsOn });
-            Bind(left, generalPanel, generalPanel, p => p with { LeftStart = StartPath(left) });
-            Bind(right, generalPanel, generalPanel, p => p with { RightStart = StartPath(right) });
+            var leftField = Bind(left, generalPanel, generalPanel, p => p with { LeftStart = StartPath(left) });
+            pickedPathHandlers[left] = () => CommitAsync(leftField);
+            var rightField = Bind(right, generalPanel, generalPanel, p => p with { RightStart = StartPath(right) });
+            pickedPathHandlers[right] = () => CommitAsync(rightField);
             Bind(homeChoices, displayPanel, displayPanel, p => p with { HomeFolders = homeOptions.Where(c => c.IsChecked == true).Sum(c => (int)c.Tag) });
             Bind(extensions, displayPanel, displayPanel, p => p with { ShowFileExtensions = extensions.IsOn });
             Bind(rememberViews, displayPanel, displayPanel, p => p with { RememberFolderViews = rememberViews.IsOn });
@@ -987,21 +1029,21 @@ public sealed partial class MainWindow
                 try { LeftPane.SetHiddenVisibility(value, LeftPane.ShowSystem); RightPane.SetHiddenVisibility(value, RightPane.ShowSystem); }
                 finally { refreshingPaneVisibility = false; }
                 return Task.CompletedTask;
-            });
+            }, capture: () => hidden.IsOn.ToString());
             var systemField = Bind(system, displayPanel, displayPanel, p => p, after: () => {
                 bool value = system.IsOn;
                 refreshingPaneVisibility = true;
                 try { LeftPane.SetHiddenVisibility(LeftPane.ShowHidden, value); RightPane.SetHiddenVisibility(RightPane.ShowHidden, value); }
                 finally { refreshingPaneVisibility = false; }
                 return Task.CompletedTask;
-            });
+            }, capture: () => system.IsOn.ToString());
             void RefreshPaneVisibility(object? sender, EventArgs args)
             {
                 if (refreshingPaneVisibility) return;
                 refreshingPaneVisibility = true;
                 try {
-                    if (!hiddenField.Dirty) hidden.IsOn = LeftPane.ShowHidden && RightPane.ShowHidden;
-                    if (!systemField.Dirty) system.IsOn = LeftPane.ShowSystem && RightPane.ShowSystem;
+                    if (!hiddenField.Dirty) { hidden.IsOn = LeftPane.ShowHidden && RightPane.ShowHidden; hiddenField.Saved = hiddenField.Capture(); }
+                    if (!systemField.Dirty) { system.IsOn = LeftPane.ShowSystem && RightPane.ShowSystem; systemField.Saved = systemField.Capture(); }
                     paneVisibilityNote.Text = UiText.Get(LeftPane.ShowHidden != RightPane.ShowHidden || LeftPane.ShowSystem != RightPane.ShowSystem
                         ? "SettingsPaneVisibilityMixed" : "SettingsPaneVisibilityShared");
                 } finally { refreshingPaneVisibility = false; }
@@ -1017,31 +1059,47 @@ public sealed partial class MainWindow
             Bind(networkSearchAllocation, searchAdvanced, searchPanel, p => p with { NetworkSearchPreferRipgrep = networkSearchAllocation.SelectedIndex == 1 });
             Bind(searchTimeout, searchPanel, searchPanel, p => p with { SearchTimeoutSeconds = Integer(searchTimeout, 1, 3600) });
             var exclusionsField = Bind(contentExclusions, searchPanel, searchPanel, p => { FileSearch.ParseExtensions(contentExclusions.Text); return p with { ContentSearchExcludedExtensions = contentExclusions.Text.Trim() }; });
-            resetContentExclusions.Click += async (_, _) => await CommitAsync(exclusionsField);
             Bind(recordHistory, historyPanel, historyPanel, p => p with { RecordHistory = recordHistory.IsOn });
-            var historyLimitField = Bind(historyLimit, historyPanel, historyPanel, p => p with { HistoryLimit = Integer(historyLimit, 100, 10000) }, explicitApply: true);
-            var applyHistoryLimit = new Button { Content = UiText.Get("SettingsApply") };
-            historyPanel.Children.Insert(historyPanel.Children.IndexOf(historyLimitField.Status) + 1, applyHistoryLimit);
-            var limitConfirmation = new Flyout();
-            var limitBody = new StackPanel { Spacing = 8 };
-            var limitMessage = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
-            var confirmLimit = new Button { Content = UiText.Get("SettingsApply") };
-            limitBody.Children.Add(limitMessage); limitBody.Children.Add(confirmLimit); limitConfirmation.Content = limitBody;
-            int confirmedLimit = 0;
-            applyHistoryLimit.Click += async (_, _) => {
-                try {
-                    confirmedLimit = Integer(historyLimit, 100, 10000);
-                    int removed = SharedTree.HistoryTrimCount(confirmedLimit);
-                    if (removed == 0) await CommitAsync(historyLimitField);
-                    else { limitMessage.Text = UiText.Format("SettingsTrimConfirmation", removed); limitConfirmation.ShowAt(applyHistoryLimit); }
-                } catch (Exception ex) { historyLimitField.Status.Text = UiText.ErrorMessage(ex.Message); }
-            };
-            confirmLimit.Click += async (_, _) => {
-                if (historyLimit.Value != confirmedLimit) { limitConfirmation.Hide(); return; }
-                confirmLimit.IsEnabled = false;
-                try { await CommitAsync(historyLimitField); limitConfirmation.Hide(); }
-                finally { confirmLimit.IsEnabled = true; }
-            };
+            ContentDialog SettingsDialog(string id, string title, string message, string primary, string close)
+            {
+                var dialog = new ContentDialog { XamlRoot = content.XamlRoot, Title = title,
+                    Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                    PrimaryButtonText = primary, CloseButtonText = close, DefaultButton = ContentDialogButton.Close };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, id);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, title);
+                Style ActionStyle(string suffix)
+                {
+                    var style = new Style { TargetType = typeof(Button) };
+                    style.Setters.Add(new Setter(Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty, $"{id}.{suffix}"));
+                    return style;
+                }
+                dialog.PrimaryButtonStyle = ActionStyle("Confirm");
+                dialog.CloseButtonStyle = ActionStyle("Cancel");
+                return dialog;
+            }
+            async Task<ContentDialogResult> ShowSettingsDialogAsync(ContentDialog dialog)
+            {
+                settingsDialogOpen = true;
+                try { return await dialog.ShowAsync(); }
+                finally { settingsDialogOpen = false; }
+            }
+            async Task<bool> ConfirmHistoryLimitAsync(AppPreferences next)
+            {
+                confirmedHistoryRemovals = null;
+                int removed = await SharedTree.GetHistoryTrimCountAsync(next.HistoryLimit);
+                if (removed == 0) return true;
+                var dialog = SettingsDialog("Settings.History.TrimConfirmation", UiText.Get("HistoryLimit"),
+                    UiText.Format("SettingsTrimConfirmation", removed), UiText.Get("SettingsConfirmHistoryTrim"), UiText.Get("Cancel"));
+                if (await ShowSettingsDialogAsync(dialog) == ContentDialogResult.Primary)
+                {
+                    confirmedHistoryRemovals = removed;
+                    return historyLimit.Value == next.HistoryLimit;
+                }
+                historyLimit.Value = _preferences.HistoryLimit;
+                return false;
+            }
+            Bind(historyLimit, historyPanel, historyPanel, p => p with { HistoryLimit = Integer(historyLimit, 100, 10000) },
+                before: ConfirmHistoryLimitAsync, automationId: "Settings.History.LimitError");
             Bind(excludedHistory, historyPanel, historyPanel, p => {
                 foreach (string path in excludedHistory.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     if (!Path.IsPathFullyQualified(path)) throw new ArgumentException(UiText.Get("HistoryPathInvalid"));
@@ -1049,20 +1107,43 @@ public sealed partial class MainWindow
             });
             var sharingField = Bind(zoxide, historyPanel, historyPanel, p => p with { ZoxideEnabled = zoxide.IsOn, ZoxideRecordVisits = zoxide.IsOn, ZoxideSharingTipShown = p.ZoxideSharingTipShown || zoxide.IsOn });
             disableLegacySharing.Click += async (_, _) => {
-                zoxide.IsOn = false; sharingField.Dirty = true; sharingField.Revision++; await CommitAsync(sharingField);
+                zoxide.IsOn = false; await CommitAsync(sharingField);
             };
             var powershellField = Bind(powershellPath, terminalPanel, terminalPanel, p => {
                 string path = powershellPath.Text.Trim().Trim('"');
                 if (path.Length > 0 && !Path.IsPathFullyQualified(path)) throw new ArgumentException(UiText.Get("PowerShellPathInvalid"));
                 return p with { PowerShellPath = path };
             });
-            powershellMode.SelectionChanged += async (_, _) => { powershellField.Dirty = true; powershellField.Revision++; await CommitAsync(powershellField); };
+            pickedPathHandlers[powershellPath] = () => CommitAsync(powershellField);
+            powershellMode.SelectionChanged += async (_, _) => await CommitAsync(powershellField);
+            TextBox folderAppErrorInput = folderAppPath;
             var appField = Bind(appInputs, folderAppPanel, folderAppPanel, p => {
+                folderAppErrorInput = folderAppArguments;
                 FolderAppLauncher.ExpandArguments(folderAppArguments.Text, @"C:\");
+                folderAppErrorInput = folderAppPath;
                 if (!string.IsNullOrWhiteSpace(folderAppPath.Text)) FolderAppLauncher.CreateStartInfo(folderAppPath.Text, folderAppArguments.Text, @"C:\");
                 return p with { FolderAppName = folderAppName.Text.Trim(), FolderAppPath = folderAppPath.Text.Trim().Trim('"'), FolderAppArguments = folderAppArguments.Text };
-            }, explicitApply: true);
-            applyFolderApp.Click += async (_, _) => { appField.Dirty = true; await CommitAsync(appField); };
+            }, grouped: true, capture: () => System.Text.Json.JsonSerializer.Serialize(new[] {
+                folderAppName.Text.Trim(), folderAppPath.Text.Trim().Trim('"'), folderAppArguments.Text }),
+                automationId: "Settings.ExternalApp.Error");
+            pickedPathHandlers[folderAppPath] = () => CommitAsync(appField);
+            categoryLeaving = page => {
+                if (ReferenceEquals(page, folderAppPanel) && !pickingFolderApp && !settingsClosePending)
+                    _ = CommitAsync(appField);
+            };
+            appInputs.LostFocus += (_, _) => appInputs.DispatcherQueue.TryEnqueue(() => {
+                if (!settingsVisible || pickingFolderApp || settingsClosePending || settingsDialogOpen || content.XamlRoot is null || !ReferenceEquals(pageHost.Content, folderAppPanel)) return;
+                for (var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(content.XamlRoot) as DependencyObject;
+                    focused is not null; focused = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(focused))
+                    if (ReferenceEquals(focused, appInputs)) return;
+                _ = CommitAsync(appField);
+            });
+            void Identify(FrameworkElement control, string id) =>
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(control, id);
+            Identify(folderAppName, "Settings.ExternalApp.DisplayName");
+            Identify(folderAppPath, "Settings.ExternalApp.ExecutablePath");
+            Identify(folderAppArguments, "Settings.ExternalApp.Arguments");
+            Identify(historyLimit, "Settings.History.Limit");
             Bind(legacy, menuPanel, menuPanel, p => p with { ShowLegacyShellMenu = legacy.IsOn });
             Bind(modern, menuPanel, menuPanel, p => p with { ShowModernShellMenu = modern.IsOn });
             var menuField = Bind(menuRows, menuPanel, menuPanel, p => p with { ContextMenuCommands = string.Join(",", menuRows.Children.OfType<Grid>().Where(r => ((CheckBox)r.Children[0]).IsChecked == true).Select(r => (string)r.Tag)) });
@@ -1070,20 +1151,38 @@ public sealed partial class MainWindow
             Bind(legacyRows, extensionPanel, menuPanel, p => p with { PinnedLegacyVerbs = legacyRows.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToArray() });
             var modernField = Bind(modernRows, extensionPanel, menuPanel, p => {
                 var rows = modernRows.Children.OfType<Grid>().ToArray();
-                foreach (var row in rows) if (((CheckBox)row.Children[0]).IsChecked == true) hiddenModern.Remove((string)row.Tag); else hiddenModern.Add((string)row.Tag);
+                var hiddenCommands = hiddenModern.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var row in rows) if (((CheckBox)row.Children[0]).IsChecked == true) hiddenCommands.Remove((string)row.Tag); else hiddenCommands.Add((string)row.Tag);
                 var ids = rows.Select(r => (string)r.Tag).ToArray();
-                return p with { HiddenModernCommands = string.Join(",", hiddenModern.OrderBy(x => x)), ModernCommandOrder = string.Join(",", ids.Concat(modernOrder.Where(id => !ids.Contains(id)))) };
+                return p with { HiddenModernCommands = string.Join(",", hiddenCommands.OrderBy(x => x)), ModernCommandOrder = string.Join(",", ids.Concat(modernOrder.Where(id => !ids.Contains(id)))) };
             });
-            void BindReset(Button button, SettingsField field) => button.Click += async (_, _) => { field.Watch(); field.Dirty = true; field.Revision++; await CommitAsync(field); };
-            BindReset(resetMenu, menuField); BindReset(resetNewItems, newItemsField); BindReset(resetModern, modernField);
+            void BindReset(Button button, SettingsField field, Action reset) => button.Click += async (_, _) => {
+                if (!await confirmSettingsReset(button)) return;
+                reset();
+                field.Watch();
+                await CommitAsync(field);
+            };
+            confirmSettingsReset = async button => !settingsDialogOpen && await ShowSettingsDialogAsync(SettingsDialog("Settings.ResetConfirmation",
+                (string)button.Content, UiText.Get("SettingsResetConfirmation"), UiText.Get("SettingsReset"), UiText.Get("Cancel")))
+                == ContentDialogResult.Primary;
+            BindReset(resetContentExclusions, exclusionsField, () => contentExclusions.Text = SearchOptions.DefaultContentExcludedExtensions);
+            BindReset(resetMenu, menuField, () => FillMenuRows(ContextMenuLayout.Parse(ContextMenuLayout.DefaultOrder)));
+            BindReset(resetNewItems, newItemsField, () => FillNewItemRows(null));
+            BindReset(resetModern, modernField, () => {
+                hiddenModern.Clear(); modernOrder.Clear(); modernRows.Children.Clear(); AddModernRows(modernKnown);
+            });
             refreshSettingsHooks = () => { foreach (var field in fields) field.Watch(); };
+            refreshDiscoveredSettings = () => {
+                var clean = fields.Where(f => f.Page == menuPanel && !f.Dirty).ToArray();
+                return () => { foreach (var field in clean) field.Saved = field.Capture(); };
+            };
             Bind(logDays, diagnosticsPanel, diagnosticsPanel, p => p with { LogRetentionDays = Integer(logDays, 1, 90) });
             Bind(detailedLogs, diagnosticsPanel, diagnosticsPanel, p => p with { DetailedLogging = detailedLogs.IsOn });
-            bool allowSettingsClose = false, settingsClosePending = false;
+            bool allowSettingsClose = false;
             async Task<bool> CloseSettingsAsync()
             {
-                if (settingsClosePending) return false;
-                if (changingIntegration || profileBusy() || historyCleanup.IsRemoving() || !importFavorites.IsEnabled || !scanLegacy.IsEnabled || !loadModern.IsEnabled || !openPowerShell.IsEnabled)
+                if (settingsClosePending || settingsDialogOpen) return false;
+                if (pickingFolderApp || changingIntegration || profileBusy() || historyCleanup.IsRemoving() || !importFavorites.IsEnabled || !scanLegacy.IsEnabled || !loadModern.IsEnabled || !openPowerShell.IsEnabled)
                 {
                     error.Text = UiText.Get("SettingsWaitForOperation");
                     settingsWindow.Activate();
@@ -1092,11 +1191,33 @@ public sealed partial class MainWindow
                 settingsClosePending = true;
                 try
                 {
-                    foreach (var field in fields.Where(f => f.Dirty && !f.ExplicitApply).ToArray()) await CommitAsync(field);
-                    if (fields.Any(f => f.Dirty)) { settingsWindow.Activate(); return false; }
+                    // Leaving the focused editor also commits NumberBox's internal text.
+                    category.Focus(FocusState.Programmatic);
+                    category.IsEnabled = pageHost.IsEnabled = false;
+                    foreach (var field in fields) await CommitAsync(field);
+                    if (fields.FirstOrDefault(f => f.Dirty) is { } problem)
+                    {
+                        var dialog = SettingsDialog("Settings.UnsavedChanges", UiText.Get("SettingsUnsaved"),
+                            string.IsNullOrEmpty(problem.Status.Text) ? UiText.Get("SettingsSaveFailed") : problem.Status.Text,
+                            UiText.Get("DiscardSettings"), UiText.Get("SettingsReturn"));
+                        if (await ShowSettingsDialogAsync(dialog) != ContentDialogResult.Primary)
+                        {
+                            category.IsEnabled = pageHost.IsEnabled = true;
+                            category.SelectedIndex = Array.IndexOf(pages, problem.Page);
+                            var target = ReferenceEquals(problem, appField) ? folderAppErrorInput : problem.Control;
+                            target.StartBringIntoView();
+                            if (target is Control input) input.Focus(FocusState.Programmatic);
+                            settingsWindow.Activate();
+                            return false;
+                        }
+                    }
                     allowSettingsClose = true; settingsWindow.Close(); return true;
                 }
-                finally { settingsClosePending = false; }
+                finally
+                {
+                    if (!allowSettingsClose) category.IsEnabled = pageHost.IsEnabled = true;
+                    settingsClosePending = false;
+                }
             }
             _closeSettingsAsync = CloseSettingsAsync;
             _forceCloseSettings = () => { allowSettingsClose = true; settingsWindow.Close(); };
@@ -1109,12 +1230,6 @@ public sealed partial class MainWindow
                 if (args.Key != Windows.System.VirtualKey.Escape || args.Handled) return;
                 args.Handled = true; await CloseSettingsAsync();
             };
-            discardInvalid.Click += (_, _) => {
-                if (pendingSaves > 0 || settingsClosePending || changingIntegration || profileBusy() || historyCleanup.IsRemoving()
-                    || !importFavorites.IsEnabled || !scanLegacy.IsEnabled || !loadModern.IsEnabled || !openPowerShell.IsEnabled)
-                { error.Text = UiText.Get("SettingsWaitForOperation"); return; }
-                allowSettingsClose = true; settingsWindow.Close();
-            };
             openLogs.Click += async (_, _) => {
                 openLogs.IsEnabled = false;
                 try {
@@ -1126,7 +1241,7 @@ public sealed partial class MainWindow
             };
             foreach (var page in pages) ArrangeSettingsToggles(page);
             settingsVisible = true;
-            if (!_settingsWritable) { error.Text = UiText.Get("SettingsReadFailed"); discardInvalid.Visibility = Visibility.Visible; }
+            if (!_settingsWritable) error.Text = UiText.Get("SettingsReadFailed");
             _settingsOpening = false;
             try { settingsWindow.Activate(); await settingsClosed.Task; }
             finally
@@ -1140,7 +1255,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             _forceCloseSettings?.Invoke();
-            ReportError(UiText.Get("Settings"), ex);
+            ReportError(UiText.Get("Settings"), ex, hasFailureHeadline: false);
         }
         finally
         {

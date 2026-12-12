@@ -94,7 +94,7 @@ internal static partial class UiText
     internal static async Task InitializeAsync()
     {
         string preference = "";
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DirTrail", "settings.json");
+        string path = Path.Combine(AppDataPaths.DirectoryPath, "settings.json");
         try
         {
             if (File.Exists(path))
@@ -108,6 +108,14 @@ internal static partial class UiText
         var systemLanguages = Windows.System.UserProfile.GlobalizationPreferences.Languages;
         Language = Resolve(preference, systemLanguages.Count > 0 ? systemLanguages[0] : CultureInfo.CurrentUICulture.Name);
         // Do not change CurrentCulture: date/number formatting and filesystem behavior remain unchanged.
-        Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = Language.Name;
+        const int NoPackageIdentity = unchecked((int)0x80073D54);
+        try
+        {
+            Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = Language.Name;
+        }
+        catch (InvalidOperationException ex) when (ex.HResult == NoPackageIdentity)
+        {
+            // Unpackaged launches still use Language for DirTrail's own resources.
+        }
     }
 }

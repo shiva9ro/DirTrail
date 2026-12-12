@@ -22,6 +22,7 @@
     <Compile Include="../../Services/DownloadDateGroups.cs" Link="Production/DownloadDateGroups.cs" />
     <Compile Include="../../Services/CutSelection.cs" Link="Production/CutSelection.cs" />
     <Compile Include="../../Models/FileItem.cs" Link="Production/FileItem.cs" />
+    <Compile Include="../../Views/AutomationPathId.cs" Link="Production/AutomationPathId.cs" />
     <Compile Include="../../Services/FileSearch.cs" Link="Production/FileSearch.cs" />
     <Compile Include="../../Services/NetworkLocation.cs" Link="Production/NetworkLocation.cs" />
     <Compile Include="../../Services/FileSearch.Coordinator.cs" Link="Production/FileSearch.Coordinator.cs" />
@@ -30,5 +31,7 @@
     <Compile Include="../../Services/SearchProcess.cs" Link="Production/SearchProcess.cs" />
     <Compile Include="../../Services/SearchTools.cs" Link="Production/SearchTools.cs" />
     <Compile Include="../../Services/PortableLocation.cs" Link="Production/PortableLocation.cs" />
+    <Compile Include="../../Services/VisitHistory.cs" Link="Production/VisitHistory.cs" />
+    <Compile Include="../../Services/SettingsDraft.cs" Link="Production/SettingsDraft.cs" />
   </ItemGroup>
 </Project>

@@ -51,7 +51,7 @@ public sealed partial class MainWindow
     }
 
     private async void NewTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
-    { args.Handled = true; await ActivePane.AddTabAsync(); }
+    { args.Handled = true; await ActivePane.AddHomeTabAsync(); }
     private async void CloseTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
     { args.Handled = true; await ActivePane.CloseActiveTabAsync(); }
     private async void ReopenTab_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)

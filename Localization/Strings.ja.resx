@@ -498,7 +498,6 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="LogPrivacy" xml:space="preserve"><value>ログは端末内に保存されます。ファイルの内容は記録しませんが、操作したパスとエラー情報を含みます。</value></data>
   <data name="OpenLogs" xml:space="preserve"><value>ログフォルダーを開く</value></data>
   <data name="OpenLogsHelp" xml:space="preserve"><value>ログの保存先をExplorerで開きます。</value></data>
-  <data name="SettingsAutoSave" xml:space="preserve"><value>通常の設定は自動保存されます。文字・数値は入力欄を離れると確定します。「適用」がある項目はボタンで確定します。</value></data>
   <data name="SettingsCategories" xml:space="preserve"><value>設定カテゴリ</value></data>
   <data name="DiscardSettings" xml:space="preserve"><value>未保存の変更を破棄して閉じる</value></data>
   <data name="ClearCompleted" xml:space="preserve"><value>完了分を消去</value></data>
@@ -1056,15 +1055,18 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="SettingsDisableLegacySharing" xml:space="preserve"><value>以前の片方向共有を解除する</value></data>
   <data name="SettingsGoTerminal" xml:space="preserve"><value>通常のPowerShell 7のzoxide設定へ</value></data>
   <data name="SettingsGoHistory" xml:space="preserve"><value>履歴の共有設定へ</value></data>
-  <data name="SettingsApply" xml:space="preserve"><value>適用</value></data>
   <data name="SettingsExecutableSource" xml:space="preserve"><value>実行ファイルの指定方法</value></data>
   <data name="SettingsSelectedCount" xml:space="preserve"><value>{0}件選択</value></data>
   <data name="SettingsSelectAll" xml:space="preserve"><value>すべて選択</value></data>
   <data name="SettingsSelectNone" xml:space="preserve"><value>選択を解除</value></data>
   <data name="SettingsGeneralStartup" xml:space="preserve"><value>一般・起動</value></data>
   <data name="SettingsSaved" xml:space="preserve"><value>保存済み</value></data>
-  <data name="SettingsSaving" xml:space="preserve"><value>保存中…</value></data>
-  <data name="SettingsUnsaved" xml:space="preserve"><value>未保存の変更があります。適用が必要な項目や入力エラーを確認してください。</value></data>
+  <data name="SettingsUnsaved" xml:space="preserve"><value>未保存の変更があります</value></data>
+  <data name="SettingsReturn" xml:space="preserve"><value>設定に戻る</value></data>
+  <data name="SettingsReset" xml:space="preserve"><value>初期値に戻す</value></data>
+  <data name="SettingsResetConfirmation" xml:space="preserve"><value>選択した設定を初期値に戻しますか？</value></data>
+  <data name="SettingsConfirmHistoryTrim" xml:space="preserve"><value>履歴を削除して保存</value></data>
+  <data name="SettingsHistoryChanged" xml:space="preserve"><value>確認後に履歴件数が増えました。上限をもう一度確定してください。</value></data>
   <data name="SettingsIntegerRange" xml:space="preserve"><value>{0}～{1}の整数を入力してください。</value></data>
   <data name="SettingsTrimConfirmation" xml:space="preserve"><value>保持件数の変更により、古い履歴を{0}件削除します。実際のフォルダーは削除しません。</value></data>
   <data name="SettingsBrowse" xml:space="preserve"><value>参照…</value></data>
@@ -1090,4 +1092,16 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="SidebarDeleteFolder" xml:space="preserve"><value>実フォルダーを削除…</value></data>
   <data name="TabMoveFailed" xml:space="preserve"><value>タブを移動できませんでした</value></data>
   <data name="HistoryLocalRemovalHelp" xml:space="preserve"><value>共有履歴からの削除を選ばない場合、zoxideのデータは残し、DirTrailで非表示にします。DirTrailで再訪問した場所は再び記録されます。</value></data>
+  <data name="MultiRenameExtensionPrompt" xml:space="preserve"><value>{0} 件のファイルの拡張子を変更しますか？変更後は、関連付けられたアプリで開けなくなることがあります。</value></data>
+  <data name="OperationRetry" xml:space="preserve"><value>再試行</value></data>
+  <data name="OperationLockedDeletePrompt" xml:space="preserve"><value>{0} 件のファイルが使用中です。使用しているアプリを閉じてから、これらのファイルの削除を再試行してください。</value></data>
+  <data name="OperationFailureNotice" xml:space="preserve"><value>{0}に失敗しました</value></data>
+  <data name="OperationPartialNotice" xml:space="preserve"><value>{0}の一部を処理できませんでした</value></data>
+  <data name="OperationReasonInUse" xml:space="preserve"><value>使用中のファイルがあります。</value></data>
+  <data name="OperationReasonAccessDenied" xml:space="preserve"><value>アクセスが拒否されました。</value></data>
+  <data name="OperationReasonMissing" xml:space="preserve"><value>ファイルまたはフォルダーが見つかりません。</value></data>
+  <data name="OperationReasonDiskFull" xml:space="preserve"><value>宛先ドライブの空き容量が不足しています。</value></data>
+  <data name="OperationReasonPathTooLong" xml:space="preserve"><value>ファイル名またはパスが長すぎます。</value></data>
+  <data name="OperationReasonExists" xml:space="preserve"><value>同じ名前の項目がすでにあります。</value></data>
+  <data name="OperationRetryTargetChanged" xml:space="preserve"><value>待機中にファイルが変わったため、削除を見送りました。</value></data>
 </root>

@@ -15,21 +15,9 @@ internal static partial class ShellRegistration
     private static string Backup => BackupPath("shell-registration.json");
     private sealed record DefaultBackup(bool Present, string? Value, RegistryValueKind Kind);
 
-    public static string? StartupPath()
-    {
-        var args = Environment.GetCommandLineArgs();
-        for (int i = 1; i < args.Length; i++)
-        {
-            string path = args[i];
-            if (path == "--open" && i + 1 < args.Length) path = args[++i];
-            if (Path.IsPathFullyQualified(path) && !path.StartsWith("::")) return path;
-        }
-        return null;
-    }
-
     internal static bool SupportsMenu
     {
-        get { try { _ = Windows.ApplicationModel.Package.Current.Id; return true; } catch { return false; } }
+        get { if (AppDataPaths.OverrideDirectory is not null) return false; try { _ = Windows.ApplicationModel.Package.Current.Id; return true; } catch { return false; } }
     }
     private static string MenuDisabledFlag => Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "shell-menu.disabled");
 

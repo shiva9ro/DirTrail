@@ -5,6 +5,10 @@ $source = (@('ShellCopyService.cs', 'ShellCopyService.History.cs', 'NewItemServi
     "namespace DirTrail.Services {`n" + (Get-Content -LiteralPath (Join-Path $PSScriptRoot "../Services/$_") -Raw).Replace('namespace DirTrail.Services;', '') + "`n}"
 }) -join "`n"
 $checks = @'
+internal static class UiText
+{
+    internal static string Get(string key) => key;
+}
 public static class ShellCopyChecks
 {
     public static void Run(string root)

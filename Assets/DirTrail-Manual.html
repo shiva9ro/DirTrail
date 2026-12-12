@@ -168,9 +168,20 @@ tr { break-inside: avoid; }
       that pane.</td>
       </tr>
       <tr>
-      <td>Switch pane modes and add tabs</td>
-      <td>Use the toolbar to switch between one and two panes. Select
-      <strong>+</strong> in a pane to add a tab.</td>
+      <td>Switch pane modes</td>
+      <td>Use the toolbar to switch between one and two panes.</td>
+      </tr>
+      <tr>
+      <td>Open home in a new tab</td>
+      <td>Press <strong>Ctrl+T</strong> to open your Windows user folder
+      (for example, <code>C:\Users\name</code>) in the active pane, or
+      select <strong>+</strong> in the pane where you want the new
+      tab.</td>
+      </tr>
+      <tr>
+      <td>Open the same folder in another tab</td>
+      <td>Right-click the tab header and select <strong>Duplicate
+      tab</strong>.</td>
       </tr>
       <tr>
       <td>Reopen a closed tab</td>
@@ -343,6 +354,9 @@ tr { break-inside: avoid; }
       (.exe) in the external app settings. The toolbar button uses that
       display name. For portable VS Code, enter the full path to
       <code>Code.exe</code>.</p>
+      <p>The display name, executable and launch arguments save together
+      when you leave their section or close Settings. Selecting an
+      executable also saves the group after validation.</p>
       <p>Usually you can leave launch arguments blank. If you need extra
       options, enter arguments such as
       <code>--new-window {folder}</code>. DirTrail replaces
@@ -567,6 +581,10 @@ tr { break-inside: avoid; }
       frequency and recency. Filtering preserves zoxide’s score
       order.</li>
       </ul>
+      <p>In Settings → History, the retention limit saves when the entry
+      is committed. If lowering the limit would remove stored entries,
+      DirTrail shows the number before deleting them. Cancel to keep the
+      previous limit and history.</p>
       <h3 data-number="2.5.1" id="en-share-history-with-powershell"><span class="header-section-number">2.5.1</span> Share history with
       PowerShell</h3>
       <p>In History settings, enable the option to navigate with z and
@@ -756,8 +774,18 @@ tr { break-inside: avoid; }
       <td>枠で示したペインが操作対象です。上部の操作ボタンもそのペインに適用します。</td>
       </tr>
       <tr>
-      <td>ペイン・タブを切り替える</td>
-      <td>上部のボタンで1／2ペインを切り替え、各ペインの「＋」でタブを追加します。</td>
+      <td>ペイン表示を切り替える</td>
+      <td>上部のボタンで1／2ペインを切り替えます。</td>
+      </tr>
+      <tr>
+      <td>ホームを新しいタブで開く</td>
+      <td><strong>Ctrl+T</strong>
+      は操作中のペイン、タブバーの「＋」は押した側のペインに、Windowsのユーザーフォルダー（例
+      <code>C:\Users\名前</code>）を開きます。</td>
+      </tr>
+      <tr>
+      <td>同じフォルダーを別のタブで開く</td>
+      <td>タブの見出しを右クリックし、「タブを複製」を選びます。</td>
       </tr>
       <tr>
       <td>閉じたタブを復元する</td>
@@ -898,6 +926,7 @@ tr { break-inside: avoid; }
       外部アプリ」で表示名と実行ファイル（.exe）のパスを指定します。ボタンの名前も、指定した表示名に変わります。ポータブル版の
       VS Code を使う場合は、<code>Code.exe</code>
       のフルパスを指定してください。</p>
+      <p>表示名・実行ファイル・起動引数は、設定欄の外に移動したときや設定を閉じたときにまとめて保存されます。実行ファイルを参照ボタンで選んだときも、3項目を検証して保存します。</p>
       <p>起動引数は通常空欄で構いません。追加のオプションが必要なときは、<code>--new-window {folder}</code>
       のように指定できます。<code>{folder}</code>
       は現在のフォルダーのパスに置き換わります。</p>
@@ -1088,6 +1117,8 @@ tr { break-inside: avoid; }
       zoxide のスコアです。絞り込んだ後も、zoxide
       が返すスコア順を保ちます。</li>
       </ul>
+      <p>「設定 →
+      履歴」の保持件数は、入力を確定すると保存されます。上限を下げて保存済みの履歴が削除される場合は、削除前に件数を確認します。キャンセルすると元の上限と履歴が保たれます。</p>
       <h3 data-number="2.5.1" id="powershell-と履歴を共有する"><span class="header-section-number">2.5.1</span> PowerShell
       と履歴を共有する</h3>
       <p>「設定 → 履歴」で「z でフォルダーに移動し、PowerShell

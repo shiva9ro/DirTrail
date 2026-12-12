@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DirTrail.Services;
+using DirTrail.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
@@ -28,6 +29,8 @@ public sealed partial class MainWindow
     private ScrollViewer? _statusScroll;
     private void InitializeStatusCenter()
     {
+        LeftPane.OperationFailureDetails.Click += (_, _) => OpenFailureDetails(LeftPane);
+        RightPane.OperationFailureDetails.Click += (_, _) => OpenFailureDetails(RightPane);
         _statusTimer.Tick += (_, _) => RefreshStatusCenter();
         _statusHighlightTimer.Tick += (_, _) => ClearStatusHighlight();
         _statusTimer.Start();
@@ -50,11 +53,20 @@ public sealed partial class MainWindow
         _statusHighlightTimer.Stop();
         StatusCenterHighlight.Visibility = Visibility.Collapsed;
     }
-    private void StatusCenter_Click(object sender, RoutedEventArgs args)
+    private void StatusCenter_Click(object sender, RoutedEventArgs args) => OpenStatusCenter();
+
+    private void OpenFailureDetails(FilePane pane)
+    {
+        pane.OperationFailureBanner.IsOpen = false;
+        OpenStatusCenter(pane.OperationFailureBanner.Tag is Guid id ? id : null);
+    }
+
+    private void OpenStatusCenter(Guid? operationId = null)
     {
         ClearStatusHighlight();
         var flyout = new Flyout();
         var content = new StackPanel { Spacing = 12, Width = Math.Max(180, Math.Min(440, WindowRoot.XamlRoot.Size.Width - 64)) };
+        AutomationProperties.SetAutomationId(content, "StatusCenter.Flyout");
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -83,7 +95,39 @@ public sealed partial class MainWindow
         };
         _statusOpen = true;
         RefreshStatusCenter(force: true);
+        if (operationId is { } id && _statusCards.TryGetValue(id, out var card))
+        {
+            card.Detail.Visibility = Visibility.Visible;
+            if (card.Detail.Parent is StackPanel body && body.Children.OfType<Button>().LastOrDefault() is { } toggle)
+                toggle.Content = UiText.Get("HideDetails");
+            flyout.Opened += (_, _) =>
+            {
+                card.Root.StartBringIntoView();
+                OperationCenter.Review(id);
+                RefreshStatusCenter(force: true);
+            };
+        }
         flyout.ShowAt(StatusCenterButton);
+    }
+
+    private void ShowOperationFailure(OperationSnapshot operation)
+    {
+        var issue = operation.Issues!.FirstOrDefault(item => !item.Reviewed && item.ReasonKey is not null);
+        string source = issue?.Path ?? operation.Source.Split('\n')[0];
+        string? sourceFolder = string.IsNullOrEmpty(source) ? null : System.IO.Path.GetDirectoryName(source);
+        bool Matches(FilePane pane) => pane.Visibility == Visibility.Visible &&
+            (string.Equals(pane.CurrentPath, sourceFolder, StringComparison.OrdinalIgnoreCase) ||
+             (!string.IsNullOrEmpty(operation.Destination) &&
+              string.Equals(pane.CurrentPath, operation.Destination, StringComparison.OrdinalIgnoreCase)));
+        var otherPane = ReferenceEquals(ActivePane, LeftPane) ? RightPane : LeftPane;
+        var pane = Matches(ActivePane) || !Matches(otherPane) ? ActivePane : otherPane;
+        var notice = pane.OperationFailureBanner;
+        notice.Tag = operation.Id;
+        var title = UiText.OperationLabel(operation.Title);
+        notice.Title = operation.HasFailureHeadline ? title
+            : UiText.Format(operation.CompletedItems > 0 ? "OperationPartialNotice" : "OperationFailureNotice", title);
+        notice.Message = issue?.ReasonKey is { } key ? UiText.Get(key) : "";
+        notice.IsOpen = true;
     }
     private async void ShowOperationConfirmation(OperationSnapshot item)
     {
@@ -97,8 +141,12 @@ public sealed partial class MainWindow
         }
         using var iconCancellation = new System.Threading.CancellationTokenSource();
         var dialog = BuildOperationDialog(prompt, root, iconCancellation.Token);
-        dialog.Opened += (_, _) => AppLog.Write("operation-confirmation",
-            $"id={item.Id:N} phase=opened retries={_confirmationRetries} elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
+        dialog.Opened += (_, _) =>
+        {
+            prompt.WasShown = true;
+            AppLog.Write("operation-confirmation",
+                $"id={item.Id:N} phase=opened retries={_confirmationRetries} elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
+        };
         dialog.PrimaryButtonClick += (_, _) => AppLog.Write("operation-confirmation",
             $"id={item.Id:N} phase=button decision=Proceed elapsedMs={_confirmationTiming.ElapsedMilliseconds}");
         dialog.SecondaryButtonClick += (_, _) => AppLog.Write("operation-confirmation",
@@ -162,7 +210,14 @@ public sealed partial class MainWindow
             StatusCenterHighlight.Visibility = Visibility.Visible;
             _statusHighlightTimer.Start();
         }
+        var newFailures = items.Where(item => !item.Active && item.HasUnreviewedProblems &&
+            !_lastOperations.Any(old => old.Id == item.Id && !old.Active && old.HasProblems)).ToArray();
         _lastOperations = items;
+        foreach (var failure in newFailures.Reverse()) ShowOperationFailure(failure);
+        foreach (var pane in new[] { LeftPane, RightPane })
+            if (pane.OperationFailureBanner.IsOpen && pane.OperationFailureBanner.Tag is Guid id &&
+                !items.Any(item => item.Id == id && item.HasUnreviewedProblems))
+                pane.OperationFailureBanner.IsOpen = false;
         int waiting = items.Count(item => item.State == "待機中");
         int confirmation = items.Count(item => item.Prompt is not null);
         var active = items.Where(item => item.Active && item.State != "待機中" && item.Prompt is null).ToArray();
@@ -173,10 +228,10 @@ public sealed partial class MainWindow
         StatusCenterWaiting.Text = string.Join(" · ", new[] { confirmationLabel, waitingLabel }.Where(label => label.Length > 0));
         StatusCenterWaiting.Visibility = waiting + confirmation > 0 ? Visibility.Visible : Visibility.Collapsed;
         var results = items.Where(item => !item.Active).ToArray();
-        int errors = results.Count(item => item.HasProblems);
+        int errors = results.Count(item => item.HasUnreviewedProblems);
         int canceled = results.Count(item => item.State == "中断");
         int completed = results.Count(item => item.State == "完了");
-        bool hasResult = results.Length > 0;
+        bool hasResult = errors + canceled + completed > 0;
         string resultColor = errors > 0 ? "SystemFillColorCriticalBrush" : completed > 0 ? "SystemFillColorSuccessBrush" : "SystemFillColorSolidNeutralBrush";
         StatusCenterRing.IsActive = running > 0;
         StatusCenterRing.IsIndeterminate = active.Any(item => item.Percent is null);
@@ -241,6 +296,8 @@ public sealed partial class MainWindow
                 AutomationProperties.SetAutomationId(card.Root, cardId);
                 AutomationProperties.SetAutomationId(card.Title, $"{cardId}.Title");
                 AutomationProperties.SetAutomationId(card.State, $"{cardId}.State");
+                AutomationProperties.SetAutomationId(card.Summary, $"{cardId}.Summary");
+                AutomationProperties.SetAutomationId(card.Progress, $"{cardId}.Progress");
                 AutomationProperties.SetAutomationId(card.Detail, $"{cardId}.Details");
                 AutomationProperties.SetAutomationId(card.Cancel, $"{cardId}.Cancel");
                 AutomationProperties.SetAutomationId(card.Dismiss, $"{cardId}.Dismiss");
@@ -260,7 +317,11 @@ public sealed partial class MainWindow
                     bool expand = details.Visibility == Visibility.Collapsed;
                     details.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
                     toggle.Content = expand ? UiText.Get("HideDetails") : UiText.Get("ShowDetails");
-                    if (expand) RefreshStatusCenter(force: true);
+                    if (expand)
+                    {
+                        OperationCenter.Review(id);
+                        RefreshStatusCenter(force: true);
+                    }
                 };
                 body.Children.Add(toggle); body.Children.Add(details);
                 _statusCards.Add(item.Id, card);
@@ -304,7 +365,7 @@ public sealed partial class MainWindow
                     OperationIssueKind.Unsupported => "OperationUnsupported",
                     _ => "OperationFailedDetail"
                 }, UiText.ErrorMessage(issue.Message))));
-            if (!item.Active && (!item.HasProblems || card.Detail.Visibility == Visibility.Visible))
+            if (!item.Active && !item.HasProblems)
                 _reviewedResults.Add(item.Id);
             card.Progress.IsIndeterminate = item.Active && !isWaiting && item.Percent is null;
             card.Progress.Value = item.Percent ?? 0;

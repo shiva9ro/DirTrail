@@ -1,10 +1,11 @@
 [CmdletBinding(DefaultParameterSetName = 'Full')]
 param(
-    [string]$ParentDirectory = (Join-Path $env:USERPROFILE 'Downloads'),
+    [string]$ParentDirectory = ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults')),
     [Parameter(ParameterSetName = 'Full')][switch]$TestRecycle,
     [Parameter(Mandatory, ParameterSetName = 'Robocopy')][switch]$RobocopyOnly,
     [Parameter(Mandatory, ParameterSetName = 'Network')][switch]$TestNetworkCopy,
-    [Parameter(Mandatory, ParameterSetName = 'NonInteractive')][switch]$NonInteractiveUndo
+    [Parameter(Mandatory, ParameterSetName = 'NonInteractive')][switch]$NonInteractiveUndo,
+    [Parameter(Mandatory, ParameterSetName = 'SharedNormal')][switch]$SharedNormal
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,9 @@ public static class UndoChecks {
             case "noninteractive":
                 RunNonInteractiveUndo(root);
                 break;
+            case "shared-normal":
+                RunSharedNormal(root, args[2], args[3], args[4]);
+                break;
             case "network":
                 RunNetworkCopy(root);
                 break;
@@ -46,6 +50,62 @@ public static class UndoChecks {
             default:
                 throw new ArgumentException($"Unknown copy test mode: {args[1]}");
         }
+    }
+
+    private static void RunSharedNormal(string root, string evidence, string checkpoint, string pwsh)
+    {
+        string selected = Path.Combine(root, "Smoke source", "日本語 copy.txt");
+        string target = Path.Combine(root, "Smoke destination");
+        string assembly = typeof(UndoChecks).Assembly.Location;
+        string? executable = Environment.ProcessPath;
+        string Digest(string path) => Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        File.WriteAllText(Path.Combine(evidence, "build.json"), System.Text.Json.JsonSerializer.Serialize(new {
+            executable, executableSha256 = executable is null ? null : Digest(executable),
+            assembly, assemblySha256 = Digest(assembly), pid = Environment.ProcessId,
+            architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()
+        }));
+
+        var previous = OperationCenter.Snapshot().Select(item => item.Id).ToHashSet();
+        void Confirm(string stage)
+        {
+            var current = OperationCenter.Snapshot();
+            File.WriteAllText(Path.Combine(evidence, stage + "-operations.json"),
+                System.Text.Json.JsonSerializer.Serialize(current));
+            if (stage != "Initial")
+            {
+                string title = stage == "Undo" ? "削除" : "コピー";
+                string subject = stage == "Undo" ? Path.Combine(target, Path.GetFileName(selected)) : target;
+                var matching = current.Where(item => !previous.Contains(item.Id) && item.Title == title &&
+                    (stage == "Undo" ? item.Source : item.Destination) == subject).ToArray();
+                if (matching.Length != 1)
+                    throw new IOException($"Inconclusive: no unique operation status for {stage}.");
+                if (matching[0].Active || matching[0].State != "完了")
+                    throw new IOException($"Fail: {stage} operation status was {matching[0].State}.");
+                previous.Add(matching[0].Id);
+            }
+            var start = new System.Diagnostics.ProcessStartInfo(pwsh) { UseShellExecute = false };
+            foreach (string argument in new[] { "-NoProfile", "-File", checkpoint, root, evidence, stage })
+                start.ArgumentList.Add(argument);
+            using var verification = System.Diagnostics.Process.Start(start)
+                ?? throw new IOException("Error: could not start the independent verifier.");
+            if (!verification.WaitForExit(30000))
+            {
+                verification.Kill();
+                throw new IOException("Error: independent verifier timed out.");
+            }
+            if (verification.ExitCode != 0)
+                throw new IOException($"Independent verification failed at {stage}.");
+        }
+
+        Confirm("Initial");
+        if (!ShellCopyService.CopyAsync(new[] { selected }, target, IntPtr.Zero).GetAwaiter().GetResult())
+            throw new IOException("Fail: copy did not report success.");
+        Confirm("Copy");
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero).GetAwaiter().GetResult();
+        Confirm("Undo");
+        ShellCopyService.UndoCopyAsync(IntPtr.Zero, true).GetAwaiter().GetResult();
+        Confirm("Redo");
     }
 
     public static void RunNetworkCopy(string root) {
@@ -77,7 +137,10 @@ public static class UndoChecks {
                 prompt?.Prompt?.Paths.SingleOrDefault() != old)
                 throw new Exception("Expected exactly one conflict from the destination listing.");
             OperationCenter.Decide(prompt.Id, OperationDecision.Skip);
-            if (!copy.GetAwaiter().GetResult() || started != 1 || AppLog.CopyFile2Files != 0 ||
+            bool copied = copy.GetAwaiter().GetResult();
+            if (started != 1)
+                throw new Exception($"Expected one RoboSharp start-begin event for the filtered copy; observed {started}.");
+            if (!copied || AppLog.CopyFile2Files != 0 ||
                 File.ReadAllText(old) != "preserve me" ||
                 File.ReadAllText(Path.Combine(right, Path.GetFileName(included))) != "copy me" ||
                 File.ReadAllText(Path.Combine(left, "destination-only.txt")) != "destination only" ||
@@ -111,6 +174,7 @@ public static class UndoChecks {
 
         string cancelledTarget = Path.Combine(root, "fast-cancel");
         Directory.CreateDirectory(cancelledTarget);
+        bool cancellationRequested = false;
         AppLog.OnRobocopy = () => {
             var operation = OperationCenter.Snapshot().Single(item => item.Active && item.Destination == cancelledTarget);
             string staging = Path.Combine(cancelledTarget, $".DirTrail-copy-{operation.Id:N}");
@@ -122,9 +186,13 @@ public static class UndoChecks {
             if (deletion.GetAwaiter().GetResult() || !Directory.Exists(staging))
                 throw new Exception("Cancelling the queued delete mutated copy staging");
             ShellCopyService.Cancel(operation.Id);
+            cancellationRequested = true;
         };
         try {
-            if (ShellCopyService.CopyAsync(inputs, cancelledTarget, IntPtr.Zero).GetAwaiter().GetResult() ||
+            bool copied = ShellCopyService.CopyAsync(inputs, cancelledTarget, IntPtr.Zero).GetAwaiter().GetResult();
+            if (!cancellationRequested)
+                throw new Exception("The RoboSharp start-begin callback did not request cancellation.");
+            if (copied ||
                 Directory.GetFileSystemEntries(cancelledTarget).Length != 0 || !inputs.All(File.Exists))
                 throw new Exception("Cancelled Robocopy published a file or left staging behind");
         } finally { AppLog.OnRobocopy = null; }
@@ -454,6 +522,7 @@ using System;
 using System.IO;
 using System.Linq;
 internal static class UiText {
+    internal static string Get(string key) => key;
     internal static string Format(string key, params object[] values) => key + ": " + string.Join(", ", values);
 }
 internal static class AppLog {
@@ -464,7 +533,8 @@ internal static class AppLog {
     public static Action? OnRoboFallback;
     public static int CopyFile2Files;
     public static void Write(string category, string message, Exception? error = null) {
-        if (message.Contains("engine=RoboSharp count=")) OnRobocopy?.Invoke();
+        if (message.StartsWith("kind=Copy engine=RoboSharp phase=start-begin count=", StringComparison.Ordinal))
+            OnRobocopy?.Invoke();
         if (message.Contains("engine=RoboSharp fallback=CopyFile2")) OnRoboFallback?.Invoke();
         if (message.Contains("engine=CopyFile2 source=")) CopyFile2Files++;
         if (message.Contains("engine=RoboSharp phase=transferred"))
@@ -473,7 +543,14 @@ internal static class AppLog {
     }
 }
 '@
-$runName = 'DirTrail-UndoTest-' + [guid]::NewGuid().ToString('N')
+$mode = if ($SharedNormal) { 'shared-normal' }
+elseif ($NonInteractiveUndo) { 'noninteractive' }
+elseif ($TestNetworkCopy) { 'network' }
+elseif ($RobocopyOnly) { 'robocopy' }
+elseif ($TestRecycle) { 'recycle' }
+else { 'full' }
+$runPrefix = "DirTrail-TestRun-CopyUndo-$mode"
+$runName = "$runPrefix-" + [guid]::NewGuid().ToString('N')
 $testDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ParentDirectory)
 $testRoot = Join-Path $testDirectory $runName
 # Keep generated C# outside the app project's source glob.
@@ -494,11 +571,46 @@ $project = Join-Path $buildRoot 'CopyUndoChecks.csproj'
 "@ | Set-Content -LiteralPath $project -Encoding utf8
 (($sources -join "`n") + "`n" + $log + $checks + '}') |
     Set-Content -LiteralPath (Join-Path $buildRoot 'CopyUndoChecks.cs') -Encoding utf8
-$mode = if ($NonInteractiveUndo) { 'noninteractive' }
-elseif ($TestNetworkCopy) { 'network' }
-elseif ($RobocopyOnly) { 'robocopy' }
-elseif ($TestRecycle) { 'recycle' }
-else { 'full' }
+if ($SharedNormal) {
+    Import-Module (Join-Path $PSScriptRoot 'FileOperationTestSupport.psm1')
+    [void][IO.Directory]::CreateDirectory($testDirectory)
+    $ws = New-TestWorkspace $testDirectory $runPrefix
+    Write-Host "Results: $($ws.Root)"
+    [void](New-CopyTestFixture $ws)
+    $run = [ordered]@{
+        CaseId='PS-007'; Variant='shared-normal'; RunId=$ws.Id; Mode='CUI'
+        Requirements=@('FILE-01-01','FILE-01-03','FILE-06-01','FILE-06-02')
+        Time=(Get-Date -Format o); OS=[Environment]::OSVersion.VersionString
+        PowerShell=$PSVersionTable.PSVersion.ToString(); Evidence=$ws.Evidence
+        Architecture=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+        Operation='NotRun'; Verification='NotRun'; Result='Error'; Cleanup='Retained'; Build=$null
+        SourceRevision=(& git -C (Join-Path $PSScriptRoot '..') rev-parse HEAD 2>$null)
+    }
+    try {
+        $probe = Join-Path $PSScriptRoot 'foundation/Confirm-CopyFixture.ps1'
+        & dotnet run --project $project -c Release -- $ws.Data $mode $ws.Evidence $probe (Join-Path $PSHOME 'pwsh.exe') 2>&1 |
+            Tee-Object -FilePath (Join-Path $ws.Evidence 'console.log') | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            $failure = Get-Content -LiteralPath (Join-Path $ws.Evidence 'console.log') -Raw
+            if ($failure -match 'Inconclusive:') { $run.Result = 'Inconclusive'; $run.Operation = 'Inconclusive' }
+            elseif ($failure -match 'Fail:') { $run.Result = 'Fail' }
+            if ($failure -match 'Fail: (copy|\w+ operation status)') { $run.Operation = 'Fail' }
+            elseif ($run.Operation -eq 'NotRun' -and $failure -match 'snapshot differs') { $run.Verification = $run.Result }
+            throw "Shared copy test failed. See $($ws.Evidence)."
+        }
+        $run.Operation = $run.Verification = 'Pass'
+        $run.Cleanup = 'CleanupFailed'
+        $run.Cleanup = Remove-TestWorkspaceData $ws $testDirectory
+        $run.Result = 'Pass'
+        Write-Output $ws.Root
+    } finally {
+        $identity = Join-Path $ws.Evidence 'build.json'
+        if (Test-Path -LiteralPath $identity) { $run.Build = Get-Content -LiteralPath $identity -Raw | ConvertFrom-Json }
+        Write-TestEvidence (Join-Path $ws.Evidence 'run.json') $run
+    }
+    return
+}
+Write-Host "Results: $testRoot"
 & dotnet run --project $project -c Release -- $testRoot $mode
 if ($LASTEXITCODE -ne 0) { throw "Copy tests failed with exit code $LASTEXITCODE. Test build: $buildRoot" }
 Write-Output $testRoot

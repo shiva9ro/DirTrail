@@ -85,13 +85,27 @@ public sealed partial class FilePane
         try { Update(); result = await dialog.ShowAsync(); }
         finally { debounce.Stop(); }
         if (result != ContentDialogResult.Primary) return;
+        var pending = plan.Where(change => change.Changed).ToArray();
+        var filePaths = entries.Where(item => !item.IsDirectory).Select(item => item.FullPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var extensionChanges = pending
+            .Where(change => filePaths.Contains(change.Source) && ShellCopyService.ChangesExtension(change.Source, change.Name))
+            .ToArray();
+        var approvedPaths = extensionChanges.Select(change => change.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _copyInProgress = true;
         int completed = 0;
         try
         {
-            foreach (var change in plan.Where(p => p.Changed))
+            if (extensionChanges.Length > 0)
             {
-                if (!await ShellCopyService.RenameAsync(change.Source, change.Name, OwnerWindowHandle))
+                var prompt = new OperationPrompt("MultiRenameExtensionPrompt", "Rename", approvedPaths.ToArray(),
+                    Items: extensionChanges.Select(change => new OperationPromptItem(change.Source, change.Destination, false)).ToArray());
+                var confirmation = MainWindow.BuildOperationDialog(prompt, XamlRoot, System.Threading.CancellationToken.None);
+                if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+            foreach (var change in pending)
+            {
+                if (!await ShellCopyService.RenameAsync(change.Source, change.Name, OwnerWindowHandle, approvedPaths.Contains(change.Source)))
                 { PaneStatus.Text = UiText.Get("MultiRenameCanceled") + " · " + UiText.Format("RenameCompletedCount", completed); return; }
                 completed++;
             }

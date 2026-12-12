@@ -12,10 +12,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 internal static class AppLog { public static string DirectoryPath => System.IO.Path.GetTempPath(); public static bool DetailedLogging => false; public static void Write(string category,string message,Exception? error=null) {} }
+internal static class UiText { internal static string Get(string key) => key; }
 public static class StatusChecks {
 public static void Run() {
 if (ShellCopyService.DeleteOperationFlags != 0x00084004u)
     throw new Exception("Deletion must request recycling, suppress progress, and allow Shell confirmation");
+OperationCenter.ClearCompleted();
+var reviewed = OperationCenter.Begin("delete", Array.Empty<string>(), null);
+OperationCenter.Issue(reviewed, "already shown", reviewed: true);
+OperationCenter.Issue(reviewed, "not shown");
+OperationCenter.Complete(reviewed, false);
+if (!OperationCenter.Snapshot().Single().HasUnreviewedProblems)
+    throw new Exception("A separately unreviewed failure was hidden");
+OperationCenter.Review(reviewed);
+var reviewedResult = OperationCenter.Snapshot().Single();
+if (reviewedResult.HasUnreviewedProblems || !reviewedResult.HasProblems || reviewedResult.Issues?.Length != 2)
+    throw new Exception("Review must clear the warning and retain failure details");
 OperationCenter.ClearCompleted();
 var id=OperationCenter.Begin("コピー",new[]{@"\\offline\share\a.txt"},@"C:\target");
 if(OperationCenter.Snapshot().Single().State!="待機中") throw new Exception("Queue");

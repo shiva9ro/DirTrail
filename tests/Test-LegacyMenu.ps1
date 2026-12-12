@@ -3,6 +3,9 @@ $source = Get-Content (Join-Path $PSScriptRoot '../Services/LegacyContextMenu.cs
 $worker = Get-Content (Join-Path $PSScriptRoot '../Services/OleStaWork.cs') -Raw
 $discovery = Get-Content (Join-Path $PSScriptRoot '../Services/MenuDiscoveryStore.cs') -Raw
 $source = "using System.Threading; using System.Threading.Tasks; using System.IO; using System.Linq; using System.Text.Json;" + $source + $worker.Substring($worker.IndexOf('internal static class OleStaWork')) + $discovery.Substring($discovery.IndexOf('internal sealed record MenuCandidate'))
+$pathsSource = Get-Content (Join-Path $PSScriptRoot '../Services/AppDataPaths.cs') -Raw
+$pathsType = $pathsSource.Substring($pathsSource.IndexOf('internal static class AppDataPaths'))
+$source += "`n" + $pathsType
 $checks = @'
 public static class LegacyMenuChecks
 {
