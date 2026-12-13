@@ -29,7 +29,7 @@ DirTrailはshiva9roとOpenAI Codexの共同制作です。要件検討・設計�
 - [ビルド・テスト](docs/development/getting-started.ja.md)
 - [資料一覧](docs/README.ja.md)
 
-Microsoft Store の初回提出に向けて準備中です。ストアで公開されるまでは、ソースからビルドするか、開発者から受け取った配布物を使用してください。
+[Microsoft Store](https://apps.microsoft.com/detail/9MTLZMWHRD5M) から DirTrail をインストールできます。
 
 ## 動作環境・制限
 

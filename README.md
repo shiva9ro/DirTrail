@@ -29,7 +29,7 @@ DirTrail is built by shiva9ro and OpenAI Codex through requirements work, design
 - [Build and test](docs/development/getting-started.md)
 - [Documentation](docs/README.md)
 
-The first Microsoft Store submission is in preparation. Until DirTrail is available in the Store, build it from source or use a package supplied by the developer.
+Install DirTrail from the [Microsoft Store](https://apps.microsoft.com/detail/9MTLZMWHRD5M).
 
 ## Requirements and limitations
 
