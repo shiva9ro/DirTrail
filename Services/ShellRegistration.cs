@@ -96,7 +96,7 @@ internal static partial class ShellRegistration
             changes.Add(new(ShellKey, "", new(true, "open", RegistryValueKind.String)));
             try
             {
-                ApplyRegistryChanges(changes);
+                ApplyRegistryChanges(changes, installLauncher: true);
             }
             catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
             {
@@ -130,6 +130,7 @@ internal static partial class ShellRegistration
             File.Delete(OpenBackup);
             File.Delete(Backup);
             RemoveLauncherState();
+            RemoveExternalLauncherFiles();
         }
         SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         AppLog.Write("shell-registration", $"default enabled={enabled}");

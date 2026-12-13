@@ -797,15 +797,26 @@ public sealed partial class MainWindow
             aboutPanel.Children.Add(manualButton);
             aboutPanel.Children.Add(manualStatus);
             var pages = new[] { generalPanel, displayPanel, searchPanel, historyPanel, menuPanel, terminalPanel, folderAppPanel, integrationPanel, favoritesPanel, diagnosticsPanel, aboutPanel };
+            var pageIds = new[] { "Startup", "View", "Search", "History", "ContextMenu", "Terminal",
+                "ExternalApps", "WindowsIntegration", "Favorites", "Diagnostics", "About" };
+            FrameworkElement[] pageControls = [language, extensions, searchTimeout, recordHistory, legacy,
+                powershellPath, folderAppName, setDefault, importFavorites, logDays, manualButton];
             var labels = new[] { "起動", "表示", "検索", "履歴", "右クリックメニュー", "ターミナル", "外部アプリ", "Windows連携", "お気に入り", "診断", "アプリ情報" };
             var category = new ListView { SelectionMode = ListViewSelectionMode.Single };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(category, UiText.Get("SettingsCategories"));
             var displayLabels = labels.Select(label => UiText.Get(label switch { "起動" => "SettingsGeneralStartup", "表示" => "View", "検索" => "Search", "履歴" => "History", "右クリックメニュー" => "ContextMenu", "ターミナル" => "Terminal", "外部アプリ" => "ExternalApps", "Windows連携" => "WindowsIntegration", "お気に入り" => "Favorites", "診断" => "Diagnostics", "アプリ情報" => "AppInformation", _ => throw new InvalidOperationException("Unknown settings category") })).ToArray();
-            foreach (string label in displayLabels)
-                category.Items.Add(new ListViewItem { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap },
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch });
+            for (int i = 0; i < displayLabels.Length; i++)
+            {
+                var row = new ListViewItem { Content = new TextBlock { Text = displayLabels[i], TextWrapping = TextWrapping.Wrap },
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                Identify(row, $"Settings.Category.{pageIds[i]}");
+                if (pageControls[i] != folderAppName)
+                    Identify(pageControls[i], $"Settings.Page.{pageIds[i]}.FirstControl");
+                category.Items.Add(row);
+            }
             var heading = new TextBlock { Text = displayLabels[0], FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 16), TextWrapping = TextWrapping.Wrap };
+            Identify(heading, "Settings.PageHeading");
             var pageHost = new ScrollViewer { Content = generalPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Disabled };
             foreach (var page in pages) page.Padding = new Thickness(0, 0, 20, 12);

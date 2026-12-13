@@ -1,7 +1,8 @@
+param([string]$WorkRoot = (Join-Path $env:USERPROFILE 'Downloads'))
 $ErrorActionPreference = 'Stop'
 $id = [guid]::NewGuid().ToString('N')
 $testKey = 'Software\DirTrail\Tests\' + $id
-$testFolder = Join-Path $env:USERPROFILE ('Downloads/DirTrail-RegistrationTest-' + $id)
+$testFolder = Join-Path $WorkRoot ('DirTrail-RegistrationTest-' + $id)
 $source = Get-Content "$PSScriptRoot/../Services/ShellRegistration.cs" -Raw
 $start = $source.IndexOf('    internal static bool SupportsMenu')
 $end = $source.IndexOf('    internal sealed record RegistrationStatus', $start)
@@ -15,8 +16,10 @@ $start = $launcher.IndexOf('    private static string PrepareLauncher()')
 $end = $launcher.IndexOf('    private static void WriteRecoveryState', $start)
 $launcher = $launcher.Substring(0,$start) + '    private static string PrepareLauncher() => @"C:\DirTrail-Test\DirTrail.FolderLauncher.exe";' + "`n" + $launcher.Substring($end)
 $registry = Get-Content "$PSScriptRoot/../Services/ShellRegistration.Registry.cs" -Raw
+$source = $source.Replace('ApplyRegistryChanges(changes, installLauncher: true)', 'ApplyRegistryChanges(changes)')
+$source = $source.Replace('RemoveExternalLauncherFiles();', '')
 $start = $registry.IndexOf('    private static void RunRegistryImport')
-$end = $registry.IndexOf('    private static void VerifyRegistryChanges', $start)
+$end = $registry.IndexOf('    private static readonly string[] LauncherFiles', $start)
 $registry = $registry.Substring(0,$start) + @"
     private static void RunRegistryImport(string path)
     {
@@ -29,7 +32,7 @@ $parts = @($source,$open,$launcher,$registry) | ForEach-Object { 'namespace DirT
 $checks = @'
 namespace Windows.ApplicationModel { public class Package { public static Package Current => new(); public Package Id => this; public string FamilyName => "DirTrail_TestFamily"; } }
 namespace DirTrail.Services {
-internal static class AppLog { public static string DirectoryPath=""; public static void Write(string c,string m) {} }
+internal static class AppLog { public static string DirectoryPath=""; public static void Write(string c,string m,System.Exception? ex=null) {} }
 public static class RegistrationChecks {
  static void Check(bool yes,string message) { if(!yes) throw new System.Exception(message); }
  public static void Run(string testKey,string folder) {

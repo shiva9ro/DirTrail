@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Distribution')][string]$ReleaseDirectory,
-    [Parameter(Mandatory, ParameterSetName = 'Store')][string]$StoreBundle
+    [Parameter(Mandatory, ParameterSetName = 'Store')][string]$StoreBundle,
+    [Parameter(ParameterSetName = 'Store')][switch]$ListBundledVersions
 )
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -103,6 +104,35 @@ function Test-StoreBundle([string]$Path) {
                         Assert-PackageMachine $package "Tools/$architecture/zoxide/zoxide.exe" $machine
                         [void](Get-PackageEntry $package "Tools/$architecture/zoxide/LICENSE")
                         [void](Get-PackageEntry $package "Tools/$architecture/zoxide/SOURCE.txt")
+                    }
+                    if ($ListBundledVersions) {
+                        Write-Host "`n[$architecture] bundled dependencies"
+                        foreach ($name in 'DirTrail','DirTrail.PdfWorker') {
+                            $deps = Read-PackageText $package "$name.deps.json" | ConvertFrom-Json -AsHashtable
+                            $deps.libraries.Keys | Where-Object { $_ -match '^(PdfOxide|OfficeOxide|RoboSharp|Microsoft.WindowsAppSDK[^/]*)/' } |
+                                Sort-Object | ForEach-Object { Write-Host "$name $_" }
+                        }
+                        Write-Host "Microsoft.NETCore.App $($runtime[0].version)"
+                        foreach ($relative in "Tools/$architecture/ripgrep/rg.exe", "Tools/$architecture/zoxide/zoxide.exe") {
+                            $tool = $package.GetEntry($relative)
+                            if (!$tool) { Write-Host "$relative absent"; continue }
+                            $streamTool = $tool.Open()
+                            try { $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($streamTool)) }
+                            finally { $streamTool.Dispose() }
+                            Write-Host "$relative SHA256=$sha"
+                            if ($relative -like '*/ripgrep/*') {
+                                $cache = Join-Path $PSScriptRoot '../artifacts/ripgrep'
+                                foreach ($versionDir in Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue) {
+                                    $candidate = Join-Path $versionDir.FullName "$architecture/rg.exe"
+                                    if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and
+                                        (Get-FileHash -LiteralPath $candidate).Hash -eq $sha) {
+                                        Write-Host "ripgrep $($versionDir.Name) (matched local cache by SHA-256)"
+                                    }
+                                }
+                            }
+                        }
+                        $zoxideSource = "Tools/$architecture/zoxide/SOURCE.txt"
+                        if ($package.GetEntry($zoxideSource)) { Write-Host (Read-PackageText $package $zoxideSource) }
                     }
                 } finally { $package.Dispose() }
             } finally { $stream.Dispose(); $data.Dispose() }

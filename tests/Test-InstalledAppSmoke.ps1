@@ -367,7 +367,7 @@ try {
     if ($KeyboardNavigation -or $SettingsAutosave) {
         if ($SettingsAutosave) {
             Confirm-SettingsAutosave
-            $successMessage = 'PASS: context-menu and external-app settings autosave.'
+            $successMessage = 'PASS: all settings categories display their controls, and context-menu and external-app settings autosave.'
         } else {
             Confirm-KeyboardNavigation 'Pane.Left'
             Confirm-KeyboardNavigation 'Pane.Right'

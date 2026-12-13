@@ -30,6 +30,44 @@ function Read-SettingsFile([string]$Path) {
     }
 }
 
+function Confirm-SettingsPages([AutomationElement]$Root) {
+    $pageIds = 'Startup', 'View', 'Search', 'History', 'ContextMenu', 'Terminal',
+        'ExternalApps', 'WindowsIntegration', 'Favorites', 'Diagnostics', 'About'
+    $headingCondition = [PropertyCondition]::new([AutomationElement]::AutomationIdProperty, 'Settings.PageHeading')
+    $checked = [Collections.Generic.List[object]]::new()
+    try {
+        foreach ($page in $pageIds) {
+            $selector = "Settings.Category.$page"
+            $categoryCondition = [PropertyCondition]::new([AutomationElement]::AutomationIdProperty, $selector)
+            $row = Wait-Step "Settings category $page present" {
+                $Root.FindFirst([TreeScope]::Descendants, $categoryCondition)
+            }
+            if ($row.Current.IsOffscreen) {
+                ([ScrollItemPattern]$row.GetCurrentPattern([ScrollItemPattern]::Pattern)).ScrollIntoView()
+            }
+            $label = $row.Current.Name
+            if ([string]::IsNullOrWhiteSpace($label)) {
+                $text = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, [ControlType]::Text)
+                $label = $row.FindFirst([TreeScope]::Descendants, $text).Current.Name
+            }
+            if ([string]::IsNullOrWhiteSpace($label)) { throw "Settings category '$page' has no visible label." }
+            [void](Invoke-WinAppWindow @('invoke', $selector, '--action', 'select') $Root)
+            $controlId = if ($page -eq 'ExternalApps') { 'Settings.ExternalApp.DisplayName' }
+                else { "Settings.Page.$page.FirstControl" }
+            $controlCondition = [PropertyCondition]::new([AutomationElement]::AutomationIdProperty, $controlId)
+            [void](Wait-Step "Settings $page heading and control visible" {
+                $heading = $Root.FindFirst([TreeScope]::Descendants, $headingCondition)
+                $control = $Root.FindFirst([TreeScope]::Descendants, $controlCondition)
+                $heading -and !$heading.Current.IsOffscreen -and $heading.Current.Name -ceq $label -and
+                    $control -and !$control.Current.IsOffscreen -and !$control.Current.BoundingRectangle.IsEmpty
+            })
+            $checked.Add(@{ Page=$page; Heading=$label; ControlId=$controlId })
+        }
+    } finally {
+        Write-TestEvidence (Join-Path $workspace.Evidence 'settings-pages.json') @{ Verified=$checked.ToArray() }
+    }
+}
+
 function Confirm-SettingsAutosave {
     $settingsCondition = [OrCondition]::new(
         [PropertyCondition]::new([AutomationElement]::NameProperty, 'Settings'),
@@ -81,6 +119,7 @@ function Confirm-SettingsAutosave {
         [AutomationElement]::RootElement.FindAll([TreeScope]::Children, $owner) |
             Where-Object { $_.Current.Name -in 'DirTrail — Settings','DirTrail — 設定' }
     }
+    Confirm-SettingsPages $settingsWindow
     Select-SettingsCategory $settingsWindow @('Context menu','右クリックメニュー')
     $legacy = Wait-Step 'Classic context menu toggle visible' {
         Find-SettingsElement $settingsWindow {
