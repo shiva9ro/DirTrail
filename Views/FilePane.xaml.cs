@@ -90,8 +90,11 @@ public sealed partial class FilePane : UserControl
         }
     }
 
+    private bool _paneActive;
+
     public void SetActive(bool active)
     {
+        _paneActive = active;
         if (Resources.ThemeDictionaries.TryGetValue("Dark", out var darkResources) &&
             darkResources is ResourceDictionary selectionResources)
         {

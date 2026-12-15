@@ -1094,6 +1094,7 @@ Modified: {2}</value></data>
   <data name="HistoryLocalRemovalHelp" xml:space="preserve"><value>Unless shared-history removal is selected, zoxide data is retained and hidden in DirTrail. Locations visited again in DirTrail are recorded again.</value></data>
   <data name="MultiRenameExtensionPrompt" xml:space="preserve"><value>Change the extensions of {0} files? The associated apps might no longer be able to open them.</value></data>
   <data name="OperationRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="OperationLockedCopyPrompt" xml:space="preserve"><value>The file is in use. Close the app using it, then retry the copy.</value></data>
   <data name="OperationLockedDeletePrompt" xml:space="preserve"><value>{0} files are in use. Close the apps using them, then retry deleting these files.</value></data>
   <data name="OperationFailureNotice" xml:space="preserve"><value>{0} failed</value></data>
   <data name="OperationPartialNotice" xml:space="preserve"><value>{0} partially completed</value></data>

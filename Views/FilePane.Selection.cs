@@ -78,9 +78,39 @@ public sealed partial class FilePane
             (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0;
         _selectionBefore = FileList.SelectedItems.ToHashSet();
         _selectionBounds.Clear();
-        FileList.Focus(FocusState.Pointer);
+        FocusListBackground(_selectionScroll);
         if (!FileList.CapturePointer(e.Pointer)) { EndMouseSelection(); return; }
         e.Handled = true;
+    }
+
+    private void FocusListBackground(ScrollViewer? scroll)
+    {
+        bool moved = FileList.Focus(FocusState.Pointer);
+        if (FileList.XamlRoot is not { } root) return;
+        var actual = FocusManager.GetFocusedElement(root) as DependencyObject;
+        bool? fallback = null;
+        // An empty ListView may have no focusable row. Keep routed keys inside the list.
+        if (!IsWithinVisual(actual, FileList) && scroll is not null)
+        {
+            bool temporary = !scroll.IsTabStop;
+            if (temporary) scroll.IsTabStop = true;
+            fallback = scroll.Focus(FocusState.Pointer);
+            actual = FocusManager.GetFocusedElement(root) as DependencyObject;
+            if (temporary)
+            {
+                if (ReferenceEquals(actual, scroll)) scroll.LostFocus += RestoreTabStop;
+                else scroll.IsTabStop = false;
+            }
+        }
+        if (Services.AppLog.DetailedLogging)
+            Services.AppLog.Write("focus-detail", $"list-background pane={Name} items={FileList.Items.Count} moved={moved} fallback={fallback} inside={IsWithinVisual(actual, FileList)} actual={DescribeGroupFocusElement(actual)}");
+
+        static void RestoreTabStop(object sender, RoutedEventArgs args)
+        {
+            var viewer = (ScrollViewer)sender;
+            viewer.LostFocus -= RestoreTabStop;
+            viewer.IsTabStop = false;
+        }
     }
 
     private void SelectionMoved(object sender, PointerRoutedEventArgs e)

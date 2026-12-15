@@ -239,6 +239,46 @@ function Read-OperationEvidence([string]$Stage, [string[]]$Previous, [string[]]$
     }
 }
 
+function Confirm-EmptyPanePaste([string]$FromPane, [string]$ToPane, [string]$Name, [string]$Hash) {
+    $folder = "Empty-$ToPane"
+    $destination = Join-Path $fixture $folder
+    [void](New-Item -ItemType Directory -Path $destination -ErrorAction Stop)
+    Set-PaneFolder $FromPane $source $Name
+    Set-PaneFolder $ToPane $fixture $folder
+    Select-Row @(Get-Rows $folder (Get-Control "$ToPane.FileList"))[0]
+    Send-DirTrailKeys '{ENTER}'
+    [void](Wait-Step "$ToPane left the parent folder" {
+        $list = Get-Control "$ToPane.FileList"
+        $list -and @(Get-Rows $folder $list).Count -eq 0
+    })
+    Confirm-PaneAddress $ToPane $destination
+    Select-Row @(Get-Rows $Name (Get-Control "$FromPane.FileList"))[0]
+    Send-DirTrailKeys '^c'
+    $original = Join-Path $source $Name
+    [void](Wait-Step "$FromPane copied the selected file" { Test-ClipboardSource $original })
+    [void](Invoke-WinAppWindow @('click', "$ToPane.FileList"))
+    $focus = [AutomationElement]::FocusedElement
+    if (!$focus -or $focus.Current.ProcessId -ne $appProcessId -or !(Test-ClipboardSource $original)) {
+        throw 'Blocked: focus left DirTrail or clipboard changed before paste.'
+    }
+    Write-Step "Empty $ToPane clicked, focus=$($focus.Current.AutomationId)"
+    $owner = $focus
+    while ($owner -and $owner.Current.ProcessId -eq $appProcessId -and
+        $owner.Current.AutomationId -ne "$ToPane.FileList") {
+        $owner = [TreeWalker]::RawViewWalker.GetParent($owner)
+    }
+    $focusedList = $owner -and $owner.Current.AutomationId -eq "$ToPane.FileList"
+    Send-DirTrailKeys '^v'
+    [void](Wait-Step "$ToPane received the only copy with the expected hash" {
+        Test-FileHash (Join-Path $destination $Name) $Hash
+    })
+    Confirm-FixtureState "After $FromPane to $ToPane paste" $false
+    if (!$focusedList) { throw "Fail: $ToPane received the copy but its list did not receive focus." }
+    if (@(Get-ChildItem -LiteralPath $destination -Force).Count -ne 1) {
+        throw "Fail: unexpected extra items in $destination."
+    }
+}
+
 function Confirm-KeyboardNavigation([string]$PaneId) {
     $folderName = [IO.Path]::GetFileName($source)
     Set-PaneFolder $PaneId $fixture $folderName
@@ -371,7 +411,9 @@ try {
         } else {
             Confirm-KeyboardNavigation 'Pane.Left'
             Confirm-KeyboardNavigation 'Pane.Right'
-            $successMessage = 'PASS: Enter, Backspace and Ctrl+Enter verified in both file panes.'
+            Confirm-EmptyPanePaste 'Pane.Left' 'Pane.Right' $fileName $sourceHash
+            Confirm-EmptyPanePaste 'Pane.Right' 'Pane.Left' $unselectedName $unselectedHash
+            $successMessage = 'PASS: keyboard navigation and paste into an empty folder verified in both panes.'
         }
         $run.Operation = $run.Verification = 'Pass'
         $run.Result = 'Pass'

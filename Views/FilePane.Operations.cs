@@ -530,8 +530,8 @@ public sealed partial class FilePane
 
     private async void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (_inlineEditor is not null || IsRecycleBinOpen ||
-            e.Key is not (VirtualKey.Enter or VirtualKey.Back)) return;
+        if (_inlineEditor is not null || e.Key is not (VirtualKey.Enter or VirtualKey.Back or
+            VirtualKey.Delete or VirtualKey.F2 or VirtualKey.C or VirtualKey.X or VirtualKey.A or VirtualKey.V)) return;
 
         for (var source = e.OriginalSource as DependencyObject; source is not null && source != FileList;
              source = VisualTreeHelper.GetParent(source))
@@ -540,9 +540,27 @@ public sealed partial class FilePane
         }
 
         const CoreVirtualKeyStates down = CoreVirtualKeyStates.Down;
-        if ((InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & down) != 0 ||
-            (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & down) != 0) return;
         bool control = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & down) != 0;
+        bool shift = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & down) != 0;
+        bool alt = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & down) != 0;
+        bool paste = control && !shift && !alt && e.Key == VirtualKey.V;
+        bool fileKey = e.Key is VirtualKey.Enter or VirtualKey.Back or VirtualKey.Delete or VirtualKey.F2 ||
+            (control && e.Key is VirtualKey.C or VirtualKey.X or VirtualKey.A or VirtualKey.V);
+        if (!fileKey) return;
+
+        // Intercept stale focus before ListView can apply its own selection shortcuts.
+        var active = _paneActive ? this : OtherPane is { _paneActive: true } other ? other : null;
+        bool redirect = !_paneActive && paste && active is not null && active._inlineEditor is null;
+        if (AppLog.DetailedLogging)
+            AppLog.Write("focus-detail", $"list-key key={e.Key} ctrl={control} receiver={Name} active={active?.Name} blocked={!_paneActive && !redirect} destination={(paste ? active?._currentPath : null)}");
+        if (!_paneActive)
+        {
+            e.Handled = true;
+            if (redirect && active is not null)
+                await active.PasteAsync();
+            return;
+        }
+        if (IsRecycleBinOpen || alt || shift || e.Key is not (VirtualKey.Enter or VirtualKey.Back)) return;
 
         if (e.Key == VirtualKey.Back)
         {
@@ -561,6 +579,8 @@ public sealed partial class FilePane
     private async void FileList_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_inlineEditor is not null) return;
+        if (!_paneActive && e.Key is VirtualKey.C or VirtualKey.X or VirtualKey.V or VirtualKey.A or
+            VirtualKey.Delete or VirtualKey.F2 or VirtualKey.Enter or VirtualKey.Back) return;
         if (IsRecycleBinOpen)
         {
             bool ctrl = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;

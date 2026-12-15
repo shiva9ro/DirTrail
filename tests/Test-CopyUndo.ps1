@@ -298,6 +298,56 @@ public static class UndoChecks {
                 throw new Exception("Skipping a nested conflict must not read that file or skip unrelated items");
         }
         Console.WriteLine("PASS: RoboSharp and CopyFile2 copy, progress, cleanup, and batch conflict decisions.");
+        CheckLockedCopy(root, inputs);
+    }
+    private static void CheckLockedCopy(string root, string[] inputs) {
+        OperationSnapshot WaitForLock(System.Threading.Tasks.Task<bool> copy, string target) {
+            OperationSnapshot? current = null;
+            if (!System.Threading.SpinWait.SpinUntil(() => copy.IsCompleted ||
+                (current = OperationCenter.Snapshot().FirstOrDefault(item =>
+                    item.Destination == target && item.Prompt is not null)) is not null, 10000) ||
+                current?.Prompt is not { Message: "OperationLockedCopyPrompt", Action: "OperationRetry",
+                    CanSkip: false, CanProceed: true } prompt || prompt.Paths.Single() != inputs[1])
+                throw new Exception("Missing locked copy retry prompt or incorrect file path", copy.Exception);
+            if (inputs.Any(path => File.Exists(Path.Combine(target, Path.GetFileName(path)))))
+                throw new Exception("A copy was published before the locked file was resolved");
+            return current;
+        }
+
+        string retryTarget = Directory.CreateDirectory(Path.Combine(root, "locked-retry")).FullName;
+        int starts = 0;
+        AppLog.OnRobocopy = () => starts++;
+        AppLog.OnRoboFallback = () => { };
+        AppLog.CopyFile2Files = 0;
+        try {
+            using var locked = File.Open(inputs[1], FileMode.Open, FileAccess.Read, FileShare.None);
+            var copy = ShellCopyService.CopyAsync(inputs, retryTarget, IntPtr.Zero);
+            var first = WaitForLock(copy, retryTarget);
+            OperationCenter.Decide(first.Id, OperationDecision.Proceed, first.Prompt);
+            var second = WaitForLock(copy, retryTarget);
+            if (first.Id != second.Id || ReferenceEquals(first.Prompt, second.Prompt))
+                throw new Exception("Retry did not prompt again for the same operation");
+            locked.Dispose();
+            OperationCenter.Decide(second.Id, OperationDecision.Proceed, second.Prompt);
+            if (!copy.Wait(10000) || !copy.Result || starts != 1 || AppLog.CopyFile2Files != 3 ||
+                Directory.GetFileSystemEntries(retryTarget).Length != 2 ||
+                inputs.Any(path => File.ReadAllText(Path.Combine(retryTarget, Path.GetFileName(path))) != File.ReadAllText(path)))
+                throw new Exception("Retry repeated the batch, lost data or left staging behind");
+        } finally { AppLog.OnRobocopy = null; AppLog.OnRoboFallback = null; }
+
+        string cancelTarget = Directory.CreateDirectory(Path.Combine(root, "locked-cancel")).FullName;
+        using (File.Open(inputs[1], FileMode.Open, FileAccess.Read, FileShare.None)) {
+            var copy = ShellCopyService.CopyAsync(new[] { inputs[1] }, cancelTarget, IntPtr.Zero);
+            var pending = WaitForLock(copy, cancelTarget);
+            OperationCenter.Decide(pending.Id, OperationDecision.Cancel, pending.Prompt);
+            if (!copy.Wait(10000) || copy.Result || Directory.GetFileSystemEntries(cancelTarget).Length != 0)
+                throw new Exception("Cancelled locked copy published a file or left staging behind");
+            var final = OperationCenter.Snapshot().Single(item => item.Id == pending.Id);
+            if (final.State != "中断" || final.Issues?.Single().Path != inputs[1] ||
+                final.Issues.Single().ErrorCode != unchecked((int)0x80070020))
+                throw new Exception("Cancelled copy lost its locked file detail");
+        }
+        Console.WriteLine("PASS: locked copy retry, repeated lock, cancellation and cleanup.");
     }
     private static System.Threading.Tasks.Task Restore(string recyclePath, IntPtr owner) {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!)!;

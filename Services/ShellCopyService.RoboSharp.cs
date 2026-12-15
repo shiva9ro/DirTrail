@@ -297,10 +297,34 @@ public static partial class ShellCopyService
                     if (!copiedByRoboSharp)
                     {
                         if (staged.Exists) DeleteStagedFile(staged.FullName);
-                        if (AppLog.DetailedLogging)
-                            AppLog.Write("file-operation-item", $"kind=Copy engine=CopyFile2 source={file.Source} id={status:N}");
-                        if (!CopyWithCopyFile2(file, Cancelled, bytes => Report(doneBytes + bytes)))
-                        { result = false; return; }
+                        while (true)
+                        {
+                            if (Cancelled()) { result = false; return; }
+                            if (AppLog.DetailedLogging)
+                                AppLog.Write("file-operation-item", $"kind=Copy engine=CopyFile2 source={file.Source} id={status:N}");
+                            try
+                            {
+                                if (!CopyWithCopyFile2(file, Cancelled, bytes => Report(doneBytes + bytes)))
+                                { result = false; return; }
+                                break;
+                            }
+                            catch (Exception ex) when (!_replaying &&
+                                ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+                            {
+                                var prompt = new OperationPrompt("OperationLockedCopyPrompt", "OperationRetry", [file.Source]);
+                                if (OperationCenter.Confirm(status, prompt) != OperationDecision.Proceed || Cancelled())
+                                {
+                                    OperationCenter.RequestCancellation(status);
+                                    OperationCenter.Issue(status, $"{file.Source}: {ex.Message}",
+                                        errorCode: ex.HResult, path: file.Source, reviewed: true);
+                                    result = false;
+                                    return;
+                                }
+                                // The source may have changed while the user was closing the locking app.
+                                VerifyCopySource(new FileInfo(file.Source), file);
+                                if (File.Exists(file.Staged)) DeleteStagedFile(file.Staged);
+                            }
+                        }
                         stamp.Refresh();
                         VerifyCopySource(stamp, file);
                     }

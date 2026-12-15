@@ -1094,6 +1094,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="HistoryLocalRemovalHelp" xml:space="preserve"><value>共有履歴からの削除を選ばない場合、zoxideのデータは残し、DirTrailで非表示にします。DirTrailで再訪問した場所は再び記録されます。</value></data>
   <data name="MultiRenameExtensionPrompt" xml:space="preserve"><value>{0} 件のファイルの拡張子を変更しますか？変更後は、関連付けられたアプリで開けなくなることがあります。</value></data>
   <data name="OperationRetry" xml:space="preserve"><value>再試行</value></data>
+  <data name="OperationLockedCopyPrompt" xml:space="preserve"><value>ファイルが使用中です。使用しているアプリを閉じてから、コピーを再試行してください。</value></data>
   <data name="OperationLockedDeletePrompt" xml:space="preserve"><value>{0} 件のファイルが使用中です。使用しているアプリを閉じてから、これらのファイルの削除を再試行してください。</value></data>
   <data name="OperationFailureNotice" xml:space="preserve"><value>{0}に失敗しました</value></data>
   <data name="OperationPartialNotice" xml:space="preserve"><value>{0}の一部を処理できませんでした</value></data>
