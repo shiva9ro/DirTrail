@@ -105,7 +105,7 @@ function Add-DeleteCardFields($Elements, [hashtable]$Cards) {
     }
 }
 
-function Read-DeleteCard([string]$Stage, [string]$ExpectedState, [string]$PreviousId = '') {
+function Read-DeleteCard([string]$Stage, [string]$ExpectedState, [string[]]$PreviousId = @()) {
     [void](Invoke-WinAppWindow @('invoke', 'StatusCenterButton'))
     try {
         Wait-Step "$Stage deletion card verified" {
@@ -115,11 +115,123 @@ function Read-DeleteCard([string]$Stage, [string]$ExpectedState, [string]$Previo
             $cards = @{}
             foreach ($candidate in $tree.windows) { Add-DeleteCardFields $candidate.elements $cards }
             $matches = @($cards.Values | Where-Object {
-                $_.Id -ne $PreviousId -and $_.Title -in '削除','Delete' -and $_.State -match $ExpectedState
+                $_.Id -notin $PreviousId -and $_.Title -in '削除','Delete' -and $_.State -match $ExpectedState
             })
             if ($matches.Count -eq 1) { [pscustomobject]$matches[0] }
         }
     } finally { Send-DirTrailKeys '{ESC}' }
+}
+
+function Confirm-ReadOnlyCopy {
+    $destinationRoot = $fixture
+    $run.PermanentDelete = 'NotRun (requires UNC)'
+    if ($UncTestRoot) {
+        $remote = New-TestWorkspace $UncTestRoot 'DirTrail-ReadOnly'
+        $destinationRoot = $remote.Data
+        $run.UncWorkspace = $remote.Root
+        $run.PermanentDelete = 'Pending'
+        Write-Step "UNC fixture: $destinationRoot"
+    }
+    foreach ($case in 'Normal','ReadOnly','ReadOnlyLarge') {
+        $from = [IO.Directory]::CreateDirectory((Join-Path $fixture "src-$case")).FullName
+        $to = [IO.Directory]::CreateDirectory((Join-Path $destinationRoot "dst-$case")).FullName
+        $marker = "marker-$case.txt"
+        [IO.File]::WriteAllText((Join-Path $to $marker), $case)
+        $names = @("a-$case.txt","b-$case.txt")
+        [IO.File]::WriteAllText((Join-Path $from $names[0]), $case)
+        $size = if ($case -eq 'ReadOnlyLarge') { 19969148 } else { 128 }
+        $bytes = [byte[]]::new($size)
+        [Random]::new(42).NextBytes($bytes)
+        [IO.File]::WriteAllBytes((Join-Path $from $names[1]), $bytes)
+        $paths = @($names | ForEach-Object { Join-Path $from $_ })
+        $hashes = @(Get-FileHash -LiteralPath $paths | ForEach-Object Hash)
+        $initial = [IO.File]::GetAttributes($from)
+        $expected = if ($case -eq 'Normal') { $initial -band (-bnot [IO.FileAttributes]::ReadOnly) }
+                    else { $initial -bor [IO.FileAttributes]::ReadOnly }
+        [IO.File]::SetAttributes($from, $expected)
+        try {
+            $prior = @(Read-OperationEvidence Before | ForEach-Object Id)
+            Set-PaneFolder 'Pane.Right' $to $marker
+            Select-FileOperationFixtures $from $names
+            Send-DirTrailKeys '^c'
+            $sameFiles = {
+                $files = [System.Windows.Forms.Clipboard]::GetFileDropList()
+                $files.Count -eq 2 -and $files.Contains($paths[0]) -and $files.Contains($paths[1])
+            }
+            [void](Wait-Step "$case clipboard contains only both fixtures" $sameFiles)
+            Select-Row @(Get-Rows $marker (Get-Control 'Pane.Right.FileList'))[0]
+            if (!(& $sameFiles)) { throw 'Clipboard changed before paste.' }
+            Send-DirTrailKeys '^v'
+            $card = Read-OperationEvidence $case $prior @('コピー','Copy') "dst-$case"
+            [void](Wait-Step "$case both copies visible" {
+                $list = Get-Control 'Pane.Right.FileList'
+                foreach ($name in $names) {
+                    if (@(Get-Rows $name $list).Count -ne 1) { return $false }
+                }
+                return $true
+            })
+            $entries = [IO.Directory]::GetFileSystemEntries($to)
+            if ($entries.Count -ne 3 -or ![IO.File]::Exists((Join-Path $to $marker)) -or
+                [IO.Directory]::GetFileSystemEntries($from).Count -ne 2 -or [IO.File]::GetAttributes($from) -ne $expected) {
+                throw "Fail: $case unexpected staging residue, contents or attributes. Destination: $entries"
+            }
+            for ($i = 0; $i -lt 2; $i++) {
+                if (!(Test-FileHash $paths[$i] $hashes[$i]) -or !(Test-FileHash (Join-Path $to $names[$i]) $hashes[$i])) {
+                    throw "Fail: $case file mismatch: $($names[$i])"
+                }
+            }
+            Write-TestEvidence (Join-Path $workspace.Evidence "$case-disk.json") @{
+                Operation=$card.Id; SourceAttributes=$expected.ToString(); Entries=$entries; SHA256=$hashes; Bytes=$size
+            }
+        } finally { [IO.File]::SetAttributes($from, $initial) }
+    }
+    if (!$UncTestRoot) { Write-Step 'SKIP: permanent deletion requires -UncTestRoot'; return }
+    foreach ($case in 'Empty','Nested','Protected') {
+        Confirm-ReadOnlyPermanentDelete $destinationRoot $case
+    }
+    $run.PermanentDelete = 'Pass'
+    Set-PaneFolder 'Pane.Left' $source $fileName
+    Set-PaneFolder 'Pane.Right' $target $markerName
+    $run.UncCleanup = Remove-TestWorkspaceData $remote $UncTestRoot
+    [IO.Directory]::Delete($remote.Evidence)
+    [IO.File]::Delete((Join-Path $remote.Root '.dirtrail-test-owner'))
+    [IO.Directory]::Delete($remote.Root)
+}
+
+function Confirm-ReadOnlyPermanentDelete([string]$Base, [string]$Case) {
+    $parent = Join-Path $Base "delete-$Case"
+    $name = "$Case-$([guid]::NewGuid().ToString('N'))"
+    $victim = Join-Path $parent $name
+    $leaf = if ($Case -eq 'Empty') { $victim } else { Join-Path $victim '0' }
+    [void][IO.Directory]::CreateDirectory($leaf)
+    $protected = Join-Path $leaf 'protected.txt'
+    if ($Case -eq 'Protected') {
+        [IO.File]::WriteAllText($protected, $name)
+        $digest = (Get-FileHash -LiteralPath $protected).Hash
+        [IO.File]::SetAttributes($protected, [IO.FileAttributes]::ReadOnly)
+    }
+    $original = [IO.File]::GetAttributes($leaf)
+    [IO.File]::SetAttributes($leaf, ($original -bor [IO.FileAttributes]::ReadOnly))
+    $prior = @(Read-OperationEvidence Before | ForEach-Object Id)
+    Set-PaneFolder 'Pane.Left' $parent $name
+    Select-Row @(Get-Rows $name (Get-Control 'Pane.Left.FileList'))[0]
+    Send-DirTrailKeys '{DELETE}'
+    [void](Wait-Step "$Case permanent delete prompt lists unique fixture" {
+        $prompt = @(Get-FileOperationControl 'OperationPermanentDeleteTitle' ([ControlType]::Text))
+        $prompt.Count -eq 1 -and $window.FindFirst([TreeScope]::Descendants,
+            [PropertyCondition]::new([AutomationElement]::NameProperty, $parent))
+    })
+    Invoke-FileOperationButton 'PermanentDelete'
+    if ($Case -eq 'Protected') {
+        [void](Read-DeleteCard $Case '失敗|未完了|failed|incomplete' $prior)
+        if (!(Test-FileHash $protected $digest) -or !([IO.File]::GetAttributes($protected) -band [IO.FileAttributes]::ReadOnly)) {
+            throw 'Fail: protected file was changed or removed.'
+        }
+        [IO.File]::SetAttributes($leaf, $original)
+    } else {
+        [void](Read-DeleteCard $Case '^(完了|Completed)$' $prior)
+        if ([IO.Directory]::GetFileSystemEntries($parent).Count) { throw "Fail: $victim still present." }
+    }
 }
 
 function Confirm-LockedDeleteRetry {

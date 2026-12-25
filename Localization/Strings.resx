@@ -674,6 +674,7 @@ Could not confirm adding {0} folders:
   <data name="ViewLoadFailed" xml:space="preserve"><value>Could not load view settings</value></data>
   <data name="DuplicateTab" xml:space="preserve"><value>Duplicate tab</value></data>
   <data name="ReopenTab" xml:space="preserve"><value>Reopen closed tab</value></data>
+  <data name="ResetTabs" xml:space="preserve"><value>Reset tabs</value></data>
   <data name="WatchPaused" xml:space="preserve"><value>Automatic refresh paused. Waiting to reconnect (F5 to retry).</value></data>
   <data name="ExternalToolsNotice" xml:space="preserve"><value>External tool settings</value></data>
   <data name="ConnectionWaiting" xml:space="preserve"><value>Waiting for connection…</value></data>

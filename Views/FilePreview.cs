@@ -30,13 +30,15 @@ public sealed class FilePreview : Grid
     internal FileItem? Item => _item;
     internal byte[]? DragImageBytes { get; private set; }
     private bool _enabled;
+    private bool _allowNetworkThumbnails;
+    private bool _networkThumbnail;
     private bool _typeOnly;
     private double _logicalSize = 24;
     private XamlRoot? _root;
     private double _scale = 1;
     private string? _typeKey;
     private bool _needsRetry;
-    private bool _portableInViewport;
+    private bool _inViewport;
     private static long _nextDiagnosticId;
     private readonly long _diagnosticId = System.Threading.Interlocked.Increment(ref _nextDiagnosticId);
     private long _diagnosticRequest;
@@ -60,6 +62,7 @@ public sealed class FilePreview : Grid
 
     internal void RetryMissing()
     {
+        if (_networkThumbnail && !_inViewport) return;
         if (_request is null && (_image.Source is null || _needsRetry)) Refresh(keepImage: true);
     }
 
@@ -72,11 +75,25 @@ public sealed class FilePreview : Grid
             var viewport = args.EffectiveViewport;
             bool visible = viewport.Width > 0 && viewport.Height > 0 && viewport.Right > 0 && viewport.Bottom > 0 &&
                 viewport.Left < ActualWidth && viewport.Top < ActualHeight;
-            if (_portableInViewport == visible) return;
-            _portableInViewport = visible;
-            if (_item?.IsPortable != true || !_enabled) return;
-            if (!visible) Cancel();
-            else if (_request is null && (_image.Source is null || _needsRetry)) Refresh(keepImage: true);
+            if (_inViewport == visible) return;
+            _inViewport = visible;
+            if (!_enabled) return;
+            if (_item?.IsPortable == true)
+            {
+                if (!visible) Cancel();
+                else if (_request is null && (_image.Source is null || _needsRetry)) Refresh(keepImage: true);
+            }
+            else if (_networkThumbnail)
+            {
+                // The generic icon remains visible; only the network thumbnail request is cancelled.
+                if (!visible && _request is not null)
+                {
+                    _needsRetry = true;
+                    Cancel();
+                }
+                else if (visible && _request is null && (_image.Source is null || _needsRetry))
+                    Refresh(keepImage: true);
+            }
         };
         Loaded += (_, _) =>
         {
@@ -112,12 +129,15 @@ public sealed class FilePreview : Grid
         Refresh();
     }
 
-    public void SetItem(FileItem? item, bool enabled, double logicalSize = 24, bool typeOnly = false)
+    public void SetItem(FileItem? item, bool enabled, double logicalSize = 24, bool typeOnly = false,
+        bool allowNetworkThumbnails = false)
     {
         typeOnly |= item?.RecycleEntry is not null;
-        if (ReferenceEquals(item, _item) && enabled == _enabled && logicalSize == _logicalSize && typeOnly == _typeOnly) { TracePreview("set-item-skipped"); return; }
+        if (ReferenceEquals(item, _item) && enabled == _enabled && logicalSize == _logicalSize &&
+            typeOnly == _typeOnly && allowNetworkThumbnails == _allowNetworkThumbnails) { TracePreview("set-item-skipped"); return; }
         _item = item; _enabled = enabled;
         _typeOnly = typeOnly;
+        _allowNetworkThumbnails = allowNetworkThumbnails;
         TracePreview("set-item");
         _logicalSize = logicalSize;
         Width = logicalSize + 4; Height = logicalSize + 8;
@@ -138,7 +158,7 @@ public sealed class FilePreview : Grid
         string key = ShellIconService.TypeKey(_item, ShellIconService.PixelSize(_logicalSize, _scale));
         bool typeChanged = _typeKey != key;
         if (typeChanged || (_image.Source is null && _request is null) ||
-            (!_typeOnly && ((_enabled && ThumbnailService.IsEligible(_item)) || ShellIconService.NeedsIndividualIcon(_item))))
+            (!_typeOnly && ((_enabled && ThumbnailService.IsEligible(_item, _allowNetworkThumbnails)) || ShellIconService.NeedsIndividualIcon(_item))))
             Refresh(keepImage: !typeChanged);
     }
 
@@ -148,6 +168,7 @@ public sealed class FilePreview : Grid
         ++_diagnosticRequest;
         TracePreview("refresh-begin");
         _needsRetry = false;
+        _networkThumbnail = false;
         bool hasImage = keepImage && _image.Source is not null;
         if (!hasImage)
         {
@@ -158,7 +179,7 @@ public sealed class FilePreview : Grid
         _icon.Glyph = _item?.IconGlyph ?? "\uE7C3";
         _icon.Foreground = IconPalette.Brush(_item?.IconRgb ?? 0xA8BCD4u);
         if (!IsLoaded || _item is null || _item.Name == ".." ||
-            (_item.IsPortable && (_typeOnly || !_enabled || !_portableInViewport || !ThumbnailService.IsPortableEligible(_item)))) { TracePreview("refresh-skipped"); return; }
+            (_item.IsPortable && (_typeOnly || !_enabled || !_inViewport || !ThumbnailService.IsPortableEligible(_item)))) { TracePreview("refresh-skipped"); return; }
         var item = _item;
         bool thumbnails = _enabled;
         int size = ShellIconService.PixelSize(_logicalSize, _scale);
@@ -171,7 +192,7 @@ public sealed class FilePreview : Grid
             {
                 // Let rapid scrolling settle, and never send virtual portable paths to Win32 icon APIs.
                 await System.Threading.Tasks.Task.Delay(60, token);
-                if (!_portableInViewport || !IsLoaded) return;
+                if (!_inViewport || !IsLoaded) return;
                 var bytes = await ThumbnailService.GetPortableAsync(item, token);
                 token.ThrowIfCancellationRequested();
                 _needsRetry = bytes is null;
@@ -211,9 +232,23 @@ public sealed class FilePreview : Grid
                 if (bytes is null) { _needsRetry = true; AppLog.Write("preview-detail", $"individual empty path={item.FullPath}"); }
                 await ShowImageAsync(bytes, token);
             }
-            if (thumbnails && ThumbnailService.IsEligible(item))
+            if (thumbnails && ThumbnailService.IsEligible(item, _allowNetworkThumbnails))
+            {
+                bool allowNetwork = _allowNetworkThumbnails;
+                bool isNetwork = await ThumbnailService.IsNetworkPathAsync(item.FullPath, token);
+                token.ThrowIfCancellationRequested();
+                if (isNetwork)
                 {
-                var bytes = await ThumbnailService.GetAsync(item, token, size, retryFailed: true);
+                    if (!allowNetwork) return;
+                    _networkThumbnail = true;
+                    if (!_inViewport)
+                    {
+                        _needsRetry = true;
+                        return;
+                    }
+                }
+                var bytes = await ThumbnailService.GetClassifiedAsync(item, token, size,
+                    retryFailed: true, allowNetwork: allowNetwork, isNetwork: isNetwork);
                 if (bytes is null) { _needsRetry = true; AppLog.Write("preview-detail", $"thumbnail empty path={item.FullPath}"); }
                 await ShowImageAsync(bytes, token);
             }

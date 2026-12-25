@@ -121,7 +121,7 @@ function Send-DirTrailKeys([string]$Keys) {
     if ($foreground -ne $windowHandle) {
         throw "DirTrail lost foreground focus before '$Keys' (expected HWND=$windowHandle, foreground HWND=$foreground)."
     }
-    $key = @{ '^c'='ctrl+c'; '^v'='ctrl+v'; '^z'='ctrl+z'; '^y'='ctrl+y'; '{ENTER}'='enter'; '{BACKSPACE}'='backspace'; '^{ENTER}'='ctrl+enter'; '{ESC}'='esc' }[$Keys]
+    $key = @{ '^c'='ctrl+c'; '^v'='ctrl+v'; '^z'='ctrl+z'; '^y'='ctrl+y'; '{ENTER}'='enter'; '{BACKSPACE}'='backspace'; '^{ENTER}'='ctrl+enter'; '{ESC}'='esc'; '{DELETE}'='delete' }[$Keys]
     if (!$key) { throw "Unsupported WinApp key: $Keys" }
     [void](Invoke-WinAppWindow @('send-keys', $key, '--via', 'send-input'))
 }

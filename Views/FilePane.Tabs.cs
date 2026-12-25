@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using DirTrail.Models;
 using DirTrail.Services;
@@ -23,7 +24,7 @@ public sealed partial class FilePane
         public bool Closed, ResumeTransferredNavigation;
         public NavigationHistory History = new();
         public int View;
-        public double ScrollOffset;
+        public FolderScrollPositions ScrollPositions = new();
         public bool Descending, FilesOnly, Hidden, System;
         public bool? DateGrouping;
         public string[] Selection = Array.Empty<string>();
@@ -31,8 +32,8 @@ public sealed partial class FilePane
         public string VisibleColumns = "Name,Modified,Type,Size";
     }
     private TabViewItem? _activeTab;
-    private bool _switchingTabs, _settingTabSelection;
-    internal bool IsTabSwitching => _switchingTabs || _tabTransferInProgress;
+    private bool _switchingTabs, _settingTabSelection, _resettingTabs;
+    internal bool IsTabSwitching => _switchingTabs || _tabTransferInProgress || _resettingTabs;
     internal event EventHandler? TabsChanged;
     private readonly System.Collections.Generic.Stack<PaneTabState> _closedTabs = new();
     private string TabDiagnostic(TabViewItem? tab) => tab?.Tag is PaneTabState state
@@ -70,13 +71,13 @@ public sealed partial class FilePane
         if (state.Read.Current is null) state.Path = SessionPath;
         if (state.Read.Current is null || ReferenceEquals(state.HistoryApplied, state.Read.Current))
             state.CommittedPath = _currentPath;
-        state.Items = _directoryItems.ToArray();
+        if (_scrollContentReady || IsRecycleBinOpen) state.Items = _directoryItems.ToArray();
         var previous = _folderBeforeRecycleBin;
         state.History = _history; state.Filter = previous?.Filter ?? FilterBox.Text;
         state.View = _viewMode; state.Sort = previous?.Sort ?? _sortColumn; state.Descending = previous?.Descending ?? _sortDescending;
         state.FilesOnly = FilesOnly; state.Hidden = ShowHidden; state.System = ShowSystem;
         state.Selection = previous?.Selection ?? SelectedEntries().Select(item => item.FullPath).ToArray();
-        state.ScrollOffset = VisualChild<ScrollViewer>(FileList)?.VerticalOffset ?? 0;
+        CaptureFolderScroll(state);
         state.Columns = previous?.Widths ?? ColumnWidthSettings;
         state.VisibleColumns = previous?.Columns ?? VisibleColumnSettings;
         state.DateGrouping = previous?.Group ?? GroupByCreated;
@@ -95,6 +96,7 @@ public sealed partial class FilePane
         {
             // Invalidate only UI continuations. Each tab's enumeration keeps running.
             ++_navigationVersion;
+            InvalidateScrollContent();
             _navigationCancellation = null;
             StopDirectoryWatching(); CancelFolderSizes(); CancelInlineEdit();
             _pendingRefresh = null; _selectionAfterRefresh = null;
@@ -123,6 +125,7 @@ public sealed partial class FilePane
             CurrentPathChanged?.Invoke(this, _currentPath);
         }
         finally { _switchingTabs = false; TraceTab("switch-visible", target); }
+        if (next.Items is not null) RestoreFolderScroll(next);
         // Reuse an outstanding/completed request instead of enumerating again.
         if (next.Items is null || (next.Read.Current is { } pendingRead &&
             (!pendingRead.Completion.IsCompletedSuccessfully || next.HistoryApplied != pendingRead)))
@@ -138,8 +141,6 @@ public sealed partial class FilePane
             // Show the cached list first; refresh after focus returns to pick up external changes.
             _watchDirty = true; _watchTimer.Start();
         }
-        FileList.UpdateLayout();
-        VisualChild<ScrollViewer>(FileList)?.ChangeView(null, next.ScrollOffset, null, true);
         Activated?.Invoke(this, EventArgs.Empty);
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
         TabsChanged?.Invoke(this, EventArgs.Empty);
@@ -153,9 +154,9 @@ public sealed partial class FilePane
     internal Task AddHomeTabAsync() =>
         AddTabAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    internal async Task AddTabAsync(string path)
+    internal async Task AddTabAsync(string path, bool reset = false)
     {
-        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || _currentPath.Length == 0) return;
+        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || (reset ? !CanResetTabs : _currentPath.Length == 0)) return;
         var state = new PaneTabState { Path = path, View = _viewMode, Sort = _sortColumn, Descending = _sortDescending,
             FilesOnly = FilesOnly, Hidden = ShowHidden, System = ShowSystem, Columns = new Services.FolderViewSettings().ColumnWidths, VisibleColumns = VisibleColumnSettings, DateGrouping = GroupByCreated };
         if (!Services.PortableLocation.IsPortable(path) && !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
@@ -171,13 +172,28 @@ public sealed partial class FilePane
                 state.DateGrouping = saved.GroupByCreated ?? Services.DownloadDateGroups.IsDownloads(path);
             }
             catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("ViewLoadFailed"), UiText.ErrorMessage(ex.Message), ex); }
-            if (version != _navigationVersion || _copyInProgress || _switchingTabs) return;
+            if (version != _navigationVersion || _copyInProgress || _switchingTabs || (reset && !CanResetTabs)) return;
         }
         var tab = new TabViewItem { Header = Services.PortableLocation.IsPortable(path) ? Services.PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path, Tag = state };
         ToolTipService.SetToolTip(tab, path);
         ConfigureTabMenu(tab);
-        PaneTabs.TabItems.Add(tab);
-        if (!await SelectTabAsync(tab)) PaneTabs.TabItems.Remove(tab);
+        var formerActive = _activeTab;
+        var oldTabs = reset ? PaneTabs.TabItems.OfType<TabViewItem>().ToArray() : Array.Empty<TabViewItem>();
+        _resettingTabs = reset;
+        try
+        {
+            PaneTabs.TabItems.Add(tab);
+            if (!await SelectTabAsync(tab)) PaneTabs.TabItems.Remove(tab);
+            else if (reset)
+            {
+                // The replacement is selected before closing anything. Retire the
+                // other tabs without navigating through them; reopen the formerly
+                // active tab first if the user undoes the reset.
+                foreach (var old in oldTabs.Where(old => old != formerActive)) RetireTab(old);
+                if (formerActive is not null && oldTabs.Contains(formerActive)) RetireTab(formerActive);
+            }
+        }
+        finally { _resettingTabs = false; }
         UpdateTabCloseButtons();
         TabsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -191,10 +207,20 @@ public sealed partial class FilePane
             var replacement = (TabViewItem)PaneTabs.TabItems[index > 0 ? index - 1 : 1];
             if (!await SelectTabAsync(replacement)) return;
         }
-        if (tab.Tag is PaneTabState closed) { closed.Closed = true; closed.Read.Dispose(); closed.HistoryApplied = null; closed.Items = null; closed.CommittedPath = ""; _closedTabs.Push(closed); }
-        PaneTabs.TabItems.Remove(tab); UpdateTabCloseButtons();
+        RetireTab(tab); UpdateTabCloseButtons();
         TabsChanged?.Invoke(this, EventArgs.Empty);
     }
+    private void RetireTab(TabViewItem tab)
+    {
+        if (tab.Tag is PaneTabState closed)
+        {
+            closed.Closed = true; closed.Read.Dispose(); closed.HistoryApplied = null;
+            closed.Items = null; closed.CommittedPath = ""; _closedTabs.Push(closed);
+        }
+        PaneTabs.TabItems.Remove(tab);
+    }
+    private bool CanResetTabs => !_copyInProgress && !IsTabSwitching && !_backgroundSuspended && _inlineEditor is null && SessionPath.Length > 0;
+    private Task ResetTabsAsync() => AddTabAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), reset: true);
     private void UpdateTabCloseButtons()
     {
         foreach (TabViewItem tab in PaneTabs.TabItems) tab.IsClosable = PaneTabs.TabItems.Count > 1;
@@ -242,8 +268,15 @@ public sealed partial class FilePane
         duplicate.Click += async (_, _) => { if (tab.Tag is PaneTabState state) await AddTabAsync(state.Path); };
         var reopen = new MenuFlyoutItem { Text = UiText.Get("ReopenTab"), KeyboardAcceleratorTextOverride = "Ctrl+Shift+T" };
         reopen.Click += async (_, _) => await ReopenClosedTabAsync();
-        menu.Opening += (_, _) => reopen.IsEnabled = CanReopenClosedTab;
-        menu.Items.Add(duplicate); menu.Items.Add(reopen); tab.ContextFlyout = menu;
+        var reset = new MenuFlyoutItem { Text = UiText.Get("ResetTabs") };
+        reset.Click += async (_, _) => await ResetTabsAsync();
+        menu.Opening += (_, _) =>
+        {
+            reopen.IsEnabled = CanReopenClosedTab;
+            reset.IsEnabled = CanResetTabs;
+            AutomationProperties.SetAutomationId(reset, $"{AutomationProperties.GetAutomationId(this)}.ResetTabs");
+        };
+        menu.Items.Add(duplicate); menu.Items.Add(reopen); menu.Items.Add(new MenuFlyoutSeparator()); menu.Items.Add(reset); tab.ContextFlyout = menu;
     }
 
     private sealed record SavedTab(string Path, int View, string Sort, bool Descending, bool Hidden, bool System, bool FilesOnly, string Columns);

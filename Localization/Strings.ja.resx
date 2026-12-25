@@ -674,6 +674,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="ViewLoadFailed" xml:space="preserve"><value>表示設定を読み込めませんでした</value></data>
   <data name="DuplicateTab" xml:space="preserve"><value>タブを複製</value></data>
   <data name="ReopenTab" xml:space="preserve"><value>閉じたタブを開き直す</value></data>
+  <data name="ResetTabs" xml:space="preserve"><value>タブをリセット</value></data>
   <data name="WatchPaused" xml:space="preserve"><value>自動更新を一時停止中です。再接続を待っています（F5で再試行）</value></data>
   <data name="ExternalToolsNotice" xml:space="preserve"><value>外部ツールの設定</value></data>
   <data name="ConnectionWaiting" xml:space="preserve"><value>接続待ち…</value></data>

@@ -1,3 +1,4 @@
+param([string[]]$NetworkImagePath = @())
 $ErrorActionPreference = 'Stop'
 $testRoot = Join-Path $env:USERPROFILE ('Downloads/DirTrail-ThumbnailTest-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
@@ -9,6 +10,12 @@ $project = @"
     <Compile Include="$root/Services/PreviewCache.cs" Link="PreviewCache.cs" />
     <Compile Include="$root/Services/ThumbnailService.cs" Link="ThumbnailService.cs" />
     <Compile Include="$root/Models/FileItem.cs" Link="FileItem.cs" />
+    <Compile Include="$root/Services/PortableDeviceService.cs" Link="PortableDeviceService.cs" />
+    <Compile Include="$root/Services/OperationCenter.cs" Link="OperationCenter.cs" />
+    <Compile Include="$root/Services/PortableLocation.cs" Link="PortableLocation.cs" />
+    <Compile Include="$root/Services/PortableWpdNative.cs" Link="PortableWpdNative.cs" />
+    <Compile Include="$root/Services/PortableWpdReader.cs" Link="PortableWpdReader.cs" />
+    <Compile Include="$root/Services/PortableWpdListing.cs" Link="PortableWpdListing.cs" />
   </ItemGroup>
 </Project>
 "@
@@ -16,11 +23,22 @@ Set-Content -LiteralPath (Join-Path $testRoot 'Test.csproj') -Value $project -En
 $program = @'
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DirTrail.Models;
 using DirTrail.Services;
 using Windows.Graphics.Imaging;
+namespace DirTrail.Services {
+    internal static class AppLog {
+        internal static bool DetailedLogging => false;
+        internal static void Write(string category, string message, Exception? error = null) {}
+    }
+    internal static class UiText {
+        internal static string Get(string key) => key;
+        internal static string ErrorMessage(string message) => message;
+    }
+}
 class Program {
     static async Task Main(string[] args) {
         byte[] bmp = new byte[70];
@@ -60,10 +78,20 @@ class Program {
         item.Attributes = FileAttributes.ReparsePoint;
         if (ThumbnailService.IsEligible(item)) throw new Exception("Reparse item was allowed");
         item.Attributes = 0; item.FullPath = @"\\server\share\preview.bmp";
-        if (ThumbnailService.IsEligible(item)) throw new Exception("UNC item was allowed");
+        if (ThumbnailService.IsEligible(item)) throw new Exception("UNC item was allowed by default");
+        if (!ThumbnailService.IsEligible(item, allowNetwork: true)) throw new Exception("Explicit UNC permission ignored");
+        if (!await ThumbnailService.IsNetworkPathAsync(item.FullPath, CancellationToken.None)) throw new Exception("UNC classification failed");
+        if (await ThumbnailService.GetAsync(item, CancellationToken.None) is not null) throw new Exception("Disallowed UNC request was not rejected");
+        item.Attributes = FileAttributes.Offline;
+        if (ThumbnailService.IsEligible(item, allowNetwork: true)) throw new Exception("Offline UNC item allowed");
+        item.Attributes = FileAttributes.ReparsePoint;
+        if (ThumbnailService.IsEligible(item, allowNetwork: true)) throw new Exception("Reparse UNC item allowed");
+        item.Attributes = (FileAttributes)0x400000;
+        if (ThumbnailService.IsEligible(item, allowNetwork: true)) throw new Exception("Recall UNC item allowed");
+        item.Attributes = 0;
         item.FullPath = path; item.Size = 200 * 1024 * 1024;
         if (ThumbnailService.IsEligible(item)) throw new Exception("Oversized item was allowed");
-        Console.WriteLine($"PASS: real Windows thumbnail ({bytes.Length} bytes), shared cache reuse, offline/reparse/UNC/size exclusions.");
+        Console.WriteLine($"PASS: real Windows thumbnail ({bytes.Length} bytes), shared cache reuse, offline/reparse/UNC opt-in/size restrictions.");
         foreach (var dimensions in new[] { (120, 480), (480, 120) })
         {
             int w = dimensions.Item1, h = dimensions.Item2;
@@ -112,10 +140,32 @@ class Program {
             }
         }
         Console.WriteLine("PASS: portrait/landscape original aspect ratio and all four edge bands, 48/96/256px.");
+        // Optional real UNC and mapped-drive paths supplied by the operator; no shared files are written.
+        foreach (string networkPath in args.Skip(1))
+        {
+            var info = new FileInfo(networkPath);
+            var entry = new FileItem { Name = info.Name, FullPath = info.FullName, Size = info.Length,
+                Modified = info.LastWriteTime, Attributes = info.Attributes };
+            if (!await ThumbnailService.IsNetworkPathAsync(entry.FullPath, CancellationToken.None))
+                throw new Exception("Not a network path: " + networkPath);
+            if (await ThumbnailService.GetAsync(entry, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20)) is not null)
+                throw new Exception("Network thumbnail generated without permission");
+            var result = await ThumbnailService.GetAsync(entry, CancellationToken.None, 256, allowNetwork: true)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+            if (result is null) throw new Exception("Network thumbnail unavailable: " + networkPath);
+            using var input = new MemoryStream(result, false).AsRandomAccessStream();
+            var decoded = await BitmapDecoder.CreateAsync(input);
+            if (decoded.PixelWidth == 0 || decoded.PixelHeight == 0) throw new Exception("Invalid network thumbnail");
+            if (!ReferenceEquals(result, await ThumbnailService.GetAsync(entry, CancellationToken.None, 256, allowNetwork: true)))
+                throw new Exception("Network cache miss");
+            if (await ThumbnailService.GetAsync(entry, CancellationToken.None, 256) is not null)
+                throw new Exception("Network cache bypassed permission");
+            Console.WriteLine("PASS: real network thumbnail, cache reuse, admission restriction: " + networkPath);
+        }
     }
 }
 '@
 Set-Content -LiteralPath (Join-Path $testRoot 'Program.cs') -Value $program -Encoding utf8
-dotnet run --project (Join-Path $testRoot 'Test.csproj') --verbosity quiet -- $testRoot
+dotnet run --project (Join-Path $testRoot 'Test.csproj') --verbosity quiet -- $testRoot @NetworkImagePath
 if ($LASTEXITCODE -ne 0) { throw "Thumbnail test failed: $testRoot" }
 Write-Output "Harness retained at $testRoot"

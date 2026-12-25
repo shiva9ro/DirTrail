@@ -14,13 +14,19 @@ param(
     [switch]$ExplorerInterop,
     [switch]$RenameFocus,
     [switch]$RenameFocusNoReorder,
-    [ValidateSet('BulkRenameExtension','LockedDeleteRetry')][string]$FileOperationRegression,
+    [switch]$TabScroll,
+    [ValidateSet('BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy')][string]$FileOperationRegression,
+    [string]$UncTestRoot,
     [switch]$UseTestProfile,
     [string]$WinApp
 )
 
 $ErrorActionPreference = 'Stop'
-if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
+if ($UncTestRoot -and ($FileOperationRegression -ne 'ReadOnlyCopy' -or
+    $UncTestRoot -notmatch '^\\\\[^?.\\][^\\]*\\[^\\]+' -or ![IO.Directory]::Exists($UncTestRoot))) {
+    throw 'ReadOnlyCopy requires an existing UNC test directory when -UncTestRoot is specified.'
+}
+if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
     throw 'Select only one GUI test scenario.'
 }
 if (!$RunInteractive) {
@@ -108,6 +114,7 @@ $workDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFr
 Import-Module (Join-Path $PSScriptRoot 'FileOperationTestSupport.psm1')
 $caseId = if ($SettingsAutosave) { 'SettingsAutosave' } elseif ($KeyboardNavigation) { 'KeyboardNavigation' } elseif ($PaneDragDrop) { 'PaneDragDrop' } elseif ($ExplorerInterop) { 'ExplorerInterop' } elseif ($RenameFocus) { 'RenameFocus' } else { 'PS-024' }
 if ($RenameFocusNoReorder) { $caseId = 'RenameFocusNoReorder' }
+if ($TabScroll) { $caseId = 'TabScroll' }
 if ($FileOperationRegression) { $caseId = $FileOperationRegression }
 $runPrefix = if ($caseId -ne 'PS-024') { "DirTrail-TestRun-$caseId-WinApp" }
 else { "DirTrail-TestRun-InstalledSmoke-WinApp" }
@@ -145,6 +152,7 @@ if ($SettingsAutosave) { . (Join-Path $PSScriptRoot 'GuiSettingsAutosave.ps1') }
 if ($PaneDragDrop -or $ExplorerInterop) { . (Join-Path $PSScriptRoot 'GuiPaneDragDrop.ps1') }
 if ($ExplorerInterop) { . (Join-Path $PSScriptRoot 'GuiExplorerInterop.ps1') }
 if ($RenameFocus -or $RenameFocusNoReorder) { . (Join-Path $PSScriptRoot 'GuiRenameFocus.ps1') }
+if ($TabScroll) { . (Join-Path $PSScriptRoot 'GuiTabScroll.ps1') }
 if ($FileOperationRegression) { . (Join-Path $PSScriptRoot 'GuiFileOperationRegression.ps1') }
 
 function Test-FileHash([string]$Path, [string]$ExpectedHash) {
@@ -319,6 +327,12 @@ try {
         $run.WinAppVersion = Invoke-WinApp @('--version')
         [void](Invoke-WinApp @('ui','--help'))
     } catch { throw "Blocked: WinApp CLI preflight failed. $($_.Exception.Message)" }
+    if ($TabScroll) {
+        # Seed only the new isolated test profile, never the real user profile.
+        [void](New-Item -ItemType Directory -Path $profileDirectory -ErrorAction Stop)
+        Write-TestEvidence (Join-Path $profileDirectory 'settings.json') @{ DetailedLogging = $true }
+        Write-Step "Enabled detailed logging for the isolated TabScroll profile: $profileDirectory"
+    }
     if ($ExecutablePath) {
         Write-Step "Executable=$ExecutablePath; SHA256=$exeHash; Assembly=$assemblyPath; SHA256=$assemblyHash"
         $startInfo = [Diagnostics.ProcessStartInfo]::new($ExecutablePath)
@@ -341,6 +355,16 @@ try {
     $mainWindow = Wait-DirTrailWindow $appProcessId
     if (![IO.Directory]::Exists($profileDirectory)) {
         throw 'Blocked: this DirTrail build did not initialize the isolated --data-dir. Install or specify a build that supports it.'
+    }
+    if ($TabScroll) {
+        # This profile was pre-created for diagnostics, so directory existence alone
+        # no longer establishes isolation. Verify a log emitted by this exact PID.
+        [void](Wait-Step 'TabScroll process initialized isolated detailed logs' {
+            $logs = @(Get-ChildItem -LiteralPath (Join-Path $profileDirectory 'Logs') -File -Filter "DirTrail-*-p${appProcessId}-*.log*" -ErrorAction SilentlyContinue)
+            foreach ($entry in $logs) {
+                if (Select-String -LiteralPath $entry.FullName -SimpleMatch '"category":"tab-detail"' -Quiet -ErrorAction SilentlyContinue) { return $true }
+            }
+        })
     }
     $run.ProfileDirectory = $profileDirectory
     $windowHandle = $mainWindow.Handle
@@ -376,6 +400,7 @@ try {
     })
     if ($FileOperationRegression) {
         if ($FileOperationRegression -eq 'BulkRenameExtension') { Confirm-BulkRenameExtension }
+        elseif ($FileOperationRegression -eq 'ReadOnlyCopy') { Confirm-ReadOnlyCopy }
         else { Confirm-LockedDeleteRetry }
         $run.Operation = $run.Verification = 'Pass'
         $run.Result = 'Pass'
@@ -403,6 +428,13 @@ try {
         [void](Wait-Step 'Both file panes visible after switching layout' {
             (Get-Control 'Pane.Left.FileList') -and (Get-Control 'Pane.Right.FileList')
         })
+    }
+    if ($TabScroll) {
+        Confirm-TabScroll
+        $run.Operation = $run.Verification = 'Pass'
+        $run.Result = 'Pass'
+        Write-Step 'PASS: independent pane tab reset, reopen and folder/tab scroll regression.'
+        return
     }
     if ($KeyboardNavigation -or $SettingsAutosave) {
         if ($SettingsAutosave) {

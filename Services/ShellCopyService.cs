@@ -11,6 +11,64 @@ namespace DirTrail.Services;
 public static partial class ShellCopyService
 {
     private enum Operation { Copy, Move, Delete, Rename }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true,
+        CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle OpenDeleteProbe(
+        string path, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+
+    private static string CopyOrigin(string path)
+    {
+        const string prefix = ".DirTrail-copy-";
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+            Guid.TryParseExact(name[prefix.Length..], "N", out var id) ? $" copyId={id:N}" : "";
+    }
+
+    private static void DiagnoseDeleteFailure(Guid status, string root)
+    {
+        string tag = $"id={status:N}{CopyOrigin(root)}";
+        try
+        {
+            // A new open tests current access only. Never set delete disposition or follow a junction.
+            const uint deleteAccess = 0x10000, backupSemantics = 0x02000000, openReparsePoint = 0x00200000;
+            void Inspect(string path, FileAttributes attributes)
+            {
+                int error;
+                using (var handle = OpenDeleteProbe(path, deleteAccess, FileShare.ReadWrite | FileShare.Delete,
+                    IntPtr.Zero, FileMode.Open, backupSemantics | openReparsePoint, IntPtr.Zero))
+                    error = handle.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
+                AppLog.Write("file-operation", $"phase=delete-probe {tag} win32={error} attributes={attributes} path={path}");
+            }
+
+            var attributes = File.GetAttributes(root);
+            Inspect(root, attributes);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory) return;
+            // Bound SMB traffic even if a large tree remains. Close enumeration before probing.
+            var pending = new Queue<DirectoryInfo>();
+            pending.Enqueue(new DirectoryInfo(root));
+            int remaining = 16;
+            while (pending.TryDequeue(out var directory))
+            {
+                var entries = directory.EnumerateFileSystemInfos().Take(remaining + 1).ToArray();
+                foreach (var entry in entries)
+                {
+                    if (remaining-- == 0)
+                    {
+                        AppLog.Write("file-operation", $"phase=delete-probe {tag} truncated=True");
+                        return;
+                    }
+                    Inspect(entry.FullName, entry.Attributes);
+                    if (entry is DirectoryInfo child && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                        pending.Enqueue(child);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("file-operation", $"phase=delete-probe-failed {tag} root={root}", ex);
+        }
+    }
     private const uint WantNukeWarning = 0x4000u;
     private const uint RecycleOnDelete = 0x00080000u;
     private const uint SilentProgress = 0x0004u; // FOF_SILENT
@@ -248,11 +306,13 @@ public static partial class ShellCopyService
             var lockedFiles = new List<(string Path, IOException Error, (FileAttributes Attributes, long Size, DateTime Modified)? Snapshot)>();
             void DeletePermanent(string path)
             {
+                string tag = $"kind=Delete id={status:N}{CopyOrigin(path)}";
                 try
                 {
                     var attributes = File.GetAttributes(path);
+                    AppLog.Write("file-operation-item", $"{tag} phase=delete-start attributes={attributes} path={path}");
                     if ((attributes & FileAttributes.Directory) != 0)
-                        Directory.Delete(path, recursive: (attributes & FileAttributes.ReparsePoint) == 0);
+                        DeletePermanentDirectory(path, attributes, owner, status);
                     else File.Delete(path);
                     deleted++;
                     OperationCenter.ItemCompleted(status);
@@ -261,12 +321,15 @@ public static partial class ShellCopyService
                 catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020) && File.Exists(path))
                 {
                     lockedFiles.Add((path, ex, MoveDestination(path)));
+                    AppLog.Write("file-operation-item", $"{tag} phase=delete-locked path={path} reason={ex.Message}", ex);
+                    DiagnoseDeleteFailure(status, path);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     deletionFailure = ex;
                     OperationCenter.Issue(status, $"{path}: {ex.Message}", errorCode: ex.HResult, path: path);
-                    AppLog.Write("file-operation-item", $"kind=Delete engine=FileSystem id={status:N} source={path} completed=False", ex);
+                    AppLog.Write("file-operation-item", $"kind=Delete engine=FileSystem id={status:N} source={path} completed=False{CopyOrigin(path)} reason={ex.Message}", ex);
+                    DiagnoseDeleteFailure(status, path);
                 }
                 finally
                 {
@@ -578,6 +641,93 @@ public static partial class ShellCopyService
         return string.Equals(target, source, StringComparison.OrdinalIgnoreCase) ||
             target.StartsWith(Path.EndsInDirectorySeparator(source) ? source : source + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void DeletePermanentDirectory(string path, FileAttributes attributes, IntPtr owner, Guid status)
+    {
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            Directory.Delete(path);
+            return;
+        }
+        try { Directory.Delete(path, recursive: true); }
+        // Recursive deletion can wrap ERROR_ACCESS_DENIED in a generic IOException.
+        catch (IOException ex) when (ex.HResult is unchecked((int)0x80070005) or unchecked((int)0x80131620))
+        {
+            if (!TryDeleteReadOnlyDirectories(path, owner, status)) throw;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            if (!TryDeleteReadOnlyDirectories(path, owner, status)) throw;
+        }
+    }
+
+    private static bool TryDeleteReadOnlyDirectories(string path, IntPtr owner, Guid status)
+    {
+        // Inspect what survived the first attempt. Never hand files, links or a
+        // partially deleted tree containing either to the silent Shell operation.
+        var directories = new List<string> { path };
+        bool readOnly = false;
+        for (int i = 0; i < directories.Count; i++)
+        {
+            if (OperationCenter.IsCancellationRequested(status)) return false;
+            var attributes = File.GetAttributes(directories[i]);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                return false;
+            readOnly |= (attributes & FileAttributes.ReadOnly) != 0;
+            foreach (var entry in new DirectoryInfo(directories[i]).EnumerateFileSystemInfos())
+            {
+                if (entry is not DirectoryInfo || entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+                directories.Add(entry.FullName);
+            }
+        }
+        if (!readOnly) return false;
+        for (int i = directories.Count - 1; i >= 0; i--)
+        {
+            if (OperationCenter.IsCancellationRequested(status)) return false;
+            string current = directories[i];
+            var attributes = File.GetAttributes(current);
+            if (attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+            if (!attributes.HasFlag(FileAttributes.ReadOnly))
+            {
+                Directory.Delete(current);
+                continue;
+            }
+            if (Directory.EnumerateFileSystemEntries(current).Any()) return false;
+            AppLog.Write("file-operation", $"kind=Delete engine=Shell phase=readonly-directory id={status:N} path={current}");
+            DeleteEmptyDirectoryWithShell(current, owner);
+        }
+        return true;
+    }
+
+    private static void DeleteEmptyDirectoryWithShell(string path, IntPtr owner)
+    {
+        Marshal.ThrowExceptionForHR(OleInitialize(IntPtr.Zero));
+        IFileOperation? operation = null;
+        IntPtr item = IntPtr.Zero;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(new Guid("3AD05575-8857-4850-9277-11B85BDB8E09"), throwOnError: true)!;
+            operation = (IFileOperation)Activator.CreateInstance(type)!;
+            operation.SetOwnerWindow(owner);
+            operation.SetOperationFlags(SilentProgress | NoConfirmation | NoErrorUi);
+            item = CreateItem(path);
+            operation.DeleteItem(item, IntPtr.Zero);
+            Marshal.ThrowExceptionForHR(operation.PerformOperations());
+            operation.GetAnyOperationsAborted(out bool aborted);
+            if (aborted) throw new IOException(path);
+            try { _ = File.GetAttributes(path); }
+            catch (FileNotFoundException) { return; }
+            catch (DirectoryNotFoundException) { return; }
+            throw new IOException(path);
+        }
+        catch (COMException ex) { throw new IOException(ex.Message, ex); }
+        finally
+        {
+            if (item != IntPtr.Zero) Marshal.Release(item);
+            if (operation is not null) Marshal.FinalReleaseComObject(operation);
+            OleUninitialize();
+        }
     }
 
     private static IntPtr CreateItem(string path)

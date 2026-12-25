@@ -84,6 +84,7 @@ public sealed partial class FilePane : UserControl
         await LoadDirectoryAsync(target, NavigationKind.Navigate);
         if (!directory && string.Equals(_currentPath, target, StringComparison.OrdinalIgnoreCase))
         {
+            CancelPendingScrollRestore();
             FilterBox.Text = "";
             var item = _items.FirstOrDefault(entry => string.Equals(entry.FullPath, path, StringComparison.OrdinalIgnoreCase));
             if (item is not null) { FileList.SelectedItem = item; FileList.ScrollIntoView(item); }
@@ -181,7 +182,7 @@ public sealed partial class FilePane : UserControl
             else if (args.Item is FileItem item)
             {
                 _previews[preview] = item;
-                preview.SetItem(item, item.RecycleEntry is null && _viewMode >= 2, PreviewSize);
+                preview.SetItem(item, item.RecycleEntry is null && _viewMode >= 2, PreviewSize, allowNetworkThumbnails: _viewMode >= 3);
             }
         }
     }
@@ -191,7 +192,7 @@ public sealed partial class FilePane : UserControl
         if (sender is FilePreview { Item: { } item } preview)
         {
             _previews[preview] = item;
-            preview.SetItem(item, item.RecycleEntry is null && _viewMode >= 2, PreviewSize);
+            preview.SetItem(item, item.RecycleEntry is null && _viewMode >= 2, PreviewSize, allowNetworkThumbnails: _viewMode >= 3);
         }
     }
 
@@ -210,7 +211,7 @@ public sealed partial class FilePane : UserControl
         FileList.ItemTemplate = (DataTemplate)Resources[_viewMode == 0 ? "DetailsTemplate" : _viewMode == 1 ? "ListTemplate" : "TilesTemplate"];
         FileList.ItemsPanel = (ItemsPanelTemplate)Resources[_viewMode switch { 2 => "MediumTilesPanel", 3 => "LargeTilesPanel", 4 => "ExtraLargeTilesPanel", _ => "RowsPanel" }];
         ColumnHeaders.Visibility = _viewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, pair.Value.RecycleEntry is null && _viewMode >= 2, PreviewSize);
+        foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, pair.Value.RecycleEntry is null && _viewMode >= 2, PreviewSize, allowNetworkThumbnails: _viewMode >= 3);
         foreach (var item in selected) if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
         if (persist) SaveFolderViewSettings();
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
@@ -222,6 +223,7 @@ public sealed partial class FilePane : UserControl
         InitializeMouseSelection();
         InitializeDirectoryWatching();
         InitializeTabs();
+        InitializeScrollPreservation();
 
         FileList.ItemsSource = _items;
         FileList.SelectionChanged += (_, _) => { QueueSelectionStatus(); CommandStateChanged?.Invoke(this, EventArgs.Empty); };
@@ -508,6 +510,7 @@ public sealed partial class FilePane : UserControl
         if (kind != NavigationKind.Refresh || !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
             CancelFolderSizes();
         if (_activeTab?.Tag is not PaneTabState owner) return false;
+        if (!resumeTab) CaptureFolderScroll(owner);
         CancellationTokenSource cancellation = null!;
         TabDirectoryRead<TabDirectoryResult>.Request? request = null;
         int version = ++_navigationVersion;
@@ -544,9 +547,11 @@ public sealed partial class FilePane : UserControl
                     {
                         if (portableFinished || version != _navigationVersion || readToken.IsCancellationRequested || _activeTab?.Tag != owner) return;
                         bool first = !portableCommitted;
+                        bool changed = first && !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
                         if (first)
                         {
-                            bool changed = !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
+                            CaptureFolderScroll(owner);
+                            InvalidateScrollContent();
                             _currentPath = path;
                             _pendingStartupPath = null;
                             WatchDirectory(path);
@@ -564,6 +569,10 @@ public sealed partial class FilePane : UserControl
                         _directoryItems.Clear();
                         _directoryItems.AddRange(update.Items);
                         ApplySort(incremental: !first);
+                        // Partial portable results may be shorter than the saved offset.
+                        // Restore the saved position only after the complete list arrives.
+                        if (changed && VisualChild<ScrollViewer>(FileList) is { } partialScroll)
+                            partialScroll.ChangeView(null, 0, null, true);
                         PaneStatus.Text = UiText.Format("ItemsLoaded", update.Items.Length);
                         CommandStateChanged?.Invoke(this, EventArgs.Empty);
                     });
@@ -606,7 +615,7 @@ public sealed partial class FilePane : UserControl
                 else if (owner.ReadKind == NavigationKind.Navigate) owner.History.Navigate(owner.CommittedPath, path);
                 if (owner.ReadKind != NavigationKind.Refresh && !string.Equals(owner.CommittedPath, path, StringComparison.OrdinalIgnoreCase))
                 {
-                    owner.Filter = ""; owner.Selection = Array.Empty<string>(); owner.ScrollOffset = 0;
+                    owner.Filter = ""; owner.Selection = Array.Empty<string>();
                 }
                 owner.HistoryApplied = request;
                 owner.CommittedPath = path; owner.Path = path; owner.Items = entries; owner.Error = null;
@@ -637,6 +646,9 @@ public sealed partial class FilePane : UserControl
                 _directoryItems.Select(ItemSnapshot).ToHashSet().SetEquals(entries.Select(ItemSnapshot))) { readOutcome = "unchanged"; return true; }
             bool pathChanged = !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
             bool visited = kind != NavigationKind.Refresh && pathChanged;
+            bool restoreAfterFocus = pathChanged || resumeTab || !_scrollContentReady;
+            if (!portableCommitted) CaptureFolderScroll(owner);
+            InvalidateScrollContent();
             if (kind != NavigationKind.Refresh || _pendingStartupPath is not null)
             {
                 _pendingStartupPath = null;
@@ -651,7 +663,6 @@ public sealed partial class FilePane : UserControl
                 UpdateAddressCrumbs();
             }
             PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
-            double? scroll = kind == NavigationKind.Refresh && !_switchingTabs ? VisualChild<ScrollViewer>(FileList)?.VerticalOffset : null;
             bool reuseRows = !pathChanged && !_switchingTabs && (background || kind == NavigationKind.Refresh);
             if (reuseRows)
             {
@@ -687,11 +698,7 @@ public sealed partial class FilePane : UserControl
                 SetSort(settings.SortColumn, settings.SortDescending, persist: false);
             }
             else ApplySort(incremental: reuseRows);
-            if (scroll is not null)
-            {
-                FileList.UpdateLayout();
-                VisualChild<ScrollViewer>(FileList)?.ChangeView(null, scroll, null, true);
-            }
+            RestoreFolderScroll(owner, afterFocus: restoreAfterFocus);
             // A refresh is not navigation. Notifying the tree writes its diagnostic
             // log, which otherwise triggers another refresh when Downloads is open.
             if (pathChanged) CurrentPathChanged?.Invoke(this, path);
@@ -737,6 +744,7 @@ public sealed partial class FilePane : UserControl
             TraceTab("read-end", detail: $"request={version} caller={caller} requested={path} outcome={readOutcome} elapsedMs={System.Diagnostics.Stopwatch.GetElapsedTime(readStarted).TotalMilliseconds:F0}");
             if (version == _navigationVersion)
             {
+                if (portableCommitted && _activeTab?.Tag == owner) _scrollContentReady = true;
                 _navigationCancellation = null;
                 LoadingIndicator.IsActive = false;
                 LoadingIndicator.Visibility = Visibility.Collapsed;

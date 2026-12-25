@@ -80,6 +80,20 @@ public static partial class ShellCopyService
         var preflightTiming = System.Diagnostics.Stopwatch.StartNew();
         AppLog.Write("file-operation", $"kind=Copy phase=preflight-begin id={status:N} count={paths.Length} elapsedMs=0");
         bool networkTarget = NetworkLocation.IsNetwork(target);
+        bool trace = networkTarget && AppLog.DetailedLogging;
+        int tracedFiles = 0, tracedMoves = 0;
+        void TraceDirectory(string stage, string path)
+        {
+            if (!trace) return;
+            try
+            {
+                AppLog.Write("file-operation", $"kind=Copy phase={stage} id={status:N} attributes={File.GetAttributes(path)} path={path}");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("file-operation", $"kind=Copy phase={stage} id={status:N} path={path}", ex);
+            }
+        }
         bool Cancelled() => OperationCenter.IsCancellationRequested(status);
 
         var jobs = new List<CopyJob>();
@@ -273,13 +287,18 @@ public static partial class ShellCopyService
         try
         {
             Directory.CreateDirectory(staging);
+            TraceDirectory("staging-created", staging);
             foreach (var job in jobs)
             {
                 if (Cancelled()) { result = false; return; }
                 Directory.CreateDirectory(job.Staging);
+                TraceDirectory("batch-created", job.Staging);
+                TraceDirectory("source-directory", job.Source);
                 // Filtered jobs without exact exclusions use only the selected CopyFile2 paths.
                 bool complete = preferRoboSharp && !filteredJobs.Contains(job) &&
                     RunRoboSharp(job, status, bytes => Report(doneBytes + bytes));
+                TraceDirectory("batch-after-transfer", job.Staging);
+                TraceDirectory("staging-after-transfer", staging);
                 if (Cancelled()) { result = false; return; }
 
                 foreach (var directory in job.Directories)
@@ -289,6 +308,8 @@ public static partial class ShellCopyService
                     if (Cancelled()) { result = false; return; }
                     var stamp = new FileInfo(file.Source);
                     VerifyCopySource(stamp, file);
+                    if (trace && tracedFiles++ < 16)
+                        AppLog.Write("file-operation-item", $"kind=Copy phase=source-verified id={status:N} bytes={file.Length} attributes={stamp.Attributes} source={file.Source}");
                     var staged = new FileInfo(file.Staged);
                     bool copiedByRoboSharp = staged.Exists && !staged.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
                         staged.Length == file.Length &&
@@ -369,6 +390,8 @@ public static partial class ShellCopyService
                     {
                         if (item.Directory) Directory.Move(item.Staged, item.Target);
                         else File.Move(item.Staged, item.Target, overwrite: false);
+                        if (trace && tracedMoves++ < 16)
+                            AppLog.Write("file-operation-item", $"kind=Copy phase=move-complete id={status:N} target={item.Target}");
                         RememberMutation();
                         copied.Results.Add((item.Source, item.Target));
                         OperationCenter.ItemCompleted(status);
@@ -405,6 +428,8 @@ public static partial class ShellCopyService
                     continue;
                 }
                 File.Move(item.Staged, item.Target, overwrite: true);
+                if (trace && tracedMoves++ < 16)
+                    AppLog.Write("file-operation-item", $"kind=Copy phase=move-complete id={status:N} target={item.Target}");
                 OperationCenter.ItemCompleted(status);
                 RememberMutation();
                 if (!_replaying)
@@ -416,18 +441,39 @@ public static partial class ShellCopyService
         finally
         {
             if (!_replaying) RecordCopies(copied, move: false, paths, target);
+            long cleanupStart = Environment.TickCount64;
+            string cleanupPath = staging;
+            string cleanupStage = "exists-false";
+            if (trace) AppLog.Write("file-operation", $"kind=Copy phase=cleanup-start id={status:N} path={staging}");
             try
             {
                 if (Directory.Exists(staging))
                 {
-                    foreach (string file in Directory.EnumerateFiles(staging, "*", new EnumerationOptions
+                    cleanupStage = "enumerate";
+                    var root = new DirectoryInfo(staging);
+                    PrepareStagingDirectory(root);
+                    foreach (var entry in root.EnumerateFileSystemInfos("*", new EnumerationOptions
                     { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-                        DeleteStagedFile(file);
+                    {
+                        cleanupPath = entry.FullName;
+                        cleanupStage = entry is DirectoryInfo ? "prepare-directory" : "delete-file";
+                        if (entry is DirectoryInfo directory) PrepareStagingDirectory(directory);
+                        else DeleteStagedFile(entry.FullName);
+                        cleanupStage = "enumerate";
+                        cleanupPath = staging;
+                    }
+                    cleanupStage = "delete-directory";
                     Directory.Delete(staging, recursive: true);
+                    cleanupStage = "deleted";
                 }
+                if (trace) AppLog.Write("file-operation", $"kind=Copy phase=cleanup-end id={status:N} stage={cleanupStage} elapsedMs={Environment.TickCount64 - cleanupStart}");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { OperationCenter.Issue(status, $"一時コピーを削除できませんでした: {staging}"); }
+            {
+                AppLog.Write("file-operation", $"kind=Copy phase=cleanup-failed id={status:N} stage={cleanupStage} elapsedMs={Environment.TickCount64 - cleanupStart} path={cleanupPath} reason={ex.Message}", ex);
+                OperationCenter.Issue(status, $"一時コピーを削除できませんでした: {staging}");
+                DiagnoseDeleteFailure(status, staging);
+            }
         }
     }
 
@@ -598,6 +644,16 @@ public static partial class ShellCopyService
             return Marshal.GetLastWin32Error() == 38 ? streams : null; // ERROR_HANDLE_EOF
         }
         finally { FindClose(search); }
+    }
+
+    private static void PrepareStagingDirectory(DirectoryInfo directory)
+    {
+        // Robocopy can copy the source parent's ReadOnly flag even for a file filter.
+        var attributes = directory.Attributes;
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException(directory.FullName);
+        if ((attributes & FileAttributes.ReadOnly) != 0)
+            directory.Attributes = attributes & ~FileAttributes.ReadOnly;
     }
 
     private static void DeleteStagedFile(string path)

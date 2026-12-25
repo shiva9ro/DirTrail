@@ -72,6 +72,32 @@ public static class Checks {
         try { await abandoned; throw new Exception("Waiting cancellation ignored"); } catch (OperationCanceledException) { }
         held.SetResult(); await busy;
         Assert((await waiting.WaitAsync(TimeSpan.FromSeconds(5)))![0] == 2, "Visible request not retried after capacity returned");
+        // Separate preview budgets isolate a stalled remote provider even after its caller cancels.
+        var localThumbs = new PreviewCache(workers: 2);
+        var networkThumbs = new PreviewCache(workers: 1);
+        var remoteStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var remoteRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var remoteCancellation = new CancellationTokenSource();
+        var remoteFirst = networkThumbs.GetAsync("remote-first", async () => {
+            remoteStarted.SetResult();
+            await remoteRelease.Task;
+            return new byte[] { 1 };
+        }, remoteCancellation.Token);
+        await remoteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var nextStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var remoteNext = networkThumbs.GetAsync("remote-next", () => {
+            nextStarted.SetResult();
+            return Task.FromResult<byte[]?>(new byte[] { 2 });
+        }, CancellationToken.None);
+        try {
+            remoteCancellation.Cancel();
+            try { await remoteFirst; throw new Exception("Remote caller cancellation ignored"); } catch (OperationCanceledException) { }
+            Assert((await localThumbs.GetAsync("local", () => Task.FromResult<byte[]?>(new byte[] { 3 }),
+                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)))![0] == 3, "Network provider blocked local preview");
+            Assert(!nextStarted.Task.IsCompleted, "Cancelled running remote provider released its slot prematurely");
+        }
+        finally { remoteRelease.TrySetResult(); }
+        Assert((await remoteNext.WaitAsync(TimeSpan.FromSeconds(5)))![0] == 2, "Next remote request did not resume");
         var expiring = new PreviewCache(lifetime: TimeSpan.FromMilliseconds(150));
         int versions = 0;
         Task<byte[]?> Version() => Task.FromResult<byte[]?>(new byte[] { (byte)++versions });
@@ -90,4 +116,4 @@ public static class Checks {
 '@
 Add-Type -TypeDefinition ("#nullable enable`n" + ($parts -join "`n") + $checks)
 $null = [PreviewTests.Checks]::Run().GetAwaiter().GetResult()
-Write-Output 'PASS: deduplication, caller cancellation, stale queue skip, byte-limit eviction, negative cache, two-worker limit, ready drives, file-type icons.'
+Write-Output 'PASS: deduplication, caller cancellation, stale queue skip, byte-limit eviction, negative cache, two-worker limit, isolated remote budget, ready drives, file-type icons.'

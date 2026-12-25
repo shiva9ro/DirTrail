@@ -7,13 +7,17 @@ param(
     [switch]$IncludeFixtures,
     [switch]$WithoutVSTest,
     [string[]]$Name,
-    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry')][string]$GuiTest,
+    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy','TabScroll')][string]$GuiTest,
+    [string]$UncTestRoot,
     [string]$WinApp,
     [switch]$UseTestProfile,
     [string]$ResultsRoot = (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults'),
     [ValidateRange(1,600)][int]$TimeoutSeconds = 60
 )
 $ErrorActionPreference = 'Stop'
+if ($UncTestRoot -and $GuiTest -ne 'ReadOnlyCopy') { throw '-UncTestRoot requires -GuiTest ReadOnlyCopy.' }
+if ($GuiTest -eq 'ReadOnlyCopy' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 240 }
+if ($GuiTest -eq 'TabScroll' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
 $manifest = @(Get-Content (Join-Path $PSScriptRoot 'test-manifest.json') -Raw | ConvertFrom-Json)
 $actual = @(Get-ChildItem $PSScriptRoot -Filter 'Test-*.ps1' | ForEach-Object { $_.BaseName.Substring(5) })
 if (@($manifest.Name | Sort-Object -Unique).Count -ne $manifest.Count -or
@@ -48,7 +52,9 @@ if ($GuiTest) {
     if ($GuiTest -eq 'ExplorerInterop') { $guiArguments += '-ExplorerInterop' }
     if ($GuiTest -eq 'RenameFocus') { $guiArguments += '-RenameFocus' }
     if ($GuiTest -eq 'RenameFocusNoReorder') { $guiArguments += '-RenameFocusNoReorder' }
-    if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
+    if ($GuiTest -eq 'TabScroll') { $guiArguments += '-TabScroll' }
+    if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
+    if ($UncTestRoot) { $guiArguments += @('-UncTestRoot', $UncTestRoot) }
     if ($WinApp) { $guiArguments += @('-WinApp', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WinApp)) }
     $manifest = @([pscustomobject]@{
         Name=$GuiTest; Group='GUI'; Command=(Join-Path $PSHOME 'pwsh.exe'); Arguments=$guiArguments

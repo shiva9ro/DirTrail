@@ -42,6 +42,17 @@ pwsh -NoProfile -STA -File ./tests/Test-InstalledAppSmoke.ps1 -RunInteractive
 
 GUI tests use WinApp CLI. Use `-PackageName` for an identity name or family name when autodetection is ambiguous, and `-ExpectedVersion` to pin the version. The test controls the keyboard and clipboard, copies a fixture through the UI, checks the destination and SHA-256, and verifies undo on disk and in the list. It records a timeout if a deletion prompt blocks it. The run directory defaults to `Downloads/DirTrail-TestResults/DirTrail-TestRun-InstalledSmoke-WinApp-<GUID>`. The log is stored at `evidence/smoke.log` within it. The test forcibly terminates the DirTrail process it launched and waits for it to exit. Run both architecture packages on matching systems.
 
+### Read-only folders
+
+Run both cases on an unlocked test desktop with DirTrail closed. The test replaces the clipboard. Use an existing writable UNC test folder. The runner creates a unique subfolder there and retains it on failure.
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ReadOnlyCopy
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ReadOnlyCopy -UncTestRoot '\\server\share\DirTrailTests'
+```
+
+Both runs check two-file pastes from ordinary and read-only directories, including a 19,969,148-byte payload. Check the operation cards, visible rows, SHA-256 hashes, source attributes and absence of staging residue. Only the UNC run exercises permanent deletion of empty and nested read-only folders and protection of a read-only file. Require `PermanentDelete=Pass` in the UNC run.json. Local Delete normally uses the Recycle Bin.
+
 ### Windows Explorer interoperability
 
 ```powershell

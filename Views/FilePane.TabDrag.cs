@@ -18,7 +18,7 @@ public sealed partial class FilePane
     private Point _tabPressPoint;
     private uint _tabPointer;
     private bool _tabDragging, _tabTransferInProgress;
-    private bool CanTransferTab => !_copyInProgress && !_switchingTabs && !_tabTransferInProgress && _inlineEditor is null;
+    private bool CanTransferTab => !_copyInProgress && !IsTabSwitching && _inlineEditor is null;
 
     private void InitializeTabDrag()
     {
@@ -137,7 +137,7 @@ public sealed partial class FilePane
         Filter = state.Filter, Sort = state.Sort, Descending = state.Descending, View = state.View,
         FilesOnly = state.FilesOnly, Hidden = state.Hidden, System = state.System,
         Columns = state.Columns, VisibleColumns = state.VisibleColumns, DateGrouping = state.DateGrouping,
-        Selection = state.Selection.ToArray(), ScrollOffset = state.ScrollOffset,
+        Selection = state.Selection.ToArray(), ScrollPositions = state.ScrollPositions.Clone(),
         Items = state.Read.Current is null || state.HistoryApplied == state.Read.Current ? state.Items?.ToArray() : null
     };
 

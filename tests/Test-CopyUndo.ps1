@@ -41,6 +41,7 @@ public static class UndoChecks {
                 break;
             case "robocopy":
                 RunRobocopy(root, replay: false);
+                CheckReadOnlyDeletion(root);
                 break;
             case "full":
             case "recycle":
@@ -149,6 +150,34 @@ public static class UndoChecks {
         } finally { AppLog.OnRobocopy = AppLog.OnRoboFallback = null; }
         Console.WriteLine("PASS: bulk destination lookup, exact full-path exclusions, same basename in another directory and locked skipped source.");
     }
+    private static void CheckReadOnlyDeletion(string root) {
+        string parent = Path.Combine(root, "permanent-readonly");
+        string child = Directory.CreateDirectory(Path.Combine(parent, "0")).FullName;
+        File.SetAttributes(child, File.GetAttributes(child) | FileAttributes.ReadOnly);
+        ShellCopyService.PermanentFixture = parent;
+        try {
+            bool Delete() {
+                var task = ShellCopyService.DeleteAsync(new[] { parent }, IntPtr.Zero);
+                OperationSnapshot? prompt = null;
+                if (!System.Threading.SpinWait.SpinUntil(() =>
+                    (prompt = OperationCenter.Snapshot().FirstOrDefault(x => x.Prompt?.Paths.Contains(parent) == true)) != null, 5000))
+                    throw new Exception("Expected permanent delete confirmation");
+                OperationCenter.Decide(prompt!.Id, OperationDecision.Proceed, prompt.Prompt);
+                if (!task.Wait(10000)) throw new Exception("Delete timeout");
+                return task.Result;
+            }
+            string file = Path.Combine(child, "protected.txt");
+            File.WriteAllText(file, "keep");
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+            if (Delete() || File.ReadAllText(file) != "keep" || !File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly))
+                throw new Exception("Read-only file was not protected");
+            File.SetAttributes(file, FileAttributes.Normal);
+            if (!Delete() || Directory.Exists(parent) || Directory.Exists(child))
+                throw new Exception("Failed to remove read-only directory");
+            Console.WriteLine("Read-only directory and file checks passed");
+        } finally { ShellCopyService.PermanentFixture = null; }
+    }
+
     public static void RunRobocopy(string root, bool replay) {
         var failure = new IOException("reported by service");
         Guid failed = OperationCenter.Begin("コピー", Array.Empty<string>(), null);
@@ -165,10 +194,15 @@ public static class UndoChecks {
         File.WriteAllText(inputs[1], "second");
         File.WriteAllText(Path.Combine(source, "unselected.txt"), "do not copy");
         var outputs = inputs.Select(path => Path.Combine(target, Path.GetFileName(path))).ToArray();
-        if (!ShellCopyService.CopyAsync(inputs, target, IntPtr.Zero).GetAwaiter().GetResult() ||
-            !AppLog.SawTransferProgress || File.ReadAllText(outputs[0]) != "first" || File.ReadAllText(outputs[1]) != "second" ||
-            Directory.GetFileSystemEntries(target).Length != 2)
-            throw new Exception("Robocopy copy or staging cleanup failed");
+        var original = File.GetAttributes(source);
+        File.SetAttributes(source, original | FileAttributes.ReadOnly);
+        try {
+            if (!ShellCopyService.CopyAsync(inputs, target, IntPtr.Zero).GetAwaiter().GetResult() ||
+                !File.GetAttributes(source).HasFlag(FileAttributes.ReadOnly) ||
+                !AppLog.SawTransferProgress || File.ReadAllText(outputs[0]) != "first" || File.ReadAllText(outputs[1]) != "second" ||
+                Directory.GetFileSystemEntries(target).Length != 2)
+                throw new Exception("Robocopy copy or staging cleanup failed");
+        } finally { File.SetAttributes(source, original); }
         if (ShellCopyService.HistoryAction(false, out _) != "コピー")
             throw new Exception("Robocopy batch was not recorded");
 
@@ -571,6 +605,12 @@ namespace DirTrail.Services {
 using System;
 using System.IO;
 using System.Linq;
+public static partial class ShellCopyService {
+    internal static string? PermanentFixture;
+    static partial void CheckRecyclingDisabled(string path, ref bool disabled) {
+        disabled = path == PermanentFixture;
+    }
+}
 internal static class UiText {
     internal static string Get(string key) => key;
     internal static string Format(string key, params object[] values) => key + ": " + string.Join(", ", values);

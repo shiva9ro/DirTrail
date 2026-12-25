@@ -27,6 +27,8 @@ public sealed partial class FilePane
         if (!IsRecycleBinOpen)
         {
             CancelInlineEdit();
+            if (_activeTab?.Tag is PaneTabState owner) CaptureFolderScroll(owner);
+            InvalidateScrollContent();
             _folderBeforeRecycleBin = new(FilterBox.Text, _sortColumn, _sortDescending, GroupByCreated,
                 VisibleColumnSettings, ColumnWidthSettings, SelectedEntries().Select(item => item.FullPath).ToArray());
             _sortColumn = "Deleted"; _sortDescending = true; GroupByCreated = false;
@@ -38,6 +40,8 @@ public sealed partial class FilePane
             UpdateAddressCrumbs();
             BackButton.IsEnabled = true;
             ApplySort();
+            FileList.UpdateLayout();
+            VisualChild<ScrollViewer>(FileList)?.ChangeView(null, 0, null, true);
             CommandStateChanged?.Invoke(this, EventArgs.Empty);
         }
         await RunRecycleAsync();
@@ -59,6 +63,7 @@ public sealed partial class FilePane
         UpdateAddressCrumbs();
         BackButton.IsEnabled = _history.BackTarget is not null;
         ApplySort();
+        if (_activeTab?.Tag is PaneTabState owner) RestoreFolderScroll(owner);
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }

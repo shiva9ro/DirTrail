@@ -24,6 +24,7 @@ public sealed partial class FilePane
     private void ReleaseBackgroundItems()
     {
         if (!_backgroundSuspended || _copyInProgress || _switchingTabs) return;
+        InvalidateScrollContent();
         foreach (var preview in _previews.Keys.ToArray()) preview.SetItem(null, false);
         _previews.Clear();
         _items.Clear();
