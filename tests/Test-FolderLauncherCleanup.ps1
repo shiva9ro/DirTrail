@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('DirTrail-CleanupTest-' + [guid]::NewGuid().ToString('N'))
 $target = Join-Path $fixture 'DirTrail\ShellIntegration'
 New-Item -ItemType Directory -Path $target -Force | Out-Null
@@ -15,7 +15,7 @@ try {
     function Get-AppxPackage { @() }
     # Never depend on the machine's real Explorer registration for the deletion test.
     $text = Get-Content (Join-Path $target 'Cleanup-FolderLauncher.ps1') -Raw
-    $text = $text.Replace('Software\Classes\Directory\shell\$verb\command', 'Software\DirTrail\Tests\CleanupMissingKey\$verb\command')
+    $text = $text.Replace('Software\Classes\', 'Software\DirTrail\Tests\CleanupMissingKey\')
     Set-Content (Join-Path $target 'Cleanup-FolderLauncher.ps1') $text
     $parent = Start-Process pwsh -ArgumentList '-NoProfile -Command "Start-Sleep -Seconds 2"' -WindowStyle Hidden -PassThru
     try {

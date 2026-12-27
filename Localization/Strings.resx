@@ -1,4 +1,4 @@
-﻿<?xml version='1.0' encoding='utf-8'?>
+<?xml version='1.0' encoding='utf-8'?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -591,7 +591,7 @@ Destination: </value></data>
   <data name="RegistrationCheckFailed" xml:space="preserve"><value>Could not check registration: </value></data>
   <data name="Changing" xml:space="preserve"><value>Applying…</value></data>
   <data name="RegistrationUnconfirmed" xml:space="preserve"><value>Could not verify the change. Showing the current Windows state.</value></data>
-  <data name="RegistrationRestoreHelp" xml:space="preserve"><value>Turning this off restores the previous settings. Context menu registration is controlled separately.</value></data>
+  <data name="RegistrationRestoreHelp" xml:space="preserve"><value>Registers folder and Recycle Bin opening, and enables early (experimental) and window takeover while DirTrail runs. Turning this off stops takeover and restores the previous registration. Recovery after a forced DirTrail exit is not guaranteed.</value></data>
   <data name="FavoritesTransferHelp" xml:space="preserve"><value>Add folders between Explorer and DirTrail. Existing entries are kept and duplicates skipped. Deletions and order are not synchronized.</value></data>
   <data name="ImportFavorites" xml:space="preserve"><value>Import favorites from Explorer</value></data>
   <data name="Importing" xml:space="preserve"><value>Importing…</value></data>
@@ -1106,4 +1106,20 @@ Modified: {2}</value></data>
   <data name="OperationReasonPathTooLong" xml:space="preserve"><value>A file name or path is too long.</value></data>
   <data name="OperationReasonExists" xml:space="preserve"><value>An item with the same name already exists.</value></data>
   <data name="OperationRetryTargetChanged" xml:space="preserve"><value>The file changed while waiting. Deletion was skipped.</value></data>
+
+  <data name="IncompleteFolderRegistration" xml:space="preserve"><value>Folder registration is incomplete. Explorer takeover is stopped. Turn this off to restore the registration, then on again to register.</value></data>
+  <data name="FolderCaptureUnavailable" xml:space="preserve"><value>Direct folder opening is registered, but Explorer takeover could not start.</value></data>
+  <data name="FileDialogNavigationSetting" xml:space="preserve"><value>File dialog folder picker</value></data>
+  <data name="FileDialogNavigationHelp" xml:space="preserve"><value>While DirTrail is running, press Ctrl+G in a standard Open or Save dialog to choose a folder. It is reserved only while a supported dialog is in the foreground.</value></data>
+  <data name="FileDialogHotkeyFailed" xml:space="preserve"><value>Could not enable Ctrl+G integration: {0}</value></data>
+  <data name="FileDialogPickerTitle" xml:space="preserve"><value>Move to folder - DirTrail</value></data>
+  <data name="FileDialogCurrent" xml:space="preserve"><value>Current folder</value></data>
+  <data name="FileDialogLeftTabs" xml:space="preserve"><value>Left tabs</value></data>
+  <data name="FileDialogRightTabs" xml:space="preserve"><value>Right tabs</value></data>
+  <data name="FileDialogFavorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="FileDialogHistory" xml:space="preserve"><value>History</value></data>
+  <data name="FileDialogFocusFailed" xml:space="preserve"><value>Could not return to the original file dialog.</value></data>
+  <data name="FileDialogTransferFailed" xml:space="preserve"><value>Folder transfer was not confirmed.</value></data>
+  <data name="ExplorerTakeoverSetting" xml:space="preserve"><value>Open new Explorer windows in DirTrail</value></data>
+  <data name="ExplorerTakeoverHelp" xml:space="preserve"><value>Windows registration is unavailable in this profile. While DirTrail runs, try early (experimental) and window takeover for supported Explorer requests. If a transfer fails, Explorer is restored or reopened. Recovery after a forced DirTrail exit is not guaranteed.</value></data>
 </root>

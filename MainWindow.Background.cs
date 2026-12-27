@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         // Windows has committed to shutdown/update. Do not route through hide-to-tray,
         // confirmation dialogs, drag guards, or asynchronous zoxide waits.
         _forceExit = _allowClose = _closing = true;
+        DisposeExplorerTakeover();
         AppLog.Write("lifetime", $"system-exit settingsPending={!_lastSave.IsCompleted}");
         Microsoft.UI.Xaml.Application.Current.Exit();
     }

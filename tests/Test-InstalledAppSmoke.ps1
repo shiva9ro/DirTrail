@@ -15,6 +15,8 @@ param(
     [switch]$RenameFocus,
     [switch]$RenameFocusNoReorder,
     [switch]$TabScroll,
+    [switch]$FileDialogNavigation,
+    [switch]$ExplorerTakeover,
     [ValidateSet('BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy')][string]$FileOperationRegression,
     [string]$UncTestRoot,
     [switch]$UseTestProfile,
@@ -26,7 +28,7 @@ if ($UncTestRoot -and ($FileOperationRegression -ne 'ReadOnlyCopy' -or
     $UncTestRoot -notmatch '^\\\\[^?.\\][^\\]*\\[^\\]+' -or ![IO.Directory]::Exists($UncTestRoot))) {
     throw 'ReadOnlyCopy requires an existing UNC test directory when -UncTestRoot is specified.'
 }
-if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
+if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileDialogNavigation, $ExplorerTakeover, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
     throw 'Select only one GUI test scenario.'
 }
 if (!$RunInteractive) {
@@ -95,7 +97,8 @@ public static class DirTrailSmokeDesktop
         var manager = (IApplicationActivationManager)Activator.CreateInstance(type);
         try
         {
-            manager.ActivateApplication(appId, "--open \"" + folder + "\" --data-dir \"" + dataDirectory + "\"", 0, out int processId);
+            string arguments = (String.IsNullOrEmpty(folder) ? "" : "--open \"" + folder + "\" ") + "--data-dir \"" + dataDirectory + "\"";
+            manager.ActivateApplication(appId, arguments, 0, out int processId);
             return processId;
         }
         finally { Marshal.ReleaseComObject(manager); }
@@ -106,6 +109,37 @@ public static class DirTrailSmokeDesktop
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr window);
+
+    [StructLayout(LayoutKind.Sequential)] struct Keyboard { public ushort vk, scan; public uint flags, time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int x, y; public uint data, flags, time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public Keyboard keyboard; [FieldOffset(0)] public Mouse mouse; }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public InputUnion data; }
+    [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, Input[] inputs, int size);
+    static Input Key(ushort vk, bool up)
+    {
+        // Dedicated PageUp/PageDown scan codes (E0 49 / E0 51), independent of NumLock.
+        if(vk==0x21 || vk==0x22)
+            return new Input { type=1, data=new InputUnion { keyboard=new Keyboard {
+                scan=(ushort)(vk==0x21 ? 0x49 : 0x51), flags=8u | 1u | (up ? 2u : 0u) } } };
+        return new Input { type=1, data=new InputUnion { keyboard=new Keyboard {
+            vk=vk, flags=(up ? 2u : 0u) | (vk==0x5D ? 1u : 0u) } } };
+    }
+    public static void SendShortcut(ushort[] keys)
+    {
+        var inputs=new Input[keys.Length*2];
+        for(int i=0;i<keys.Length;i++) {
+            inputs[i]=Key(keys[i],false);
+            inputs[inputs.Length-1-i]=Key(keys[i],true);
+        }
+        uint sent=SendInput((uint)inputs.Length,inputs,Marshal.SizeOf<Input>());
+        if(sent!=(uint)inputs.Length) {
+            int error=Marshal.GetLastWin32Error();
+            var release=new Input[keys.Length];
+            for(int i=0;i<keys.Length;i++) release[i]=Key(keys[keys.Length-1-i],true);
+            SendInput((uint)release.Length,release,Marshal.SizeOf<Input>());
+            throw new System.ComponentModel.Win32Exception(error,"Incomplete keyboard input");
+        }
+    }
 }
 '@
 
@@ -115,8 +149,11 @@ Import-Module (Join-Path $PSScriptRoot 'FileOperationTestSupport.psm1')
 $caseId = if ($SettingsAutosave) { 'SettingsAutosave' } elseif ($KeyboardNavigation) { 'KeyboardNavigation' } elseif ($PaneDragDrop) { 'PaneDragDrop' } elseif ($ExplorerInterop) { 'ExplorerInterop' } elseif ($RenameFocus) { 'RenameFocus' } else { 'PS-024' }
 if ($RenameFocusNoReorder) { $caseId = 'RenameFocusNoReorder' }
 if ($TabScroll) { $caseId = 'TabScroll' }
+if ($FileDialogNavigation) { $caseId = 'FileDialogNavigation' }
+if ($ExplorerTakeover) { $caseId = 'ExplorerTakeover' }
 if ($FileOperationRegression) { $caseId = $FileOperationRegression }
-$runPrefix = if ($caseId -ne 'PS-024') { "DirTrail-TestRun-$caseId-WinApp" }
+$runPrefix = if ($FileDialogNavigation) { 'DirTrail-FDN' }
+elseif ($caseId -ne 'PS-024') { "DirTrail-TestRun-$caseId-WinApp" }
 else { "DirTrail-TestRun-InstalledSmoke-WinApp" }
 $workspace = New-TestWorkspace $workDirectory $runPrefix
 Write-Host "Results: $($workspace.Root)"
@@ -148,7 +185,10 @@ $run = [ordered]@{
 $winappSequence = [ref]0
 
 . (Join-Path $PSScriptRoot 'GuiTestSupport.ps1')
-if ($SettingsAutosave) { . (Join-Path $PSScriptRoot 'GuiSettingsAutosave.ps1') }
+if ($KeyboardNavigation) { . (Join-Path $PSScriptRoot 'GuiKeyboardShortcuts.ps1') }
+if ($SettingsAutosave -or $FileDialogNavigation -or $ExplorerTakeover) { . (Join-Path $PSScriptRoot 'GuiSettingsAutosave.ps1') }
+if ($FileDialogNavigation) { . (Join-Path $PSScriptRoot 'GuiFileDialogNavigation.ps1') }
+if ($ExplorerTakeover) { . (Join-Path $PSScriptRoot 'GuiExplorerTakeover.ps1') }
 if ($PaneDragDrop -or $ExplorerInterop) { . (Join-Path $PSScriptRoot 'GuiPaneDragDrop.ps1') }
 if ($ExplorerInterop) { . (Join-Path $PSScriptRoot 'GuiExplorerInterop.ps1') }
 if ($RenameFocus -or $RenameFocusNoReorder) { . (Join-Path $PSScriptRoot 'GuiRenameFocus.ps1') }
@@ -290,8 +330,16 @@ function Confirm-EmptyPanePaste([string]$FromPane, [string]$ToPane, [string]$Nam
 function Confirm-KeyboardNavigation([string]$PaneId) {
     $folderName = [IO.Path]::GetFileName($source)
     Set-PaneFolder $PaneId $fixture $folderName
-    $initialTabs = @(Get-PaneTabItems $PaneId).Count
+    $initialItems = @(Get-PaneTabItems $PaneId)
+    $initialTabs = $initialItems.Count
     if (!$initialTabs) { throw "Blocked: no UI Automation tab items for $PaneId." }
+    $originalIndex = -1
+    for ($i = 0; $i -lt $initialTabs; $i++) {
+        if (([SelectionItemPattern]$initialItems[$i].GetCurrentPattern([SelectionItemPattern]::Pattern)).Current.IsSelected) { $originalIndex = $i; break }
+    }
+    if ($originalIndex -lt 0) { throw "No selected original tab in $PaneId." }
+    $other = if ($PaneId -eq 'Pane.Left') { 'Pane.Right' } else { 'Pane.Left' }
+    $otherCount = @(Get-PaneTabItems $other).Count
 
     foreach ($step in @(
         @{ Name = 'Enter'; Keys = '{ENTER}'; Select = $folderName; Row = $fileName; Path = $source; Tabs = $initialTabs }
@@ -310,12 +358,28 @@ function Confirm-KeyboardNavigation([string]$PaneId) {
         [void](Wait-Step "$PaneId $($step.Name) displayed expected row and tab count" {
             $list = Get-Control "$PaneId.FileList"
             $list -and @(Get-Rows $step.Row $list).Count -eq 1 -and
-                @(Get-PaneTabItems $PaneId).Count -eq $step.Tabs
+                @(Get-PaneTabItems $PaneId).Count -eq $step.Tabs -and @(Get-PaneTabItems $other).Count -eq $otherCount
         })
         Confirm-PaneAddress $PaneId $step.Path
         Write-TestEvidence (Join-Path $workspace.Evidence "$PaneId-$($step.Name).json") @{
             Pane = $PaneId; Key = $step.Name; Path = $step.Path; TabCount = $step.Tabs
         }
+    }
+    # Both panes run this fixture independently. Returning to the parent in the
+    # original tab and opening the same child again must not add or move tabs.
+    $original = @(Get-PaneTabItems $PaneId)[$originalIndex]
+    ([SelectionItemPattern]$original.GetCurrentPattern([SelectionItemPattern]::Pattern)).Select()
+    $row = Wait-Step "$PaneId row for Ctrl+Enter reuse" { $list = Get-Control "$PaneId.FileList"; if ($list) { Get-Rows $folderName $list } }
+    Select-Row $row
+    Send-DirTrailKeys '^{ENTER}'
+    [void](Wait-Step "$PaneId Ctrl+Enter reused existing child" {
+        $list = Get-Control "$PaneId.FileList"
+        $list -and @(Get-Rows $fileName $list).Count -eq 1 -and
+            @(Get-PaneTabItems $PaneId).Count -eq ($initialTabs+1) -and @(Get-PaneTabItems $other).Count -eq $otherCount
+    })
+    Confirm-PaneAddress $PaneId $source
+    Write-TestEvidence (Join-Path $workspace.Evidence "$PaneId-Ctrl+EnterReuse.json") @{
+        Pane=$PaneId; Path=$source; TabCount=$initialTabs+1; OtherPaneTabCount=$otherCount
     }
 }
 
@@ -327,11 +391,13 @@ try {
         $run.WinAppVersion = Invoke-WinApp @('--version')
         [void](Invoke-WinApp @('ui','--help'))
     } catch { throw "Blocked: WinApp CLI preflight failed. $($_.Exception.Message)" }
-    if ($TabScroll) {
+    if ($TabScroll -or $FileDialogNavigation -or $KeyboardNavigation) {
         # Seed only the new isolated test profile, never the real user profile.
         [void](New-Item -ItemType Directory -Path $profileDirectory -ErrorAction Stop)
-        Write-TestEvidence (Join-Path $profileDirectory 'settings.json') @{ DetailedLogging = $true }
-        Write-Step "Enabled detailed logging for the isolated TabScroll profile: $profileDirectory"
+        $initialSettings = @{ DetailedLogging = $true }
+        if ($TabScroll) { $initialSettings.LeaveAppRunning = $false; $initialSettings.RestoreSession = $true }
+        Write-TestEvidence (Join-Path $profileDirectory 'settings.json') $initialSettings
+        Write-Step "Enabled detailed logging for the isolated $caseId profile: $profileDirectory"
     }
     if ($ExecutablePath) {
         Write-Step "Executable=$ExecutablePath; SHA256=$exeHash; Assembly=$assemblyPath; SHA256=$assemblyHash"
@@ -356,10 +422,10 @@ try {
     if (![IO.Directory]::Exists($profileDirectory)) {
         throw 'Blocked: this DirTrail build did not initialize the isolated --data-dir. Install or specify a build that supports it.'
     }
-    if ($TabScroll) {
+    if ($TabScroll -or $KeyboardNavigation) {
         # This profile was pre-created for diagnostics, so directory existence alone
         # no longer establishes isolation. Verify a log emitted by this exact PID.
-        [void](Wait-Step 'TabScroll process initialized isolated detailed logs' {
+        [void](Wait-Step "$caseId process initialized isolated detailed logs" {
             $logs = @(Get-ChildItem -LiteralPath (Join-Path $profileDirectory 'Logs') -File -Filter "DirTrail-*-p${appProcessId}-*.log*" -ErrorAction SilentlyContinue)
             foreach ($entry in $logs) {
                 if (Select-String -LiteralPath $entry.FullName -SimpleMatch '"category":"tab-detail"' -Quiet -ErrorAction SilentlyContinue) { return $true }
@@ -398,6 +464,20 @@ try {
             }
         }
     })
+    if ($ExplorerTakeover) {
+        Confirm-ExplorerTakeover
+        $run.Operation = $run.Verification = 'Pass'
+        $run.Result = 'Pass'
+        Write-Step 'PASS: new Explorer folder/selection transfer, source closure, existing window preservation, setting OFF.'
+        return
+    }
+    if ($FileDialogNavigation) {
+        Confirm-FileDialogNavigation
+        $run.Operation = $run.Verification = 'Pass'
+        $run.Result = 'Pass'
+        Write-Step 'PASS: external file-dialog navigation, cancellation, contextual Ctrl+G and settings OFF.'
+        return
+    }
     if ($FileOperationRegression) {
         if ($FileOperationRegression -eq 'BulkRenameExtension') { Confirm-BulkRenameExtension }
         elseif ($FileOperationRegression -eq 'ReadOnlyCopy') { Confirm-ReadOnlyCopy }
@@ -431,9 +511,56 @@ try {
     }
     if ($TabScroll) {
         Confirm-TabScroll
+        $expectedTabs = Get-RecycleSessionSnapshot
+        Write-TestEvidence (Join-Path $workspace.Evidence 'recycle-session-before.json') $expectedTabs
+        # Normal app close must persist the real tab state. The isolated profile
+        # has LeaveAppRunning disabled, so this is not a tray hide or a process kill.
+        $testAppProcess.Refresh()
+        if ($testAppProcess.HasExited -or $testAppProcess.Id -ne $appProcessId -or
+            $testAppProcess.MainWindowHandle -ne $windowHandle -or
+            [AutomationElement]::FromHandle($windowHandle).Current.ProcessId -ne $appProcessId) {
+            throw 'The window to close does not belong to the isolated DirTrail test process.'
+        }
+        if (!$testAppProcess.CloseMainWindow()) { throw 'Could not request normal closure of the DirTrail test window.' }
+        if (!$testAppProcess.WaitForExit(15000)) { throw 'DirTrail did not exit normally for Recycle Bin session restoration.' }
+        $oldProcessId = $appProcessId
+        $testAppProcess.Dispose()
+        $testAppProcess = $null
+        $saved = Get-Content -LiteralPath (Join-Path $profileDirectory 'settings.json') -Raw | ConvertFrom-Json
+        Confirm-RecycleSessionSettings $expectedTabs $saved
+        Write-Step "Recycle Bin session saved by exited process PID $oldProcessId."
+        # Launch without --open: passing a folder would override the restored session.
+        if ($ExecutablePath) {
+            $startInfo = [Diagnostics.ProcessStartInfo]::new($ExecutablePath)
+            $startInfo.WorkingDirectory = [IO.Path]::GetDirectoryName($ExecutablePath)
+            $startInfo.ArgumentList.Add('--data-dir')
+            $startInfo.ArgumentList.Add($profileDirectory)
+            $testAppProcess = [Diagnostics.Process]::Start($startInfo)
+            $appProcessId = $testAppProcess.Id
+        } else {
+            $appProcessId = [DirTrailSmokeDesktop]::Launch($appId, '', $profileDirectory)
+            $testAppProcess = [Diagnostics.Process]::GetProcessById($appProcessId)
+        }
+        Write-TestEvidence (Join-Path $workspace.Evidence 'process.json') @{
+            Pid=$appProcessId; StartUtcTicks=$testAppProcess.StartTime.ToUniversalTime().Ticks.ToString()
+        }
+        if ($appProcessId -eq $oldProcessId) { throw 'Session restoration did not start a new process.' }
+        $mainWindow = Wait-DirTrailWindow $appProcessId
+        $windowHandle = $mainWindow.Handle
+        $window = $mainWindow.Element
+        if ($testAppProcess.Path -ne $run.Build.Executable -or (Get-FileHash -LiteralPath $testAppProcess.Path).Hash -ne $run.Build.ExecutableSHA256) {
+            throw 'Restart did not use the same DirTrail executable.'
+        }
+        [void](Wait-Step 'Restarted process initialized isolated detailed logs' {
+            Get-ChildItem -LiteralPath (Join-Path $profileDirectory 'Logs') -File -Filter "DirTrail-*-p${appProcessId}-*.log*" -ErrorAction SilentlyContinue |
+                Where-Object { Select-String -LiteralPath $_.FullName -SimpleMatch '"category":"tab-detail"' -Quiet -ErrorAction SilentlyContinue } | Select-Object -First 1
+        })
+        [void][DirTrailSmokeDesktop]::SetForegroundWindow($windowHandle)
+        Confirm-RecycleSessionRestored $expectedTabs $saved
+        Write-TestEvidence (Join-Path $workspace.Evidence 'recycle-session-restart.json') @{ OldPid=$oldProcessId; NewPid=$appProcessId; HWND=$windowHandle.ToInt64(); Profile=$profileDirectory; Restored=$expectedTabs }
         $run.Operation = $run.Verification = 'Pass'
         $run.Result = 'Pass'
-        Write-Step 'PASS: independent pane tab reset, reopen and folder/tab scroll regression.'
+        Write-Step 'PASS: independent pane tab reset, reopen, folder/tab scroll, Recycle Bin tabs, bidirectional tab movement and session restoration.'
         return
     }
     if ($KeyboardNavigation -or $SettingsAutosave) {
@@ -445,7 +572,8 @@ try {
             Confirm-KeyboardNavigation 'Pane.Right'
             Confirm-EmptyPanePaste 'Pane.Left' 'Pane.Right' $fileName $sourceHash
             Confirm-EmptyPanePaste 'Pane.Right' 'Pane.Left' $unselectedName $unselectedHash
-            $successMessage = 'PASS: keyboard navigation and paste into an empty folder verified in both panes.'
+            Confirm-AdditionalKeyboardShortcuts
+            $successMessage = 'PASS: keyboard navigation, paste into an empty folder and additional shortcuts verified.'
         }
         $run.Operation = $run.Verification = 'Pass'
         $run.Result = 'Pass'

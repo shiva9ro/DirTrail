@@ -90,7 +90,7 @@ public sealed partial class FilePane
                     await FolderShortcut.GetTargetAsync(entry.FullPath) is { } folder)
                 {
                     if (entries.Length == 1) NavigateTo(folder);
-                    else await AddTabAsync(folder);
+                    else await OpenLocationTabAsync(folder);
                     continue;
                 }
                 await Task.Run(() => Process.Start(new ProcessStartInfo(entry.FullPath) {

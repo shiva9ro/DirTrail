@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -44,7 +44,7 @@ internal static partial class ShellRegistration
         File.Move(temporary, target, true);
         return target;
     }
-    private static void WriteRecoveryState(OpenState state, string command)
+    private static void WriteRecoveryState(OpenState state, string exe)
     {
         var package = Windows.ApplicationModel.Package.Current;
         var previous = JsonSerializer.Deserialize<DefaultBackup>(File.ReadAllText(Backup))
@@ -53,7 +53,7 @@ internal static partial class ShellRegistration
         using (var stream = new FileStream(target + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
         using (var writer = new BinaryWriter(stream, Encoding.Unicode))
         {
-            writer.Write(0x31525444u); // DTR1, fixed keys; UTF-16 strings prefixed by character count.
+            writer.Write(0x34525444u); // DTR4: four folder commands and the Recycle Bin command.
             void Text(string value) { writer.Write((uint)value.Length); writer.Write(Encoding.Unicode.GetBytes(value)); }
             void Value(SavedValue value)
             {
@@ -62,11 +62,13 @@ internal static partial class ShellRegistration
             }
             Text(package.Id.FamilyName);
             Text(package.Id.FamilyName + "!App");
-            Text(command);
+            Text(exe);
             Value(new SavedValue(previous.Present, previous.Value, previous.Kind));
             foreach (string key in OpenKeys)
             {
-                var entry = System.Linq.Enumerable.Single(state.Entries, entry => entry.Key == key);
+                var entry = System.Linq.Enumerable.SingleOrDefault(state.Entries, entry => entry.Key == key);
+                writer.Write(entry is null ? 0u : 1u);
+                if (entry is null) continue;
                 writer.Write(entry.KeyExisted ? 1u : 0u);
                 Value(entry.Command);
                 Value(entry.Delegate);

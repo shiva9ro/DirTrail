@@ -85,6 +85,8 @@ tr { break-inside: avoid; }
       context menu</a></li>
       <li><a href="#en-open-folders-in-dirtrail-from-file-explorer" id="en-toc-open-folders-in-dirtrail-from-file-explorer"><span class="toc-section-number">1.5.2</span> Open folders in DirTrail
       from File Explorer</a></li>
+      <li><a href="#en-open-dirtrail-with-wine-powertoys" id="en-toc-open-dirtrail-with-wine-powertoys"><span class="toc-section-number">1.5.3</span> Open DirTrail with Win+E
+      (PowerToys)</a></li>
       </ul></li>
       <li><a href="#en-close-or-exit" id="en-toc-close-or-exit"><span class="toc-section-number">1.6</span> Close or exit</a></li>
       <li><a href="#en-network-shares-and-smartphones" id="en-toc-network-shares-and-smartphones"><span class="toc-section-number">1.7</span> Network shares and
@@ -316,9 +318,22 @@ tr { break-inside: avoid; }
       DirTrail from File Explorer</h3>
       <p>In the Windows integration settings, enable the option to show
       <strong>Open in DirTrail</strong> in the context menu. Right-click
-      a folder in File Explorer and choose that command. The same
-      settings page lets you configure what happens when you open a
-      folder.</p>
+      a folder in File Explorer and choose that command. Enable Open
+      folders in DirTrail on the same page to register folders and
+      the Recycle Bin and enable early and window takeover while
+      DirTrail runs. Turning it off restores the previous registration
+      and stops takeover.</p>
+      <h3 data-number="1.5.3" id="en-open-dirtrail-with-wine-powertoys"><span class="header-section-number">1.5.3</span> Open DirTrail with
+      Win+E (PowerToys)</h3>
+      <p>To open DirTrail with Win+E, enable Keyboard Manager in
+      Microsoft PowerToys, open <strong>Remap a shortcut</strong>, add
+      Win+E, select <strong>Run Program</strong>, and save the program
+      path
+      <code>%LOCALAPPDATA%\Microsoft\WindowsApps\DirTrail.exe</code>
+      (expand LocalAppData to the current user’s path). Enable the
+      DirTrail.exe app execution alias in Windows settings. The shortcut
+      works while PowerToys is running; delete the mapping in PowerToys
+      to restore the Windows behavior.</p>
       <h2 data-number="1.6" id="en-close-or-exit"><span class="header-section-number">1.6</span> Close or exit</h2>
       <p>By default, closing the window with <strong>×</strong> leaves
       DirTrail running in the background. To exit, right-click the
@@ -702,6 +717,8 @@ tr { break-inside: avoid; }
       の右クリックメニューを設定する</a></li>
       <li><a href="#エクスプローラーから-dirtrail-で開く" id="toc-エクスプローラーから-dirtrail-で開く"><span class="toc-section-number">1.5.2</span> エクスプローラーから
       DirTrail で開く</a></li>
+      <li><a href="#wineでdirtrailを開くpowertoys" id="toc-wineでdirtrailを開くpowertoys"><span class="toc-section-number">1.5.3</span>
+      Win+EでDirTrailを開く（PowerToys）</a></li>
       </ul></li>
       <li><a href="#閉じる終了" id="toc-閉じる終了"><span class="toc-section-number">1.6</span> 閉じる・終了</a></li>
       <li><a href="#ネットワークスマートフォン" id="toc-ネットワークスマートフォン"><span class="toc-section-number">1.7</span>
@@ -901,7 +918,13 @@ tr { break-inside: avoid; }
       <h3 data-number="1.5.2" id="エクスプローラーから-dirtrail-で開く"><span class="header-section-number">1.5.2</span> エクスプローラーから
       DirTrail で開く</h3>
       <p>「設定 →
-      Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」で、フォルダーを開くときの動作も設定できます。</p>
+      Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」をオンにすると、フォルダー・ごみ箱の起動登録と、DirTrail実行中の先取り・事後捕捉が有効になります。オフにすると元の登録に戻し、捕捉を停止します。</p>
+      <h3 data-number="1.5.3" id="wineでdirtrailを開くpowertoys"><span class="header-section-number">1.5.3</span>
+      Win+EでDirTrailを開く（PowerToys）</h3>
+      <p>Win+EでDirTrailを開きたい場合は、Microsoft PowerToys の
+      Keyboard Manager を有効にし、「ショートカットの再マップ」で Win+E
+      を追加、操作を「プログラムの実行」にしてプログラムに
+      <code>%LOCALAPPDATA%\Microsoft\WindowsApps\DirTrail.exe</code>（現在のユーザーのLocalAppDataに展開したパス）を指定して保存します。Windowsの「アプリ実行エイリアス」でDirTrail.exeを有効にし、PowerToysを起動している間に利用できます。Windowsの標準動作へ戻すには、この割り当てをPowerToysで削除します。</p>
       <h2 data-number="1.6" id="閉じる終了"><span class="header-section-number">1.6</span> 閉じる・終了</h2>
       <p>初期設定では、右上の「×」を押すとウィンドウが閉じ、DirTrailはバックグラウンドで動き続けます。完全に終了するには、タスクバー右端の通知領域でDirTrailのアイコンを右クリックし、「終了」を選びます。アイコンが見当たらない場合は、通知領域の「隠れているインジケーターを表示します」を開いてください。この動作は「設定
       → 起動」で変更できます。</p>

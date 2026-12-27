@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
@@ -132,6 +132,7 @@ public sealed partial class FilePane
     private static PaneTabState CopyTabState(PaneTabState state) => new()
     {
         Path = state.Path, CommittedPath = state.CommittedPath, History = state.History.Clone(),
+        ExternalRequestId = state.ExternalRequestId, PendingExternalSelection = state.PendingExternalSelection?.ToArray(),
         ReadKind = state.ReadKind,
         ResumeTransferredNavigation = state.Read.Current is { } request && state.HistoryApplied != request,
         Filter = state.Filter, Sort = state.Sort, Descending = state.Descending, View = state.View,
@@ -143,9 +144,8 @@ public sealed partial class FilePane
 
     private TabViewItem CreateTransferredTab(PaneTabState state)
     {
-        var tab = new TabViewItem { Header = PortableLocation.IsPortable(state.Path) ? PortableDeviceService.DisplayName(state.Path)
-            : Path.GetFileName(state.Path) is { Length: > 0 } name ? name : state.Path, Tag = state };
-        ToolTipService.SetToolTip(tab, state.Path); ConfigureTabMenu(tab); return tab;
+        var tab = new TabViewItem { Header = TabLocationTitle(state.Path), Tag = state };
+        ToolTipService.SetToolTip(tab, state.Path == RecyclePath ? UiText.Get("RecycleBin") : state.Path); ConfigureTabMenu(tab); return tab;
     }
 
     private async Task MoveTabAsync(TabViewItem tab, FilePane target, int index)

@@ -72,7 +72,11 @@ Enable the classic Windows menu option to open the Windows menu directly from th
 
 ### Open folders in DirTrail from File Explorer
 
-In the Windows integration settings, enable the option to show **Open in DirTrail** in the context menu. Right-click a folder in File Explorer and choose that command. The same settings page lets you configure what happens when you open a folder.
+In the Windows integration settings, enable the option to show **Open in DirTrail** in the context menu. Right-click a folder in File Explorer and choose that command. Enable **Open folders in DirTrail** on the same page to register folders and the Recycle Bin and enable early and window takeover while DirTrail is running. Turning it off restores the previous registration and stops takeover.
+
+### Open DirTrail with Win+E (PowerToys)
+
+To open DirTrail with Win+E, enable Keyboard Manager in Microsoft PowerToys, open **Remap a shortcut**, add Win+E, select **Run Program**, and save the program path `%LOCALAPPDATA%\Microsoft\WindowsApps\DirTrail.exe` (expand LocalAppData to the current user's path). Enable the DirTrail.exe app execution alias in Windows settings. The shortcut works while PowerToys is running; delete the mapping in PowerToys to restore the Windows behavior.
 
 ## Close or exit
 

@@ -69,7 +69,7 @@ public sealed partial class FilePane : UserControl
     public event EventHandler<string>? CurrentPathChanged;
     public event EventHandler<string>? LocationVisited;
 
-    public string CurrentPath => _currentPath;
+    public string CurrentPath => IsRecycleBinOpen ? "" : _currentPath;
     private string? _pendingStartupPath;
     internal string SessionPath => _pendingStartupPath ?? _currentPath;
 
@@ -89,6 +89,81 @@ public sealed partial class FilePane : UserControl
             var item = _items.FirstOrDefault(entry => string.Equals(entry.FullPath, path, StringComparison.OrdinalIgnoreCase));
             if (item is not null) { FileList.SelectedItem = item; FileList.ScrollIntoView(item); }
         }
+    }
+
+    internal bool TryApplyExternalSelection(ExternalOpenRequest request)
+    {
+        if (request.Id is null) return false;
+        var owner = PaneTabs.TabItems.OfType<TabViewItem>().Select(tab => tab.Tag)
+            .OfType<PaneTabState>().FirstOrDefault(state => state.ExternalRequestId == request.Id);
+        if (owner is null) return false;
+        if (!request.SelectionUpdate) return true; // Duplicate delivery, not another tab.
+        if (!SameTabLocation(owner.Path, request.Path)) return true;
+        owner.PendingExternalSelection = request.Selection;
+        if (ReferenceEquals(_activeTab?.Tag, owner) && !IsRecycleBinOpen)
+            ApplyOrReloadExternalSelection(owner);
+        return true;
+    }
+
+    internal bool HasExternalOpenTab(ExternalOpenRequest request) =>
+        request.Id is not null && PaneTabs.TabItems.OfType<TabViewItem>().Any(tab =>
+            tab.Tag is PaneTabState owner && owner.ExternalRequestId == request.Id && !owner.Closed);
+
+    internal bool HasCommittedExternalOpen(ExternalOpenRequest request)
+    {
+        if (request.Path == RecyclePath) return request.Id is not null && IsRecycleBinOpen &&
+            _activeTab?.Tag is PaneTabState recycle && recycle.ExternalRequestId == request.Id && !recycle.Closed &&
+            recycle.Error is null && recycle.RecycleTask is { IsCompletedSuccessfully: true } task && task.Result &&
+            recycle.Items is not null && _scrollContentReady && FileList.SelectedItems.Count == 0;
+        if (request.Id is null || _activeTab?.Tag is not PaneTabState owner ||
+            owner.ExternalRequestId != request.Id || owner.Closed || owner.Error is not null ||
+            owner.Read.Current is not { } read || !read.Completion.IsCompletedSuccessfully ||
+            owner.HistoryApplied != read || owner.Items is null || !_scrollContentReady ||
+            _navigationCancellation is not null || owner.PendingExternalSelection is not null || IsRecycleBinOpen ||
+            !SameTabLocation(owner.CommittedPath, request.Path) || !SameTabLocation(_currentPath, request.Path))
+            return false;
+        return new HashSet<string>(SelectedEntries().Select(item => item.FullPath), StringComparer.OrdinalIgnoreCase)
+            .SetEquals(request.Selection);
+    }
+
+    private void ApplyOrReloadExternalSelection(PaneTabState owner, bool verifyNetwork = false)
+    {
+        if (_navigationCancellation is not null || owner.PendingExternalSelection is not { } paths) return;
+        // A transferred/restored tab may only have cached rows, or the directory may
+        // have changed while hidden. Never confirm a network takeover from cache alone.
+        if (!_scrollContentReady || owner.Error is not null || owner.Read.Current is not { } read ||
+            !read.Completion.IsCompletedSuccessfully || owner.HistoryApplied != read ||
+            !SameTabLocation(owner.CommittedPath, owner.Path) ||
+            (verifyNetwork && NetworkLocation.IsNetwork(owner.Path)) ||
+            (paths.Length > 0 && !_directoryItems.Select(item => item.FullPath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase).IsSupersetOf(paths)))
+            _ = LoadDirectoryAsync(owner.Path, NavigationKind.Refresh);
+        else ApplyExternalSelection(owner);
+    }
+
+    private void ApplyExternalSelection(PaneTabState owner)
+    {
+        if (owner.PendingExternalSelection is not { } paths || _activeTab?.Tag != owner ||
+            !string.Equals(owner.CommittedPath, _currentPath, StringComparison.OrdinalIgnoreCase) || IsRecycleBinOpen) return;
+        owner.PendingExternalSelection = null;
+        var targets = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+        if (paths.Length > 0)
+        {
+            CancelPendingScrollRestore();
+            // Reveal the explicitly requested files if the saved text filter hides them.
+            if (FilterBox.Text.Length > 0 && _directoryItems.Any(item => targets.Contains(item.FullPath) &&
+                !item.Name.Contains(FilterBox.Text.Trim(), StringComparison.OrdinalIgnoreCase))) FilterBox.Text = "";
+        }
+        FileList.SelectedItems.Clear();
+        FileItem? first = null;
+        foreach (var entry in _items.Where(item => targets.Contains(item.FullPath)))
+        {
+            FileList.SelectedItems.Add(entry);
+            first ??= entry;
+        }
+        owner.Selection = FileList.SelectedItems.OfType<FileItem>().Select(item => item.FullPath).ToArray();
+        if (first is not null) FileList.ScrollIntoView(first);
+        AppLog.Write("activation", $"selection id={owner.ExternalRequestId} requested={paths.Length} actual={owner.Selection.Length}");
     }
 
     private bool _paneActive;
@@ -206,13 +281,21 @@ public sealed partial class FilePane : UserControl
     {
         if (mode < 0 || mode > 4 || mode == _viewMode) return;
         CancelInlineEdit();
-        _viewMode = mode;
         var selected = FileList.SelectedItems.OfType<FileItem>().ToArray();
-        FileList.ItemTemplate = (DataTemplate)Resources[_viewMode == 0 ? "DetailsTemplate" : _viewMode == 1 ? "ListTemplate" : "TilesTemplate"];
-        FileList.ItemsPanel = (ItemsPanelTemplate)Resources[_viewMode switch { 2 => "MediumTilesPanel", 3 => "LargeTilesPanel", 4 => "ExtraLargeTilesPanel", _ => "RowsPanel" }];
-        ColumnHeaders.Visibility = _viewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, pair.Value.RecycleEntry is null && _viewMode >= 2, PreviewSize, allowNetworkThumbnails: _viewMode >= 3);
-        foreach (var item in selected) if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
+        string? preferredPath = FileList.SelectedItem is FileItem focusedItem ? focusedItem.FullPath : null;
+        // Changing the item template/panel can destroy the focused row. Keep
+        // automatic tab/navigation view restoration on its existing focus path.
+        var parkedTab = persist ? ParkListFocus(FileList) : null;
+        try
+        {
+            _viewMode = mode;
+            FileList.ItemTemplate = (DataTemplate)Resources[_viewMode == 0 ? "DetailsTemplate" : _viewMode == 1 ? "ListTemplate" : "TilesTemplate"];
+            FileList.ItemsPanel = (ItemsPanelTemplate)Resources[_viewMode switch { 2 => "MediumTilesPanel", 3 => "LargeTilesPanel", 4 => "ExtraLargeTilesPanel", _ => "RowsPanel" }];
+            ColumnHeaders.Visibility = _viewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, pair.Value.RecycleEntry is null && _viewMode >= 2, PreviewSize, allowNetworkThumbnails: _viewMode >= 3);
+            foreach (var item in selected) if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
+        }
+        finally { RestoreListFocusAfterLayout(parkedTab, preferredPath); }
         if (persist) SaveFolderViewSettings();
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -599,6 +682,8 @@ public sealed partial class FilePane : UserControl
             else
             {
                 owner.CommittedPath = _currentPath;
+                if (!string.Equals(Path.TrimEndingDirectorySeparator(owner.Path), Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase))
+                { owner.PendingExternalSelection = null; owner.ExternalRequestId = owner.ExternalCreatedRequestId = null; }
                 owner.Path = path; owner.ReadKind = kind; owner.Error = null;
                 request = owner.Read.Start(path, source => { cancellation = source; return ReadAsync(); });
             }
@@ -643,7 +728,8 @@ public sealed partial class FilePane : UserControl
             WatchDirectory(path);
             if (background && string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase) &&
                 _directoryItems.Count == entries.Length &&
-                _directoryItems.Select(ItemSnapshot).ToHashSet().SetEquals(entries.Select(ItemSnapshot))) { readOutcome = "unchanged"; return true; }
+                _directoryItems.Select(ItemSnapshot).ToHashSet().SetEquals(entries.Select(ItemSnapshot)))
+            { ApplyExternalSelection(owner); readOutcome = "unchanged"; return true; }
             bool pathChanged = !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
             bool visited = kind != NavigationKind.Refresh && pathChanged;
             bool restoreAfterFocus = pathChanged || resumeTab || !_scrollContentReady;
@@ -699,6 +785,7 @@ public sealed partial class FilePane : UserControl
             }
             else ApplySort(incremental: reuseRows);
             RestoreFolderScroll(owner, afterFocus: restoreAfterFocus);
+            ApplyExternalSelection(owner);
             // A refresh is not navigation. Notifying the tree writes its diagnostic
             // log, which otherwise triggers another refresh when Downloads is open.
             if (pathChanged) CurrentPathChanged?.Invoke(this, path);
@@ -760,7 +847,7 @@ public sealed partial class FilePane : UserControl
 
     public void GoBack()
     {
-        if (CloseRecycleBin()) { FocusFileList(); RefreshLocation(); return; }
+        if (IsRecycleBinOpen) return;
         if (_switchingTabs) return;
         if (_history.BackTarget is { } path) _ = LoadDirectoryAsync(path, NavigationKind.Back);
     }
@@ -772,7 +859,7 @@ public sealed partial class FilePane : UserControl
     }
     public void GoUp()
     {
-        if (CloseRecycleBin()) { FocusFileList(); RefreshLocation(); return; }
+        if (IsRecycleBinOpen) return;
         if (_switchingTabs) return;
         if (IsPortableLocation) { if (PortableLocation.Parent(_currentPath) is { } parentLocation) NavigateTo(parentLocation); return; }
         if (NetworkShares.IsServer(_currentPath)) return;

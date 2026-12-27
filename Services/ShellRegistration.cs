@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,23 +42,17 @@ internal static partial class ShellRegistration
         return exe;
     }
 
-    internal sealed record RegistrationStatus(string Menu, string Default);
+    internal sealed record RegistrationStatus(string Menu, string Default, bool Incomplete);
     internal static RegistrationStatus ReadStatus()
     {
-        string expected;
-        try { expected = "\"" + Executable() + "\" --open \"%1\""; }
-        catch { expected = ""; }
         string menu = !SupportsMenu ? "インストール版で利用できます" :
             File.Exists(MenuDisabledFlag) ? "未登録" : "登録済み";
+        var state = ReadOpenState();
         using var effective = Registry.ClassesRoot.OpenSubKey(@"Directory\shell");
-        string? defaultVerb = effective?.GetValue("") as string;
-        if (string.IsNullOrEmpty(defaultVerb)) defaultVerb = "open";
-        using var defaultCommand = effective?.OpenSubKey(defaultVerb + @"\command");
-        string? actualCommand = defaultCommand?.GetValue("") as string;
-        bool ours = string.IsNullOrEmpty(defaultCommand?.GetValue("DelegateExecute") as string) &&
-            ((expected.Length > 0 && string.Equals(actualCommand, expected, StringComparison.OrdinalIgnoreCase)) ||
-             (File.Exists(OpenBackup) && ReadOpenState().AppliedCommands.Contains(actualCommand, StringComparer.OrdinalIgnoreCase)));
-        return new(menu, ours ? "DirTrail" : "その他（Windows側の設定）");
+        bool folders = (effective?.GetValue("") as string ?? "open") == "open" &&
+            OpenKeys.All(path => Owns(state, path, effective: true));
+        bool incomplete = !folders && OpenKeys.Any(path => Owns(state, path, requireDelegate: false));
+        return new(menu, folders ? "DirTrail" : "その他（Windows側の設定）", incomplete);
     }
 
     private static void SaveDefault(RegistryKey? root)
@@ -84,56 +78,73 @@ internal static partial class ShellRegistration
 
     public static void SetDefaultEnabled(bool enabled)
     {
+        if (!enabled) { RestoreDefault(); return; }
+        var state = ReadOpenState();
         using var root = Registry.CurrentUser.OpenSubKey(ShellKey);
         var changes = new List<RegistryChange>();
-        if (enabled)
+        string exe = PrepareLauncher();
+        bool hadBackup = File.Exists(Backup);
+        bool hadOpenBackup = File.Exists(OpenBackup);
+        if (!state.Entries.Any(e => e.Key == OpenKeys[0]))
+            File.Delete(Backup); // A new folder opt-in takes a fresh snapshot.
+        SaveDefault(root);
+        var next = RegisterOpenCommands(state, exe, changes);
+        changes.Add(new(ShellKey, "", new(true, "open", RegistryValueKind.String)));
+        SaveOpenState(next);
+        WriteRecoveryState(next, exe);
+        try
         {
-            string exe = PrepareLauncher();
-            bool hadBackup = File.Exists(Backup);
-            bool hadOpenBackup = File.Exists(OpenBackup);
-            SaveDefault(root);
-            RegisterOpenCommands(exe, changes);
-            changes.Add(new(ShellKey, "", new(true, "open", RegistryValueKind.String)));
-            try
-            {
-                ApplyRegistryChanges(changes, installLauncher: true);
-            }
-            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                if (!hadBackup && !hadOpenBackup)
-                {
-                    File.Delete(Backup);
-                    File.Delete(OpenBackup);
-                    RemoveLauncherState();
-                }
-                throw;
-            }
-            VerifyRegistryChanges(changes);
+            ApplyRegistryChanges(changes, installLauncher: true);
         }
-        else
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            string? current = root?.GetValue("") as string;
-            bool restore = ReadStatus().Default == "DirTrail" && (current == "open" || current == Verb);
-            if (restore)
+            if (!hadBackup && !hadOpenBackup)
+            {
+                File.Delete(Backup);
+                File.Delete(OpenBackup);
+                RemoveLauncherState();
+            }
+            // Otherwise retain the complete recovery snapshot; no existing backup is discarded.
+            throw;
+        }
+        VerifyRegistryChanges(changes);
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        AppLog.Write("shell-registration", "scope=folders enabled=True");
+    }
+
+    private static void RestoreDefault()
+    {
+        var state = ReadOpenState();
+        using var root = Registry.CurrentUser.OpenSubKey(ShellKey);
+        var changes = new List<RegistryChange>();
+        string? current = root?.GetValue("") as string;
+        // Release the command handle before the external process removes empty keys.
+        using (var open = Registry.CurrentUser.OpenSubKey(OpenKeys[0]))
+        {
+            // A missing delegate is a partial registration, not a foreign replacement.
+            // Restore the saved default when our command remains and no foreign delegate owns it.
+            if (Owns(state, OpenKeys[0], requireDelegate: false) &&
+                (open?.GetValue("DelegateExecute") is null or "") && (current == "open" || current == Verb))
             {
                 if (!File.Exists(Backup)) throw new InvalidOperationException("復元用バックアップがないため、既定の登録を保持しました。");
                 var old = JsonSerializer.Deserialize<DefaultBackup>(File.ReadAllText(Backup))
                     ?? throw new InvalidDataException("復元用バックアップを読み取れません。");
                 changes.Add(new(ShellKey, "", new(old.Present && old.Value != Verb, old.Value, old.Kind)));
             }
-            PlanOpenCommandRestore(changes);
-            if (changes.Count > 0)
-            {
-                ApplyRegistryChanges(changes);
-                VerifyRegistryChanges(changes);
-            }
-            File.Delete(OpenBackup);
-            File.Delete(Backup);
-            RemoveLauncherState();
-            RemoveExternalLauncherFiles();
         }
+        PlanOpenCommandRestore(state, changes);
+        if (changes.Count > 0)
+        {
+            ApplyRegistryChanges(changes);
+            VerifyRegistryChanges(changes);
+        }
+        RemoveEmptyOpenKeys(state);
+        File.Delete(OpenBackup);
+        File.Delete(Backup);
+        RemoveLauncherState();
+        RemoveExternalLauncherFiles();
         SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
-        AppLog.Write("shell-registration", $"default enabled={enabled}");
+        AppLog.Write("shell-registration", "scope=folders enabled=False");
     }
 
     [DllImport("shell32.dll")] private static extern void SHChangeNotify(uint id, uint flags, IntPtr item1, IntPtr item2);

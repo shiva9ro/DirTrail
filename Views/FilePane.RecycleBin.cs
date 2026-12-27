@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using DirTrail.Models;
 using DirTrail.Services;
@@ -12,81 +13,121 @@ namespace DirTrail.Views;
 
 public sealed partial class FilePane
 {
-    private sealed record FolderPresentation(string Filter, string Sort, bool Descending, bool Group,
-        string Columns, string Widths, string[] Selection);
-
-    private FolderPresentation? _folderBeforeRecycleBin;
+    internal const string RecyclePath = "--recycle";
     private FileItem[] _recycleItems = Array.Empty<FileItem>();
-    private bool _recycleBusy;
-    private bool _recycleRefreshPending;
-    internal bool IsRecycleBinOpen => _folderBeforeRecycleBin is not null;
+    internal bool IsRecycleBinOpen => _activeTab?.Tag is PaneTabState state && state.Path == RecyclePath;
+    private bool _recycleBusy => _activeTab?.Tag is PaneTabState state &&
+        state.RecycleTask is { IsCompleted: false };
 
-    internal async Task OpenRecycleBinAsync()
+    internal async Task<bool> OpenRecycleBinAsync(ExternalOpenRequest? external = null, CancellationToken token = default)
     {
-        if (_copyInProgress || _switchingTabs || _navigationCancellation is not null) return;
-        if (!IsRecycleBinOpen)
+        if (_copyInProgress || _switchingTabs || _navigationCancellation is not null) return false;
+        token.ThrowIfCancellationRequested();
+        // A toolbar request on the current recycle tab refreshes it.
+        if (external is null && IsRecycleBinOpen)
         {
-            CancelInlineEdit();
-            if (_activeTab?.Tag is PaneTabState owner) CaptureFolderScroll(owner);
-            InvalidateScrollContent();
-            _folderBeforeRecycleBin = new(FilterBox.Text, _sortColumn, _sortDescending, GroupByCreated,
-                VisibleColumnSettings, ColumnWidthSettings, SelectedEntries().Select(item => item.FullPath).ToArray());
-            _sortColumn = "Deleted"; _sortDescending = true; GroupByCreated = false;
-            FileList.SelectedItems.Clear();
-            FilterBox.Text = "";
-            RestoreColumnWidths(null);
-            RestoreVisibleColumns("Name,OriginalLocation,Type,Size,Deleted");
-            UpdateSortHeaders();
-            UpdateAddressCrumbs();
-            BackButton.IsEnabled = true;
-            ApplySort();
-            FileList.UpdateLayout();
-            VisualChild<ScrollViewer>(FileList)?.ChangeView(null, 0, null, true);
-            CommandStateChanged?.Invoke(this, EventArgs.Empty);
+            bool loaded = await RunRecycleAsync();
+            if (IsRecycleBinOpen) FocusFileList();
+            return loaded;
         }
-        await RunRecycleAsync();
-        if (IsRecycleBinOpen) FocusFileList();
+        bool wasActive = IsRecycleBinOpen;
+        if (!await OpenLocationTabAsync(RecyclePath, external: external, cancellationToken: token)) return false;
+        if (_activeTab?.Tag is not PaneTabState owner || owner.Path != RecyclePath) return false;
+        bool confirmed = false;
+        try
+        {
+            var read = wasActive ? RunRecycleAsync() : owner.RecycleTask ?? RunRecycleAsync();
+            if (!await read.WaitAsync(token) || !ReferenceEquals(_activeTab?.Tag, owner)) return false;
+            token.ThrowIfCancellationRequested();
+            if (external is not null)
+            {
+                FileList.SelectedItems.Clear();
+                owner.Selection = Array.Empty<string>();
+            }
+            confirmed = true;
+            FocusFileList();
+            return true;
+        }
+        finally
+        {
+            if (!confirmed && external is not null) await DiscardExternalOpenTabAsync(external);
+        }
     }
 
+    // Navigating out of a recycle tab converts it into a normal folder tab. A tab switch
+    // does not call this: it keeps the virtual location and its tab-owned presentation.
     private bool CloseRecycleBin()
     {
-        if (_folderBeforeRecycleBin is not { } previous) return false;
-        _folderBeforeRecycleBin = null;
-        _recycleRefreshPending = false;
+        if (!IsRecycleBinOpen || _activeTab?.Tag is not PaneTabState owner) return false;
+        InvalidateScrollContent(); owner.RecycleGeneration++; owner.RecycleTask = null;
+        owner.Items = null;
+        owner.Error = null;
+        owner.ExternalRequestId = owner.ExternalCreatedRequestId = null;
+        owner.PendingExternalSelection = null;
+        owner.Path = "";
+        owner.CommittedPath = "";
+        owner.History = _history = new NavigationHistory();
+        owner.Read.Dispose(); owner.HistoryApplied = null;
+        _currentPath = owner.Path;
         _recycleItems = Array.Empty<FileItem>();
-        _sortColumn = previous.Sort; _sortDescending = previous.Descending; GroupByCreated = previous.Group;
-        RestoreColumnWidths(previous.Widths);
-        RestoreVisibleColumns(previous.Columns);
+        _directoryItems.Clear();
+        FileList.SelectedItems.Clear();
+        FilterBox.Text = "";
+        var defaults = new FolderViewSettings();
+        _sortColumn = defaults.SortColumn; _sortDescending = defaults.SortDescending; GroupByCreated = false;
+        RestoreColumnWidths(null);
+        RestoreVisibleColumns(defaults.VisibleColumns);
         UpdateSortHeaders();
-        FilterBox.Text = previous.Filter;
-        _selectionAfterRefresh = previous.Selection;
+        _activeTab.Header = UiText.Get("Folder");
+        ToolTipService.SetToolTip(_activeTab, null);
+        PaneTitle.Text = UiText.Get("Folder");
         UpdateAddressCrumbs();
-        BackButton.IsEnabled = _history.BackTarget is not null;
+        BackButton.IsEnabled = ForwardButton.IsEnabled = false;
         ApplySort();
-        if (_activeTab?.Tag is PaneTabState owner) RestoreFolderScroll(owner);
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    private async Task RunRecycleAsync(Func<Task>? operation = null)
+    private Task<bool> RunRecycleAsync(Func<Task>? operation = null)
     {
-        if (_folderBeforeRecycleBin is not { } view) return;
-        if (_recycleBusy)
+        if (!IsRecycleBinOpen || _activeTab?.Tag is not PaneTabState owner) return Task.FromResult(false);
+        if (owner.RecycleTask is { IsCompleted: false } pending)
         {
-            if (operation is null) _recycleRefreshPending = true;
-            return;
+            if (operation is null) owner.RecycleRefreshPending = true;
+            return operation is null ? pending : Task.FromResult(false);
         }
-        _recycleBusy = true;
-        PaneStatus.Text = UiText.Get("Working");
+        owner.RecycleRefreshPending = false;
+        return owner.RecycleTask = ReadRecycleTabAsync(owner, ++owner.RecycleGeneration, operation);
+    }
+
+    private async Task<bool> ReadRecycleTabAsync(PaneTabState owner, int generation, Func<Task>? operation)
+    {
+        bool loaded;
+        do
+        {
+            owner.RecycleRefreshPending = false;
+            loaded = await ReadRecycleTabOnceAsync(owner, generation, operation);
+            operation = null;
+        }
+        while (!owner.Closed && owner.Path == RecyclePath && owner.RecycleGeneration == generation &&
+            owner.RecycleRefreshPending);
+        return loaded;
+    }
+
+    private async Task<bool> ReadRecycleTabOnceAsync(PaneTabState owner, int generation, Func<Task>? operation)
+    {
+        bool IsValid() => !owner.Closed && owner.Path == RecyclePath && owner.RecycleGeneration == generation;
+        bool IsCurrent() => IsValid() && ReferenceEquals(_activeTab?.Tag, owner) && !_backgroundSuspended;
+        if (IsCurrent()) PaneStatus.Text = UiText.Get("Working");
+        owner.Error = null;
         try
         {
             if (operation is not null) await operation();
-            if (!ReferenceEquals(view, _folderBeforeRecycleBin)) return;
+            if (!IsValid()) return false;
             var entries = await RecycleBinService.ReadAsync();
-            if (!ReferenceEquals(view, _folderBeforeRecycleBin)) return;
-            var scroll = VisualChild<ScrollViewer>(FileList)?.VerticalOffset;
-            var previous = _recycleItems.ToDictionary(item => item.FullPath, StringComparer.Ordinal);
-            _recycleItems = entries.Select(entry =>
+            if (!IsValid()) return false;
+            var previous = (owner.Items ?? Array.Empty<FileItem>()).ToDictionary(item => item.FullPath, StringComparer.Ordinal);
+            owner.Items = entries.Select(entry =>
             {
                 string id = Convert.ToHexString(entry.ItemId);
                 if (previous.TryGetValue(id, out var old) && old.RecycleEntry is { } oldEntry &&
@@ -98,27 +139,29 @@ public sealed partial class FilePane
                     IsDirectory = entry.IsFolder, Size = entry.Size ?? 0, Modified = entry.Modified, Created = entry.Created
                 };
             }).ToArray();
-            ApplySort(incremental: true);
-            if (scroll is not null)
+            if (IsCurrent())
             {
-                FileList.UpdateLayout();
-                VisualChild<ScrollViewer>(FileList)?.ChangeView(null, scroll, null, true);
+                bool restore = !_scrollContentReady;
+                var scroll = VisualChild<ScrollViewer>(FileList)?.VerticalOffset;
+                _recycleItems = owner.Items;
+                if (restore) _selectionAfterRefresh = owner.Selection;
+                ApplySort(incremental: true);
+                if (restore) RestoreFolderScroll(owner);
+                else if (scroll is not null)
+                {
+                    FileList.UpdateLayout();
+                    VisualChild<ScrollViewer>(FileList)?.ChangeView(null, scroll, null, true);
+                }
+                owner.PendingExternalSelection = null;
             }
+            return true;
         }
         catch (Exception ex)
         {
             AppLog.Write("recycle-bin", "operation failed", ex);
-            if (ReferenceEquals(view, _folderBeforeRecycleBin))
-                OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
-        }
-        finally
-        {
-            _recycleBusy = false;
-            if (_recycleRefreshPending)
-            {
-                _recycleRefreshPending = false;
-                await RunRecycleAsync();
-            }
+            if (IsValid()) owner.Error = ex.Message;
+            if (IsCurrent()) OperationCenter.ReportFailure(UiText.Get("OperationFailed"), UiText.ErrorMessage(ex.Message), ex);
+            return false;
         }
     }
 
@@ -140,7 +183,7 @@ public sealed partial class FilePane
         });
     }
 
-    private void ShowRecycleMenu(RightTappedRoutedEventArgs args)
+    private void ShowRecycleMenu(Windows.Foundation.Point position)
     {
         var menu = new MenuFlyout();
         bool selected = FileList.SelectedItems.Count > 0;
@@ -157,6 +200,6 @@ public sealed partial class FilePane
         Add("Refresh", Symbol.Refresh, true, () => RunRecycleAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
         AddHistoryCommands(menu, !_recycleBusy && !_copyInProgress && OtherPane?.IsOperationBusy != true, redo => UndoCopyAsync(redo));
-        menu.ShowAt(FileList, args.GetPosition(FileList));
+        menu.ShowAt(FileList, position);
     }
 }

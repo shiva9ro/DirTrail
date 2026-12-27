@@ -154,6 +154,24 @@ Keep durable project documentation under the project repository.
 
 Do not use Jupyter notebooks for project workflows.
 
+### Agent limitations and user-assisted diagnostics
+
+- Disclose environment, permission, UI automation, or reproduction limitations as
+  soon as they affect the task. Do not imply that an unavailable or unverified
+  operation was completed.
+- If a short user action (opening a window, focusing a control, running a command,
+  or supplying a log) can resolve a blocker more efficiently than agent-side
+  attempts, ask the user immediately. Specify exactly what to do, what will be
+  checked, and when they should perform the action. Observe the result before
+  asking them to repeat it.
+- After a failed attempt, use the evidence to identify the cause. If the cause
+  cannot be established in the agent environment, stop speculative edits and
+  repeated build/test cycles. Request the smallest necessary user-assisted
+  observation instead of designing an elaborate diagnostic workflow by default.
+- Minimize both the user's time and agent/tool cost. Distinguish product defects
+  from test-harness and environment failures. User assistance during diagnosis
+  must not replace or weaken the fully automated regression test itself.
+
 ### GUI automation and accessibility
 
 - Treat testability as part of product quality. Consider GUI automation and

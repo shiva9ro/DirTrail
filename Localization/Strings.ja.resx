@@ -1,4 +1,4 @@
-﻿<?xml version='1.0' encoding='utf-8'?>
+<?xml version='1.0' encoding='utf-8'?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -591,7 +591,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="RegistrationCheckFailed" xml:space="preserve"><value>登録状態を確認できません：</value></data>
   <data name="Changing" xml:space="preserve"><value>変更中…</value></data>
   <data name="RegistrationUnconfirmed" xml:space="preserve"><value>変更を確認できませんでした。Windowsの現在の状態を表示しています。</value></data>
-  <data name="RegistrationRestoreHelp" xml:space="preserve"><value>オフにすると、DirTrailが変更する前の設定に戻します。右クリックへの表示は別に切り替えられます。</value></data>
+  <data name="RegistrationRestoreHelp" xml:space="preserve"><value>フォルダーとごみ箱の起動を登録し、DirTrailの実行中はエクスプローラーの先取り（試験的）と事後捕捉も行います。オフにすると捕捉を停止し、DirTrailが変更する前の登録に戻します。DirTrailの強制終了時の復旧は保証されません。</value></data>
   <data name="FavoritesTransferHelp" xml:space="preserve"><value>ExplorerとDirTrailの間でフォルダーを追加できます。既存項目は残し、重複は追加しません。削除や並び順は連動しません。</value></data>
   <data name="ImportFavorites" xml:space="preserve"><value>Explorerからお気に入りを取り込む</value></data>
   <data name="Importing" xml:space="preserve"><value>取り込み中…</value></data>
@@ -1106,4 +1106,20 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="OperationReasonPathTooLong" xml:space="preserve"><value>ファイル名またはパスが長すぎます。</value></data>
   <data name="OperationReasonExists" xml:space="preserve"><value>同じ名前の項目がすでにあります。</value></data>
   <data name="OperationRetryTargetChanged" xml:space="preserve"><value>待機中にファイルが変わったため、削除を見送りました。</value></data>
+
+  <data name="IncompleteFolderRegistration" xml:space="preserve"><value>フォルダーの登録が不完全です。捕捉は停止しています。登録を復元するにはオフにし、再登録する場合は再度オンにしてください。</value></data>
+  <data name="FolderCaptureUnavailable" xml:space="preserve"><value>フォルダーの直接起動は登録済みですが、エクスプローラーの捕捉を開始できませんでした。</value></data>
+  <data name="FileDialogNavigationSetting" xml:space="preserve"><value>ファイルダイアログのフォルダー選択</value></data>
+  <data name="FileDialogNavigationHelp" xml:space="preserve"><value>DirTrailの起動中に、標準の「開く」「保存」ダイアログでCtrl+Gを押すとフォルダーを選択できます。対応するダイアログが最前面にあるときだけ予約されます。</value></data>
+  <data name="FileDialogHotkeyFailed" xml:space="preserve"><value>Ctrl+Gの連携を有効にできませんでした: {0}</value></data>
+  <data name="FileDialogPickerTitle" xml:space="preserve"><value>フォルダーへ移動 - DirTrail</value></data>
+  <data name="FileDialogCurrent" xml:space="preserve"><value>現在のフォルダー</value></data>
+  <data name="FileDialogLeftTabs" xml:space="preserve"><value>左ペイン</value></data>
+  <data name="FileDialogRightTabs" xml:space="preserve"><value>右ペイン</value></data>
+  <data name="FileDialogFavorites" xml:space="preserve"><value>お気に入り</value></data>
+  <data name="FileDialogHistory" xml:space="preserve"><value>履歴</value></data>
+  <data name="FileDialogFocusFailed" xml:space="preserve"><value>元のファイルダイアログに戻れませんでした。</value></data>
+  <data name="FileDialogTransferFailed" xml:space="preserve"><value>フォルダーの転送を確認できませんでした。</value></data>
+  <data name="ExplorerTakeoverSetting" xml:space="preserve"><value>新しく開いたエクスプローラーをDirTrailで開く</value></data>
+  <data name="ExplorerTakeoverHelp" xml:space="preserve"><value>このプロファイルではWindowsへの登録はできません。DirTrailの実行中のみ先取り（試験的）と事後捕捉を行い、失敗時はエクスプローラーを復元または再起動します。DirTrailの強制終了時の復旧は保証されません。</value></data>
 </root>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -118,14 +118,16 @@ public sealed partial class MainWindow
             if (_closing) return;
             if (_preferences.RestoreSession)
             {
-                LeftPane.RestoreTabs(_preferences.LeftTabs);
-                RightPane.RestoreTabs(_preferences.RightTabs);
+                await LeftPane.RestoreTabsAsync(_preferences.LeftTabs);
+                await RightPane.RestoreTabsAsync(_preferences.RightTabs);
             }
             Activate(!_preferences.RestoreSession || _preferences.LeftActive);
             _dualPane = _preferences.DualPane;
             ApplyPaneMode();
 
             _sessionReady = true;
+            ApplyFileDialogHotkey(false);
+            ApplyExplorerTakeover(false);
             if (ShellRegistration.SupportsMenu)
                 _ = Task.Run(() =>
                 {
@@ -187,6 +189,7 @@ public sealed partial class MainWindow
         SaveSession();
         if (!_background) SaveWindowPlacement();
         _closing = true;
+        DisposeExplorerTakeover();
         _zoxideShutdown.Cancel();
         _cancelSearch?.Invoke();
         await _lastSave;
@@ -671,52 +674,80 @@ public sealed partial class MainWindow
             var integrationPanel = new StackPanel { Spacing = 12 };
             integrationPanel.Children.Add(new TextBlock { Text = UiText.Get("WindowsImmediate"), TextWrapping = TextWrapping.Wrap });
             var registerMenu = new ToggleSwitch { Header = UiText.Get("RegisterContext") };
-            var setDefault = new ToggleSwitch { Header = UiText.Get("OpenFoldersDirTrail") };
+            bool canRegisterFolders = ShellRegistration.SupportsMenu;
+            var setDefault = new ToggleSwitch { Header = UiText.Get(canRegisterFolders ? "OpenFoldersDirTrail" : "ExplorerTakeoverSetting") };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(setDefault, "Settings.WindowsIntegration.ExplorerTakeover");
             var menuResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var defaultResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
+
+            var fileDialogNavigation = new ToggleSwitch { Header = UiText.Get("FileDialogNavigationSetting"), IsOn = _preferences.FileDialogNavigationEnabled };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(fileDialogNavigation, "Settings.WindowsIntegration.FileDialogNavigation");
+            var fileDialogHotkeyState = new TextBlock { TextWrapping = TextWrapping.Wrap,
+                Text = _fileDialogHotkeyError is null ? UiText.Get("FileDialogNavigationHelp") : UiText.Format("FileDialogHotkeyFailed", _fileDialogHotkeyError) };
             bool refreshingIntegration = false, changingIntegration = false;
             void RefreshIntegration()
             {
                 refreshingIntegration = true;
                 try
                 {
+                    if (!canRegisterFolders)
+                    {
+                        registerMenu.IsOn = false;
+                        registerMenu.IsEnabled = false;
+                        menuResult.Text = UiText.Get("InstalledVersionOnly");
+                        setDefault.IsOn = _preferences.ExplorerTakeoverEnabled;
+                        setDefault.IsEnabled = !changingIntegration;
+                        return;
+                    }
                     var state = ShellRegistration.ReadStatus();
                     registerMenu.IsOn = state.Menu == "登録済み";
-                    setDefault.IsOn = state.Default == "DirTrail";
-                    registerMenu.IsEnabled = !changingIntegration && ShellRegistration.SupportsMenu;
-                    setDefault.IsEnabled = !changingIntegration;
-                    if (!ShellRegistration.SupportsMenu) menuResult.Text = UiText.Get("InstalledVersionOnly");
+                    // Keep partial ownership switchable off so it can be restored safely.
+                    setDefault.IsOn = state.Default == "DirTrail" || state.Incomplete;
+                    registerMenu.IsEnabled = setDefault.IsEnabled = !changingIntegration;
+                    ApplyExplorerTakeover(false);
+                    if (state.Incomplete) defaultResult.Text = UiText.Get("IncompleteFolderRegistration");
+                    else if (state.Default == "DirTrail" && _explorerTakeover is null)
+                        defaultResult.Text = UiText.Get("FolderCaptureUnavailable");
+                    else if (defaultResult.Text == UiText.Get("IncompleteFolderRegistration") ||
+                        defaultResult.Text == UiText.Get("FolderCaptureUnavailable")) defaultResult.Text = "";
                 }
                 catch (Exception ex)
                 {
+                    DisposeExplorerTakeover();
                     registerMenu.IsEnabled = setDefault.IsEnabled = false;
                     menuResult.Text = UiText.Get("RegistrationCheckFailed") + UiText.ErrorMessage(ex.Message);
                 }
                 finally { refreshingIntegration = false; }
             }
-            async Task ChangeIntegrationAsync(bool menu, bool enabled)
+            async Task ChangeIntegrationAsync(int scope, bool enabled)
             {
                 if (refreshingIntegration || changingIntegration) return;
                 changingIntegration = true;
                 registerMenu.IsEnabled = setDefault.IsEnabled = false;
-                var result = menu ? menuResult : defaultResult;
+                var result = scope == 0 ? menuResult : defaultResult;
                 result.Text = UiText.Get("Changing");
                 try
                 {
-                    await Task.Run(() => { if (menu) ShellRegistration.SetMenuEnabled(enabled); else ShellRegistration.SetDefaultEnabled(enabled); });
+                    if (scope == 1 && !enabled) DisposeExplorerTakeover();
+                    await Task.Run(() => { if (scope == 0) ShellRegistration.SetMenuEnabled(enabled); else ShellRegistration.SetDefaultEnabled(enabled); });
                     var state = ShellRegistration.ReadStatus();
-                    bool actual = menu ? state.Menu == "登録済み" : state.Default == "DirTrail";
-                    result.Text = actual == enabled ? UiText.Get("SettingsSaved") : UiText.Get("RegistrationUnconfirmed");
+                    bool actual = scope == 0 ? state.Menu == "登録済み" : state.Default == "DirTrail";
+                    result.Text = actual == enabled && !(scope == 1 && state.Incomplete) ? UiText.Get("SettingsSaved") : UiText.Get("RegistrationUnconfirmed");
                 }
                 catch (Exception ex) { result.Text = UiText.ErrorMessage(ex.Message); AppLog.Write("shell-registration", "failed", ex); }
                 finally { changingIntegration = false; RefreshIntegration(); }
             }
-            registerMenu.Toggled += async (_, _) => await ChangeIntegrationAsync(true, registerMenu.IsOn);
-            setDefault.Toggled += async (_, _) => await ChangeIntegrationAsync(false, setDefault.IsOn);
+            registerMenu.Toggled += async (_, _) => await ChangeIntegrationAsync(0, registerMenu.IsOn);
+            if (canRegisterFolders)
+                setDefault.Toggled += async (_, _) => await ChangeIntegrationAsync(1, setDefault.IsOn);
+
             integrationPanel.Children.Add(registerMenu); integrationPanel.Children.Add(menuResult);
             integrationPanel.Children.Add(setDefault);
-            integrationPanel.Children.Add(new TextBlock { Text = UiText.Get("RegistrationRestoreHelp"), TextWrapping = TextWrapping.Wrap });
+            integrationPanel.Children.Add(new TextBlock { Text = UiText.Get(canRegisterFolders ? "RegistrationRestoreHelp" : "ExplorerTakeoverHelp"), TextWrapping = TextWrapping.Wrap });
             integrationPanel.Children.Add(defaultResult);
+
+            integrationPanel.Children.Add(fileDialogNavigation);
+            integrationPanel.Children.Add(fileDialogHotkeyState);
             RefreshIntegration();
             var favoritesPanel = new StackPanel { Spacing = 12 };
             favoritesPanel.Children.Add(new TextBlock { Text = UiText.Get("FavoritesTransferHelp"), TextWrapping = TextWrapping.Wrap });
@@ -889,6 +920,8 @@ public sealed partial class MainWindow
                 bool settingsWritten = false;
                 try
                 {
+                    if (previous.FileDialogNavigationEnabled != next.FileDialogNavigationEnabled) ApplyFileDialogHotkey(true);
+                    if (previous.ExplorerTakeoverEnabled != next.ExplorerTakeoverEnabled) ApplyExplorerTakeover(true);
                     _lastSave = _preferencesStore.SaveAsync(next);
                     await _lastSave;
                     settingsWritten = true;
@@ -900,6 +933,8 @@ public sealed partial class MainWindow
                 {
                     bool changedDuringSave = !ReferenceEquals(_preferences, next);
                     _preferences = SettingsPreferenceUpdate.Rollback(_preferences, previous, next);
+                    if (previous.FileDialogNavigationEnabled != next.FileDialogNavigationEnabled) ApplyFileDialogHotkey(false);
+                    if (previous.ExplorerTakeoverEnabled != next.ExplorerTakeoverEnabled) ApplyExplorerTakeover(false);
                     if (changedDuringSave || settingsWritten)
                     {
                         _lastSave = PersistPreferencesAsync(_preferences);
@@ -1024,6 +1059,10 @@ public sealed partial class MainWindow
                 return Path.GetFullPath(value);
             }
             Bind(language, generalPanel, generalPanel, p => p with { UiLanguage = language.SelectedIndex == 1 ? "ja" : language.SelectedIndex == 2 ? "en" : "" });
+            Bind(fileDialogNavigation, integrationPanel, integrationPanel, p => p with { FileDialogNavigationEnabled = fileDialogNavigation.IsOn },
+                after: () => { fileDialogHotkeyState.Text = UiText.Get("FileDialogNavigationHelp"); return Task.CompletedTask; });
+            if (!canRegisterFolders)
+                Bind(setDefault, integrationPanel, integrationPanel, p => p with { ExplorerTakeoverEnabled = setDefault.IsOn });
             Bind(leaveRunning, generalPanel, generalPanel, p => p with { LeaveAppRunning = leaveRunning.IsOn });
             Bind(restoreWindow, generalPanel, generalPanel, p => p with { RestoreWindow = restoreWindow.IsOn });
             Bind(restore, generalPanel, generalPanel, p => p with { RestoreSession = restore.IsOn });

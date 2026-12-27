@@ -61,8 +61,9 @@ function Write-Step([string]$Message) {
     Write-Host $line
 }
 
-function Wait-Step([string]$Description, [scriptblock]$Check) {
+function Wait-Step([string]$Description, [scriptblock]$Check, [double]$TimeoutSeconds = 20) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
+    if ($TimeoutSeconds -le 0) { throw "Timed out waiting for ${Description}." }
     do {
         try {
             $result = & $Check
@@ -74,7 +75,7 @@ function Wait-Step([string]$Description, [scriptblock]$Check) {
             $lastError = $_.Exception.Message
         }
         Start-Sleep -Milliseconds 150
-    } while ($watch.Elapsed.TotalSeconds -lt 20)
+    } while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds)
     throw "Timed out waiting for ${Description}. $lastError"
 }
 

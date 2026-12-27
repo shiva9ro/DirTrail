@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeAdditionalShortcuts();
         LeftPane.InitializeAutomation();
         RightPane.InitializeAutomation();
         InitializeStatusCenter();
@@ -153,6 +154,8 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        DisposeFileDialogIntegration();
+        DisposeExplorerTakeover();
         _forceCloseSettings?.Invoke();
         CompositionTarget.Rendering -= RestoreRendering;
         StopTrayRestoreRendering();

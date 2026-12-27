@@ -293,6 +293,32 @@ public sealed partial class FilePane
         }
     }
 
+    internal Task TransferSelectedByKeyboardAsync(bool move)
+    {
+        if (!HasFileListKeyboardFocus() || !_paneActive || IsOperationBusy ||
+            OtherPane is not { } other || other.IsOperationBusy || other.IsTabSwitching ||
+            IsRecycleBinOpen || other.IsRecycleBinOpen || other.CurrentPath.Length == 0)
+            return Task.CompletedTask;
+        var entries = SelectedEntries();
+        if (entries.Length == 0 || !CanCopySelection ||
+            (move && (IsPortableLocation || other.IsPortableLocation)) ||
+            (other.IsPortableLocation && (IsPortableLocation || !PortableLocation.CanWriteTo(other.CurrentPath))))
+            return Task.CompletedTask;
+        return TransferToOtherPaneAsync(entries, other, other.CurrentPath, move);
+    }
+
+    private bool HasFileListKeyboardFocus()
+    {
+        if (XamlRoot is null) return false;
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or ButtonBase) return false;
+            if (element == FileList) return true;
+        }
+        return false;
+    }
+
     internal Task CopyPathsAsync(bool currentFolder, FileItem[]? selection = null, string? parent = null)
     {
         try
@@ -309,7 +335,7 @@ public sealed partial class FilePane
         return Task.CompletedTask;
     }
 
-    private MenuFlyoutSubItem NewItemMenu(MenuFlyout owner)
+    private MenuFlyoutSubItem NewItemMenu(MenuFlyout owner, System.Collections.Generic.Dictionary<MenuFlyoutItem, Func<Task>>? actions = null)
     {
         string parent = _currentPath;
         var menu = new MenuFlyoutSubItem { Text = "新規作成", Icon = new SymbolIcon(Symbol.Add), IsEnabled = !IsPortableLocation && !_copyInProgress && !string.IsNullOrEmpty(_currentPath) };
@@ -322,7 +348,9 @@ public sealed partial class FilePane
                 Text = UiText.Get(item.Label),
                 Icon = new SymbolIcon(folder ? Symbol.Folder : id == "shortcut" ? Symbol.Link : Symbol.Page)
             };
-            command.Click += async (_, _) => await CreateAfterMenuClosedAsync(owner, folder, parent, item.Extension, item.NameKey);
+            Func<Task> create = () => CreateAfterMenuClosedAsync(owner, folder, parent, item.Extension, item.NameKey);
+            command.Click += async (_, _) => await create();
+            actions?.Add(command, create);
             menu.Items.Add(command);
             if (!folder && id != "shortcut") _ = SetNewItemIconAsync(command, item.Extension);
         }
@@ -340,16 +368,44 @@ public sealed partial class FilePane
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"New item icon: {ex.Message}"); }
     }
 
-    internal void ShowNewMenu(FrameworkElement anchor)
+    internal void ShowNewMenu(FrameworkElement anchor, bool keyboard = false)
     {
         var menu = new MenuFlyout();
-        var entries = NewItemMenu(menu);
+        var actions = keyboard ? new System.Collections.Generic.Dictionary<MenuFlyoutItem, Func<Task>>() : null;
+        var entries = NewItemMenu(menu, actions);
         while (entries.Items.Count > 0)
         {
             var item = entries.Items[0];
             entries.Items.RemoveAt(0);
             item.IsEnabled = entries.IsEnabled;
             menu.Items.Add(item);
+        }
+        if (actions is not null)
+        {
+            var keys = new System.Collections.Generic.Dictionary<VirtualKey, MenuFlyoutItem>();
+            foreach (var pair in NewItemMenuLayout.Parse(NewItemOrder).Zip(menu.Items.OfType<MenuFlyoutItem>()))
+            {
+                var key = pair.First switch
+                {
+                    "folder" => VirtualKey.F, "shortcut" => VirtualKey.S, "text" => VirtualKey.T,
+                    "excel" => VirtualKey.X, "word" => VirtualKey.W, "powerpoint" => VirtualKey.P,
+                    _ => VirtualKey.None
+                };
+                if (key == VirtualKey.None) continue;
+                var item = pair.Second;
+                item.KeyboardAcceleratorTextOverride = key.ToString();
+                keys.Add(key, item);
+            }
+            foreach (var item in keys.Values)
+                item.PreviewKeyDown += async (_, args) =>
+                {
+                    if (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down) ||
+                        InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down) ||
+                        !keys.TryGetValue(args.Key, out var target) || !target.IsEnabled) return;
+                    args.Handled = true;
+                    await actions[target]();
+                };
+            menu.Opened += (_, _) => keys.Values.FirstOrDefault(item => item.IsEnabled)?.Focus(FocusState.Keyboard);
         }
         menu.ShowAt(anchor);
     }
@@ -530,6 +586,19 @@ public sealed partial class FilePane
 
     private async void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_inlineEditor is null && _paneActive && HasFileListKeyboardFocus() &&
+            (e.Key == VirtualKey.Application ||
+             (e.Key == VirtualKey.F10 && InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down))) &&
+            !InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down) &&
+            !InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down))
+        {
+            e.Handled = true;
+            var position = new Windows.Foundation.Point(8, 8);
+            if (FileList.SelectedItem is { } selected && FileList.ContainerFromItem(selected) is FrameworkElement row)
+                position = row.TransformToVisual(FileList).TransformPoint(new Windows.Foundation.Point(8, row.ActualHeight));
+            ShowFileContextMenu(position);
+            return;
+        }
         if (_inlineEditor is not null || e.Key is not (VirtualKey.Enter or VirtualKey.Back or
             VirtualKey.Delete or VirtualKey.F2 or VirtualKey.C or VirtualKey.X or VirtualKey.A or VirtualKey.V)) return;
 
@@ -573,7 +642,7 @@ public sealed partial class FilePane
         e.Handled = true;
         var entries = SelectedEntries();
         if (!control) await OpenEntriesAsync(entries);
-        else if (entries is [{ IsDirectory: true } folder]) await AddTabAsync(folder.FullPath);
+        else if (entries is [{ IsDirectory: true } folder]) await OpenLocationTabAsync(folder.FullPath);
     }
 
     private async void FileList_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -702,11 +771,6 @@ public sealed partial class FilePane
     private void FileList_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         e.Handled = true;
-        int request = ++_contextMenuRequest;
-        var position = e.GetPosition(FileList);
-        string location = _currentPath;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var pending = new System.Collections.Generic.List<Func<Task>>();
         Activated?.Invoke(this, EventArgs.Empty);
         DependencyObject? element = e.OriginalSource as DependencyObject;
         while (element is not null && element != FileList && element is not ListViewItem)
@@ -716,7 +780,16 @@ public sealed partial class FilePane
             if (!FileList.SelectedItems.Contains(clickedItem)) { FileList.SelectedItems.Clear(); FileList.SelectedItem = clickedItem; }
         }
         else FileList.SelectedItems.Clear();
-        if (IsRecycleBinOpen) { ShowRecycleMenu(e); return; }
+        ShowFileContextMenu(e.GetPosition(FileList));
+    }
+
+    private void ShowFileContextMenu(Windows.Foundation.Point position)
+    {
+        int request = ++_contextMenuRequest;
+        string location = _currentPath;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var pending = new System.Collections.Generic.List<Func<Task>>();
+        if (IsRecycleBinOpen) { ShowRecycleMenu(position); return; }
         var shellSelection = SelectedEntries();
         int count = shellSelection.Length;
         var menu = new MenuFlyout();
@@ -742,7 +815,7 @@ public sealed partial class FilePane
         if (SelectedEntries() is { Length: 1 } selected && selected[0].IsDirectory)
         {
             string tabPath = selected[0].FullPath;
-            Add("新しいタブで開く", () => AddTabAsync(tabPath), true);
+            Add("新しいタブで開く", () => OpenLocationTabAsync(tabPath), true);
             if (FavoriteRequested is not null) Add(UiText.Get("AddSelectedFavorite"), () => { FavoriteRequested?.Invoke(this, tabPath); return Task.CompletedTask; }, true);
         }
         Add("プロパティ (Alt+Enter)", CaptureOperation("Properties"), count > 0 || !string.IsNullOrEmpty(_currentPath));
@@ -861,6 +934,5 @@ public sealed partial class FilePane
             });
         }
         catch (Exception ex) { AppLog.Write("context-menu", "show failed", ex); }
-        e.Handled = true;
     }
 }

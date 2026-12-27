@@ -38,6 +38,9 @@ Encode the model path string as UTF-8, compute SHA-256, and format it as 64 uppe
 - `Settings.History.`: `Limit`, `LimitError`, `TrimConfirmation`
 - `Settings.UnsavedChanges`, `Settings.ResetConfirmation`
 
+- `Settings.WindowsIntegration.FileDialogNavigation`: contextual Ctrl+G integration toggle.
+- `FileDialogPicker.Query`, `FileDialogPicker.Results`, `FileDialogPicker.Status`: the temporary folder picker; query, results list and error status.
+
 For each confirmation dialog, append `.Confirm` or `.Cancel` to its ID to locate the primary or close button. See [SET-001–020](settings-autosave-tests.ja.md).
 
 ## GUI operation and contract verification
@@ -67,3 +70,5 @@ Reuse the [existing measurement procedure](speed-comparison.md) and `tests/New-S
 Exclude one warm-up. Alternate baseline-first and candidate-first for six measured runs per build. Report warm runs separately from genuinely matched cold runs. Fixture creation warms the cache. Measure normal use without a connected UIA client. If measuring an attached client separately, run the same actions on both builds.
 
 Time initial navigation to first list display, a fixed scroll down and back with container reuse, navigation between the same folders, and refresh after the same change. Separate enumeration, list population and icon rendering. Record process working set, GC heap, allocations and per-generation collections over matched intervals. Record unavailable counters and why. Retain medians, individual runs, order, cache conditions and diagnostic settings. Defer optimizations such as digest caching until a regression is measured.
+
+- `Settings.Page.WindowsIntegration.FirstControl`: combined folder registration and Explorer takeover toggle; for profiles without Windows registration, the same ID controls local-only takeover.

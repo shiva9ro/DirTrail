@@ -17,8 +17,11 @@ try {
     }
     # A reinstall or new registration cancels cleanup.
     if (Get-AppxPackage -ErrorAction Stop | Where-Object PackageFamilyName -EQ $PackageFamily) { return }
-    foreach ($verb in @('open','explore')) {
-        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Software\Classes\Directory\shell\$verb\command")
+    foreach ($keyPath in @(
+        'Software\Classes\Directory\shell\open\command', 'Software\Classes\Directory\shell\explore\command',
+        'Software\Classes\Folder\shell\open\command', 'Software\Classes\Folder\shell\explore\command',
+        'Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open\command')) {
+        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($keyPath)
         if ($key) {
             try {
                 $command = [string]$key.GetValue('')

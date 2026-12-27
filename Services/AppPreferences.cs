@@ -11,6 +11,9 @@ internal sealed record AppPreferences
     public string UiLanguage { get; init; } = "";
     public int HomeFolders { get; init; } = 127;
     public bool LeaveAppRunning { get; init; } = true;
+    public bool FileDialogNavigationEnabled { get; init; }
+    // Only profiles that cannot register with Windows use this local capture preference.
+    public bool ExplorerTakeoverEnabled { get; init; }
     public bool RecordHistory { get; init; } = true;
     public int HistoryLimit { get; init; } = 1000;
     public string HistoryExcludedPaths { get; init; } = "";
@@ -68,7 +71,7 @@ internal sealed record AppPreferences
     public string StartPath(bool left)
     {
         string path = RestoreSession ? (left ? LastLeft : LastRight) : (left ? LeftStart : RightStart);
-        return string.IsNullOrWhiteSpace(path) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : path;
+        return string.IsNullOrWhiteSpace(path) || path == "--recycle" ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : path;
     }
 }
 

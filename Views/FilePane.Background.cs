@@ -29,8 +29,12 @@ public sealed partial class FilePane
         _previews.Clear();
         _items.Clear();
         _directoryItems.Clear();
+        _recycleItems = Array.Empty<DirTrail.Models.FileItem>();
         foreach (var tab in PaneTabs.TabItems.OfType<Microsoft.UI.Xaml.Controls.TabViewItem>())
-            if (tab.Tag is PaneTabState state) state.Items = null;
+            if (tab.Tag is PaneTabState state)
+            {
+                state.Items = null; state.RecycleGeneration++; state.RecycleTask = null;
+            }
         LoadingIndicator.IsActive = false;
         LoadingIndicator.Visibility = Visibility.Collapsed;
     }

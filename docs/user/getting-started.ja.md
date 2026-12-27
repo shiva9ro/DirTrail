@@ -74,7 +74,11 @@ Microsoft StoreでDirTrailをインストールします。インストールが
 
 ### エクスプローラーから DirTrail で開く
 
-「設定 → Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」で、フォルダーを開くときの動作も設定できます。
+「設定 → Windows連携」で「右クリックに『DirTrailで開く』を表示」をオンにします。エクスプローラーでフォルダーを右クリックし、「DirTrailで開く」を選びます。同じ設定画面の「フォルダーをDirTrailで開く」をオンにすると、フォルダー・ごみ箱の起動登録と、DirTrail実行中の先取り・事後捕捉が有効になります。オフにすると元の登録に戻し、捕捉を停止します。
+
+### Win+EでDirTrailを開く（PowerToys）
+
+Win+EでDirTrailを開きたい場合は、Microsoft PowerToys の Keyboard Manager を有効にし、「ショートカットの再マップ」で Win+E を追加、操作を「プログラムの実行」にしてプログラムに `%LOCALAPPDATA%\Microsoft\WindowsApps\DirTrail.exe`（現在のユーザーのLocalAppDataに展開したパス）を指定して保存します。Windowsの「アプリ実行エイリアス」でDirTrail.exeを有効にし、PowerToysを起動している間に利用できます。Windowsの標準動作へ戻すには、この割り当てをPowerToysで削除します。
 
 ## 閉じる・終了
 初期設定では、右上の「×」を押すとウィンドウが閉じ、DirTrailはバックグラウンドで動き続けます。完全に終了するには、タスクバー右端の通知領域でDirTrailのアイコンを右クリックし、「終了」を選びます。アイコンが見当たらない場合は、通知領域の「隠れているインジケーターを表示します」を開いてください。この動作は「設定 → 起動」で変更できます。

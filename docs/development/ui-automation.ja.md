@@ -38,6 +38,9 @@
 - `Settings.History.`: `Limit`, `LimitError`, `TrimConfirmation`
 - `Settings.UnsavedChanges`, `Settings.ResetConfirmation`
 
+- `Settings.WindowsIntegration.FileDialogNavigation`：ファイルダイアログでのみ有効なCtrl+G連携トグル。
+- `FileDialogPicker.Query`、`FileDialogPicker.Results`、`FileDialogPicker.Status`：一時フォルダー選択画面の検索欄、結果一覧、エラー表示。
+
 各確認ダイアログの主ボタンと閉じるボタンには、ダイアログのIDに `.Confirm` または `.Cancel` を付けます。[SET-001〜020の試験仕様](settings-autosave-tests.ja.md)を参照してください。
 
 ## GUI操作と契約の検証
@@ -67,3 +70,5 @@ GUIを起動しないロジック契約は、実行を承認した環境で `dot
 ウォームアップを1回行って除外し、以後は旧→新／新→旧を交互に各6回測る。ウォームと、実際に条件を揃えられたコールドを別集計する。試験データ生成直後をコールド扱いしない。UIAクライアントを接続しない通常利用を測り、接続時を別条件として比較する場合は両版に同じ操作を行う。
 
 初期表示（ナビゲーション開始から一覧の初回表示まで）、一定量の往復スクロールとコンテナ再利用、同一のフォルダー間移動、同一変更の反映・一覧更新を測る。列挙・一覧反映・アイコン描画を区別し、同じ区間でプロセスの作業セット、GCヒープ・割り当て、世代別GC回数を記録する。取得できない指標は空欄と理由を記録する。中央値、各回の値、順序、キャッシュ条件、診断の有無を残す。実測で低下を確認するまでは、ハッシュのキャッシュ化などの最適化は加えない。
+
+- `Settings.Page.WindowsIntegration.FirstControl`：既定フォルダー登録とExplorer捕捉の統合トグル。Windowsへの登録ができないプロファイルでは同じIDで捕捉のみを切り替える。

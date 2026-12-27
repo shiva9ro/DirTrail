@@ -55,9 +55,9 @@ public sealed partial class FilePane
 
     private void CaptureFolderScroll(PaneTabState owner)
     {
-        // An empty placeholder, a pending restore or the recycle bin must never
+        // An empty placeholder or a pending restore must never
         // overwrite the saved position of the actual directory.
-        if (!_scrollContentReady || _pendingScrollRestore is not null || IsRecycleBinOpen || _backgroundSuspended ||
+        if (!_scrollContentReady || _pendingScrollRestore is not null || _backgroundSuspended ||
             _activeTab?.Tag != owner || !FileList.IsLoaded || FileList.ActualHeight <= 0) return;
         for (DependencyObject? node = FileList; node is not null; node = VisualTreeHelper.GetParent(node))
             if (node is UIElement element && element.Visibility == Visibility.Collapsed) return;
@@ -76,7 +76,7 @@ public sealed partial class FilePane
         _pendingScrollRestore = ticket;
 
         bool IsCurrent() => ReferenceEquals(_pendingScrollRestore, ticket) && _activeTab?.Tag == owner &&
-            _navigationVersion == version && _viewMode == view && !IsRecycleBinOpen && !_backgroundSuspended &&
+            _navigationVersion == version && _viewMode == view && !_backgroundSuspended &&
             string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
 
         void Apply()

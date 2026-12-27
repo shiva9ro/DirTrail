@@ -17,5 +17,6 @@
     <Link><SubSystem>Windows</SubSystem><AdditionalDependencies>shell32.lib;ole32.lib;advapi32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup><ClCompile Include="FolderLauncher.cpp" /></ItemGroup>
+  <ItemGroup><ClInclude Include="OpenInFolder.h" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

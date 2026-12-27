@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,9 +9,12 @@ namespace DirTrail.Services;
 
 internal static partial class ShellRegistration
 {
+    private const string RecycleOpenKey = @"Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open\command";
     private static readonly string[] OpenKeys = {
         @"Software\Classes\Directory\shell\open\command",
-        @"Software\Classes\Directory\shell\explore\command"
+        @"Software\Classes\Directory\shell\explore\command",
+        @"Software\Classes\Folder\shell\open\command",
+        @"Software\Classes\Folder\shell\explore\command", RecycleOpenKey
     };
     private static string OpenBackup => BackupPath("shell-open-backup.json");
     private sealed record SavedValue(bool Present, string? Text, RegistryValueKind Kind);
@@ -26,57 +29,72 @@ internal static partial class ShellRegistration
             throw new InvalidOperationException("既存のフォルダー起動設定を安全に保存できません。");
         return new(true, (string?)key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), kind);
     }
+
     private static OpenState ReadOpenState()
     {
+        if (!File.Exists(OpenBackup)) return new([], []);
         var state = JsonSerializer.Deserialize<OpenState>(File.ReadAllText(OpenBackup))
             ?? throw new InvalidDataException("フォルダー起動設定のバックアップが読めません。");
-        if (state.Entries.Length != OpenKeys.Length ||
-            !state.Entries.Select(e => e.Key).OrderBy(k => k).SequenceEqual(OpenKeys.OrderBy(k => k)))
+        if (state.Entries is null || state.AppliedCommands is null ||
+            state.Entries.Select(e => e.Key).Distinct().Count() != state.Entries.Length ||
+            state.Entries.Any(e => !OpenKeys.Contains(e.Key)))
             throw new InvalidDataException("復元対象のキーが一致しません。");
         return state;
     }
-    private static void RegisterOpenCommands(string exe, List<RegistryChange> changes)
+
+    private static string OpenArgument(string path) => path == RecycleOpenKey ? "shell:RecycleBinFolder" : "%1";
+    private static string OpenCommand(string exe, string path) => "\"" + exe + "\" --open \"" + OpenArgument(path) + "\"";
+
+    private static bool OwnsCommand(OpenState state, string path, string? command) =>
+        command is not null && command.EndsWith(" --open \"" + OpenArgument(path) + "\"", StringComparison.OrdinalIgnoreCase) &&
+        state.AppliedCommands.Contains(command, StringComparer.OrdinalIgnoreCase);
+
+    private static bool Owns(OpenState state, string path, bool effective = false, bool requireDelegate = true)
     {
-        string command = "\"" + exe + "\" --open \"%1\"";
-        OpenState state;
-        if (File.Exists(OpenBackup)) state = ReadOpenState();
-        else
+        using var key = effective ? Registry.ClassesRoot.OpenSubKey(path.Substring(@"Software\Classes\".Length)) :
+            Registry.CurrentUser.OpenSubKey(path);
+        return state.Entries.Any(e => e.Key == path) &&
+            OwnsCommand(state, path, key?.GetValue("") as string) &&
+            (!requireDelegate || key?.GetValue("DelegateExecute") as string == "");
+    }
+
+    private static OpenState RegisterOpenCommands(OpenState state, string exe, List<RegistryChange> changes)
+    {
+        var entries = state.Entries.ToList();
+        var applied = state.AppliedCommands.ToList();
+        foreach (string path in OpenKeys)
         {
-            var entries = new List<SavedOpen>();
-            foreach (var path in OpenKeys)
+            if (!entries.Any(e => e.Key == path))
             {
                 using var key = Registry.CurrentUser.OpenSubKey(path);
                 entries.Add(new(path, key is not null, ReadValue(key, ""), ReadValue(key, "DelegateExecute")));
             }
-            state = new(entries.ToArray(), Array.Empty<string>());
+            string command = OpenCommand(exe, path);
+            applied.Add(command);
+            changes.Add(new(path, "", new(true, command, RegistryValueKind.String)));
+            changes.Add(new(path, "DelegateExecute", new(true, "", RegistryValueKind.String)));
         }
-        state = state with { AppliedCommands = state.AppliedCommands.Append(command).Distinct().ToArray() };
+        return new(entries.ToArray(), applied.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    private static void SaveOpenState(OpenState state)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(OpenBackup)!);
         string temporary = OpenBackup + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(state));
         File.Move(temporary, OpenBackup, true);
-        WriteRecoveryState(state, command);
-        foreach (string path in OpenKeys)
-        {
-            changes.Add(new(path, "", new(true, command, RegistryValueKind.String)));
-            changes.Add(new(path, "DelegateExecute", new(true, "", RegistryValueKind.String)));
-        }
     }
 
-    private static void PlanOpenCommandRestore(List<RegistryChange> changes)
+    private static void PlanOpenCommandRestore(OpenState state, List<RegistryChange> changes)
     {
-        if (!File.Exists(OpenBackup)) return;
-        var state = ReadOpenState();
         foreach (var entry in state.Entries)
         {
             using var key = Registry.CurrentUser.OpenSubKey(entry.Key);
-            if (key is null || !state.AppliedCommands.Contains(key.GetValue("") as string) ||
-                key.GetValue("DelegateExecute") as string != "") continue;
-
-            bool deleteKey = !entry.KeyExisted && !entry.Command.Present && !entry.Delegate.Present &&
-                key.SubKeyCount == 0 && key.GetValueNames().All(name => name is "" or "DelegateExecute");
-            changes.Add(new(entry.Key, "", entry.Command, deleteKey));
-            if (!deleteKey) changes.Add(new(entry.Key, "DelegateExecute", entry.Delegate));
+            if (!OwnsCommand(state, entry.Key, key?.GetValue("") as string)) continue;
+            // Restore our command even after a partial import, preserving a foreign delegate.
+            changes.Add(new(entry.Key, "", entry.Command));
+            if (key?.GetValue("DelegateExecute") as string == "")
+                changes.Add(new(entry.Key, "DelegateExecute", entry.Delegate));
         }
     }
 }

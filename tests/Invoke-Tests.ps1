@@ -7,7 +7,7 @@ param(
     [switch]$IncludeFixtures,
     [switch]$WithoutVSTest,
     [string[]]$Name,
-    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy','TabScroll')][string]$GuiTest,
+    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy','TabScroll','ShellIntegration','FileDialogNavigation','ExplorerTakeover')][string]$GuiTest,
     [string]$UncTestRoot,
     [string]$WinApp,
     [switch]$UseTestProfile,
@@ -18,6 +18,10 @@ $ErrorActionPreference = 'Stop'
 if ($UncTestRoot -and $GuiTest -ne 'ReadOnlyCopy') { throw '-UncTestRoot requires -GuiTest ReadOnlyCopy.' }
 if ($GuiTest -eq 'ReadOnlyCopy' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 240 }
 if ($GuiTest -eq 'TabScroll' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
+if ($GuiTest -eq 'KeyboardNavigation' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
+if ($GuiTest -eq 'ShellIntegration' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 180 }
+if ($GuiTest -eq 'FileDialogNavigation' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
+if ($GuiTest -eq 'ExplorerTakeover' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 180 }
 $manifest = @(Get-Content (Join-Path $PSScriptRoot 'test-manifest.json') -Raw | ConvertFrom-Json)
 $actual = @(Get-ChildItem $PSScriptRoot -Filter 'Test-*.ps1' | ForEach-Object { $_.BaseName.Substring(5) })
 if (@($manifest.Name | Sort-Object -Unique).Count -ne $manifest.Count -or
@@ -39,12 +43,13 @@ if ($GuiTest -and ($Release -or $Name -or $IncludeFixtures -or $WithoutVSTest)) 
 if ($Release -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
 if ($GuiTest -eq 'ExplorerInterop' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 240 }
 $resultsDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ResultsRoot)
-$suite = if ($Release) { 'Release' } elseif ($GuiTest) { "GUI-$GuiTest-WinApp" } else { 'Selected' }
+$suite = if ($Release) { 'Release' } elseif ($GuiTest -eq 'ShellIntegration') { 'GUI-ShellIntegration-UIAutomation' } elseif ($GuiTest) { "GUI-$GuiTest-WinApp" } else { 'Selected' }
 $runName = "DirTrail-TestRun-$suite-" + [guid]::NewGuid().ToString('N')
 $output = Join-Path $resultsDirectory $runName
 [void][IO.Directory]::CreateDirectory($output)
 if ($GuiTest) {
-    $guiArguments = @('-NoProfile', '-STA', '-File', (Join-Path $PSScriptRoot 'Test-InstalledAppSmoke.ps1'),
+    $guiScript = if ($GuiTest -eq 'ShellIntegration') { 'Test-ShellIntegration.ps1' } else { 'Test-InstalledAppSmoke.ps1' }
+    $guiArguments = @('-NoProfile', '-STA', '-File', (Join-Path $PSScriptRoot $guiScript),
         '-RunInteractive', '-WorkRoot', $output)
     if ($GuiTest -eq 'KeyboardNavigation') { $guiArguments += '-KeyboardNavigation' }
     if ($GuiTest -eq 'SettingsAutosave') { $guiArguments += '-SettingsAutosave' }
@@ -53,9 +58,11 @@ if ($GuiTest) {
     if ($GuiTest -eq 'RenameFocus') { $guiArguments += '-RenameFocus' }
     if ($GuiTest -eq 'RenameFocusNoReorder') { $guiArguments += '-RenameFocusNoReorder' }
     if ($GuiTest -eq 'TabScroll') { $guiArguments += '-TabScroll' }
+    if ($GuiTest -eq 'FileDialogNavigation') { $guiArguments += '-FileDialogNavigation' }
+    if ($GuiTest -eq 'ExplorerTakeover') { $guiArguments += '-ExplorerTakeover' }
     if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
     if ($UncTestRoot) { $guiArguments += @('-UncTestRoot', $UncTestRoot) }
-    if ($WinApp) { $guiArguments += @('-WinApp', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WinApp)) }
+    if ($WinApp -and $GuiTest -ne 'ShellIntegration') { $guiArguments += @('-WinApp', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WinApp)) }
     $manifest = @([pscustomobject]@{
         Name=$GuiTest; Group='GUI'; Command=(Join-Path $PSHOME 'pwsh.exe'); Arguments=$guiArguments
     })
@@ -167,11 +174,21 @@ foreach ($test in $manifest) {
                     if (Test-Path -LiteralPath $path -PathType Leaf) { $path }
                 })
                 if ($reports.Count -eq 1) { $evidence = $reports[0] }
+                if ($GuiTest -eq 'ShellIntegration' -and $evidence) {
+                    $shellReport = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+                    if ($shellReport.Error) { Write-Host "ShellIntegration preflight: $($shellReport.Error)" }
+                    $shellReport.Cases | Format-Table Name,Result,DurationMs,Detail -Wrap | Out-Host
+                }
+                if ($GuiTest -eq 'FileDialogNavigation' -and $evidence) {
+                    $dialogReport = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+                    $dialogReport.FileDialogCases | Format-Table Name,Result,Error -Wrap | Out-Host
+                }
                 if ($status -eq 'Passed') {
                     if (!$evidence) { throw 'The GUI test returned success without a unique run.json.' }
                     $report = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
                     $caseId = if ($GuiTest -eq 'InstalledAppSmoke') { 'PS-024' } else { $GuiTest }
-                    if ($report.CaseId -ne $caseId -or $report.Driver -ne 'WinApp' -or
+                    $driver = if ($GuiTest -eq 'ShellIntegration') { 'UIAutomation' } else { 'WinApp' }
+                    if ($report.CaseId -ne $caseId -or $report.Driver -ne $driver -or
                         $report.Result -ne 'Pass' -or $report.Operation -ne 'Pass' -or $report.Verification -ne 'Pass') {
                         throw 'The GUI run.json did not confirm the selected test and driver passed.'
                     }

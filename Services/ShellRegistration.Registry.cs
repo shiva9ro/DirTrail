@@ -43,13 +43,14 @@ internal static partial class ShellRegistration
 
     private static void ApplyRegistryChanges(IReadOnlyList<RegistryChange> changes, bool installLauncher = false)
     {
+        if (changes.Count == 0) { if (installLauncher) InstallLauncherAndImport(null); return; }
         using var identity = WindowsIdentity.GetCurrent();
         string sid = identity.User?.Value ?? throw new InvalidOperationException("現在のユーザーを確認できません。");
         string path = Path.Combine(IntegrationDirectory, "registration-" + Guid.NewGuid().ToString("N") + ".reg");
         Directory.CreateDirectory(IntegrationDirectory);
         try
         {
-            // Use the initiating user's SID even if UAC uses another account's credentials.
+            // Target the initiating user's actual hive, outside the package's registry view.
             File.WriteAllText(path, RenderRegistryChanges(sid, changes), Encoding.Unicode);
             if (installLauncher) InstallLauncherAndImport(path);
             else RunRegistryImport(path);
@@ -64,16 +65,9 @@ internal static partial class ShellRegistration
 
     private static void RunRegistryImport(string path)
     {
-        path = PhysicalFilePath(path);
-        string regedit = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe");
-        using var process = Process.Start(new ProcessStartInfo(regedit, $"/s \"{path}\"")
-        {
-            UseShellExecute = true,
-            Verb = "runas"
-        }) ?? throw new InvalidOperationException("レジストリエディターを起動できません。");
-        process.WaitForExit();
-        AppLog.Write("shell-registration", $"registry import exit={process.ExitCode}");
-        if (process.ExitCode != 0) throw new InvalidOperationException($"レジストリの適用に失敗しました ({process.ExitCode})。");
+        var command = new StringBuilder("$ErrorActionPreference = 'Stop'; ");
+        AppendRegistryImport(command, PhysicalFilePath(path));
+        RunExternalRegistrationCommand(command.ToString(), "restore");
     }
 
     private static readonly string[] LauncherFiles = [
@@ -81,7 +75,7 @@ internal static partial class ShellRegistration
         "shell-registration.json", "shell-open-backup.json"
     ];
 
-    private static void InstallLauncherAndImport(string path)
+    private static void InstallLauncherAndImport(string? path)
     {
         // The package can see redirected writes that the external registry importer cannot.
         // Resolve each source by handle and place it at the path that Explorer will use.
@@ -99,14 +93,61 @@ internal static partial class ShellRegistration
                 .Append($"if ([IO.File]::Exists({destination})) {{ [IO.File]::Replace({temporary}, {destination}, [NullString]::Value) }} ")
                 .Append($"else {{ [IO.File]::Move({temporary}, {destination}) }} }} finally {{ [IO.File]::Delete({temporary}) }}; ");
         }
-        string importPath = PhysicalFilePath(path);
-        AppLog.Write("shell-registration", $"install launcher directory={IntegrationDirectory} import={importPath}");
-        string reg = PowerShellLiteral(Path.Combine(Environment.SystemDirectory, "reg.exe"));
-        command.Append($"& {reg} import {PowerShellLiteral(importPath)}; exit $LASTEXITCODE");
+        if (path is not null)
+        {
+            string importPath = PhysicalFilePath(path);
+            AppLog.Write("shell-registration", $"install launcher directory={IntegrationDirectory} import={importPath}");
+            AppendRegistryImport(command, importPath);
+        }
+        else command.Append("exit 0");
         RunExternalRegistrationCommand(command.ToString(), "install");
     }
 
     private static string PowerShellLiteral(string value) => "'" + value.Replace("'", "''") + "'";
+
+    private static void AppendRegistryImport(StringBuilder command, string path)
+    {
+        string reg = PowerShellLiteral(Path.Combine(Environment.SystemDirectory, "reg.exe"));
+        command.Append($"& {reg} import {PowerShellLiteral(path)}; exit $LASTEXITCODE");
+    }
+
+    private static void RemoveEmptyOpenKeys(OpenState state)
+    {
+        // An empty per-user verb/command can hide Folder's built-in Explorer verb.
+        // Check the actual hive in the external process after restoring the values.
+        // Never recursively delete a key, including a previously empty legacy leftover.
+        var paths = new List<string>();
+        using var identity = WindowsIdentity.GetCurrent();
+        string sid = identity.User?.Value ?? throw new InvalidOperationException("現在のユーザーを確認できません。");
+        foreach (var entry in state.Entries)
+        {
+            if (entry.Command.Present || entry.Delegate.Present) continue;
+            paths.Add(sid + "\\" + entry.Key);
+            paths.Add(sid + "\\" + entry.Key[..entry.Key.LastIndexOf('\\')]);
+        }
+        if (paths.Count == 0) return;
+
+        var command = new StringBuilder("""
+            $ErrorActionPreference = 'Stop';
+            function Remove-EmptyRegistryKey([string]$path) {
+                $split = $path.LastIndexOf('\');
+                $parent = [Microsoft.Win32.Registry]::Users.OpenSubKey($path.Substring(0, $split), $true);
+                if ($null -eq $parent) { return }
+                try {
+                    $name = $path.Substring($split + 1);
+                    $child = $parent.OpenSubKey($name);
+                    if ($null -eq $child) { return }
+                    try { $empty = $child.ValueCount -eq 0 -and $child.SubKeyCount -eq 0 }
+                    finally { $child.Dispose() }
+                    if ($empty) { $parent.DeleteSubKey($name, $false) }
+                } finally { $parent.Dispose() }
+            }
+            """);
+        foreach (string path in paths)
+            command.Append("; Remove-EmptyRegistryKey ").Append(PowerShellLiteral(path));
+        command.Append("; exit 0");
+        RunExternalRegistrationCommand(command.ToString(), "prune-empty-verbs");
+    }
 
     private static void RemoveExternalLauncherFiles()
     {
@@ -114,17 +155,18 @@ internal static partial class ShellRegistration
         var command = new StringBuilder("$ErrorActionPreference = 'Stop'; ");
         foreach (string name in LauncherFiles)
             command.Append($"[IO.File]::Delete({PowerShellLiteral(Path.Combine(IntegrationDirectory, name))}); ");
-        try { RunExternalRegistrationCommand(command.ToString(), "cleanup", elevated: false); }
+        try { RunExternalRegistrationCommand(command.ToString(), "cleanup"); }
         catch (Exception ex) { AppLog.Write("shell-registration", "external launcher cleanup deferred: " + ex.Message, ex); }
     }
 
-    private static void RunExternalRegistrationCommand(string command, string stage, bool elevated = true)
+    private static void RunExternalRegistrationCommand(string command, string stage)
     {
         string shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
         using var process = Process.Start(new ProcessStartInfo(shell, "-NoProfile -NonInteractive -EncodedCommand " + encoded)
         {
-            UseShellExecute = true, Verb = elevated ? "runas" : "open", WindowStyle = ProcessWindowStyle.Hidden
+            // All writes target the current user's hive and files; no elevation is needed.
+            UseShellExecute = true, Verb = "open", WindowStyle = ProcessWindowStyle.Hidden
         }) ?? throw new InvalidOperationException("レジストリ登録用の PowerShell を起動できません。");
         process.WaitForExit();
         AppLog.Write("shell-registration", $"stage={stage} exit={process.ExitCode}");

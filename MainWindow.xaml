@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="using:DirTrail.Views"
     xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives">
-    <Grid x:Name="WindowRoot" RowDefinitions="Auto,*" RequestedTheme="Dark" Background="{StaticResource DirTrailCanvasBackground}">
+    <Grid x:Name="WindowRoot" RowDefinitions="Auto,*" RequestedTheme="Dark" Background="{StaticResource DirTrailCanvasBackground}" PreviewKeyDown="WindowRoot_PreviewKeyDown">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F1" Invoked="Manual_Invoked"/>
             <KeyboardAccelerator Key="S" Modifiers="Control,Shift" Invoked="PaneMode_Invoked"/>
@@ -22,6 +22,33 @@
             <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="ReopenTab_Invoked"/>
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="NewTab_Invoked"/>
             <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="CloseTab_Invoked"/>
+            <KeyboardAccelerator Key="D" Modifiers="Menu" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="P" Modifiers="Menu" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="N" Modifiers="Menu" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="C" Modifiers="Menu" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="M" Modifiers="Menu" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="F3" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="F4" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="PageUp" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="PageDown" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="F4" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number7" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number8" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number9" Modifiers="Control" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number1" Modifiers="Control,Shift" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number2" Modifiers="Control,Shift" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number3" Modifiers="Control,Shift" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number5" Modifiers="Control,Shift" Invoked="AdditionalShortcut_Invoked"/>
+            <KeyboardAccelerator Key="Number6" Modifiers="Control,Shift" Invoked="AdditionalShortcut_Invoked"/>
         </Grid.KeyboardAccelerators>
         <Grid x:Name="AppTitleBar" Grid.Row="0" Height="32" Background="Transparent">
             <Image Source="Assets/DirTrail.png" Width="20" Height="20" HorizontalAlignment="Left" Margin="12,0,0,0"/>

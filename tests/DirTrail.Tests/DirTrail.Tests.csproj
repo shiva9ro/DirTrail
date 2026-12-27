@@ -33,5 +33,6 @@
     <Compile Include="../../Services/PortableLocation.cs" Link="Production/PortableLocation.cs" />
     <Compile Include="../../Services/VisitHistory.cs" Link="Production/VisitHistory.cs" />
     <Compile Include="../../Services/SettingsDraft.cs" Link="Production/SettingsDraft.cs" />
+    <Compile Include="../../Services/ExplorerEarlyRequest.cs" Link="Production/ExplorerEarlyRequest.cs" />
   </ItemGroup>
 </Project>

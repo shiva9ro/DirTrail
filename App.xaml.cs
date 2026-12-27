@@ -28,7 +28,7 @@ namespace DirTrail
     {
         private Window? _window;
         private Microsoft.Windows.AppLifecycle.AppInstance? _instance;
-        private readonly Queue<string?> _pendingActivations = new();
+        private readonly Queue<Services.ExternalOpenRequest?> _pendingActivations = new();
 
         /// <summary>
         /// Initializes the singleton application object.  This is the first line of authored code
@@ -49,7 +49,7 @@ namespace DirTrail
         protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
-            (string? openPath, string? dataDirectory) launch;
+            (Services.ExternalOpenRequest? request, string? dataDirectory) launch;
             try
             {
                 launch = Services.ActivationPath.Read(activation, startup: true);
@@ -75,23 +75,32 @@ namespace DirTrail
                 return;
             }
             var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            _instance.Activated += (_, incoming) => dispatcher.TryEnqueue(() =>
+            _instance.Activated += (_, incoming) =>
             {
                 try
                 {
-                    var path = Services.ActivationPath.Read(incoming).OpenPath;
-                    if (_window is MainWindow existing) existing.QueueExternalOpen(path);
-                    else _pendingActivations.Enqueue(path);
+                    // Materialize the request before returning from the activation callback.
+                    // The sender may exit before the UI dispatcher processes the queued work.
+                    var path = Services.ActivationPath.Read(incoming).Request;
+                    if (!dispatcher.TryEnqueue(() =>
+                    {
+                        try
+                        {
+                            if (_window is MainWindow existing) existing.QueueExternalRequest(path);
+                            else _pendingActivations.Enqueue(path);
+                        }
+                        catch (Exception ex) { Services.AppLog.Write("activation", "dispatch failed", ex); }
+                    })) Services.AppLog.Write("activation", "dispatch rejected");
                 }
                 catch (Exception ex) { Services.AppLog.Write("activation", "receive failed", ex); }
-            });
+            };
             await Services.UiText.InitializeAsync();
             var mainWindow = new MainWindow();
             _window = mainWindow;
             await mainWindow.PrepareLaunchAsync();
             _window.Activate();
-            mainWindow.QueueExternalOpen(launch.openPath);
-            while (_pendingActivations.Count > 0) mainWindow.QueueExternalOpen(_pendingActivations.Dequeue());
+            mainWindow.QueueExternalRequest(launch.request);
+            while (_pendingActivations.Count > 0) mainWindow.QueueExternalRequest(_pendingActivations.Dequeue());
         }
     }
 }

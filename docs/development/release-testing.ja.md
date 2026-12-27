@@ -105,6 +105,14 @@ pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest KeyboardNavigation
 
 1回の呼び出しにつき、指定したGUI試験を1件実行します。GUI操作には WinApp CLI を使用します。展開済みの0.8.0 ARM64版が `artifacts/winapp-0.8.0-arm64-*/bin/winapp.exe` に1個あれば、その絶対パスを使用します。別の場所には `-WinApp <exeのパス>` を指定できます。実行ごとに事前にDirTrailを終了し、ロック解除済みのデスクトップで実行します。ランナーの `results.csv` と `results.json` の `Evidence` 列から、個別試験の `run.json` を参照できます。
 
+### ファイルダイアログ連携
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FileDialogNavigation
+```
+
+候補版をインストールし、タスクトレイを含めDirTrailを終了してからロック解除済みデスクトップで実行します。分離プロファイルと、固有名の試験文書を開いたWindows標準メモ帳を使用し、実際の「開く」「名前を付けて保存」ダイアログを自動起動します。Ctrl+Gの実入力、移動先パスと目印、ファイル名保持、キャンセル、前面切替による登録解除と再登録、メモ帳の通常ウィンドウでのCtrl+G予約解除、設定OFFを検証します。Office等のインストールや手動操作は不要で、ダイアログの開く・保存ボタンは押しません。メモ帳は強制終了せず、照合済みの試験タブだけを閉じます。ケース別run.json、UIA情報、メモ帳のウィンドウ情報を証跡に残します。非GUIの `-Release` 試験とは別に実行します。
+
 ### 左右ペイン間のドラッグ＆ドロップ
 
 ```powershell
@@ -132,3 +140,21 @@ WinApp CLI 0.8.0 の `ui drag --help` にある画面座標指定を使います
 公開判定はP0を対象環境で通過し、P1の失敗・未確認事項を制限事項として判断してから行います。自動試験だけで公開可とはしません。性能は別の[計測手順](speed-comparison.ja.md)で測り、今回の試験時間を性能指標にはしません。
 
 更新・再インストールは、起動後に一度も常駐していない状態と、×で常駐した状態の両方で確認します。新しい終了処理が有効なのは修正版を実行している次回の更新からです。旧版から修正版への更新時には旧版の終了待ちが残る場合があります。通常の×は常駐を維持します。
+
+新規Explorer捕捉のGUI回帰試験（インストール版、隔離プロファイル、実Explorer起動。試験中は他のExplorerウィンドウを新規起動しないこと）:
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ExplorerTakeover
+```
+先取り・事後捕捉の両フックのON/OFF、新規フォルダーと選択状態の移送、元ウィンドウの消滅、既存ウィンドウ維持、OFF時の非捕捉を検証する。隔離プロファイルでは実レジストリを変更しない。インストール版の統合設定と部分登録は別途確認する。
+
+ExplorerTakeover専用の待機上限は設定操作・フックの状態確認が5秒、捕捉結果・行表示の確認が各8秒とする。OFF時の非捕捉の観察時間5.5秒は本体の捕捉期限5秒を超えるため維持し、共通GUI待機は変更しない。
+
+### インストール版の実レジストリ登録一貫試験
+
+```powershell
+pwsh -NoProfile -STA -File ./tests/Test-ShellIntegration.ps1 -RunInteractive -ToggleRegistration
+```
+
+強制タイムアウトのあるランナーを経由せず、明示的に直接実行する。インストール版の通常プロファイルと実際のユーザーレジストリを使用し、設定画面からフォルダー連携を切り替える。5か所のフォルダー・ごみ箱のcommandとDelegateExecute、既定動詞、通常フォルダーとごみ箱の直接起動、Explorerの捕捉、OFF時の登録復元と非捕捉、再ONを確認し、finallyで試験前の設定に戻す。証跡は `Downloads/DirTrail-TestResults/DirTrail-ShellIntegration-*/evidence` に出力される。`run.json` の試験結果と `Restoration=Pass` の両方を確認する。
+
+設定画面を閉じ、他のファイラーの捕捉を無効にしてから実行し、試験中はロック解除済みデスクトップを操作しない。部分登録・他アプリの登録がある場合は試験を中止する。ごみ箱の中身と右クリックメニュー設定は変更しない。通常プロファイルに試験用タブと履歴が残る。プロセスを強制終了すると設定の復元は保証できないため途中で強制停止しないこと。UACの確認操作は自動化しない。通常の `-GuiTest ShellIntegration` は登録設定を変更しない。

@@ -63,8 +63,34 @@ The test exercises clipboard copy, clipboard cut and Ctrl+drag copy in both dire
 
 WinApp CLI 0.8.0 accepts screen coordinates for `ui drag`. The test uses UI Automation to check the drag endpoints and Win32 to arrange the two windows and hold Ctrl during the drag.
 
+### File dialog navigation
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FileDialogNavigation
+```
+
+Install the candidate, exit DirTrail (including tray), and keep the desktop unlocked and untouched during the run. The test launches an isolated DirTrail profile and Windows Notepad with uniquely named test documents, then opens Notepad's standard Open/Save As dialogs. No Office or browser installation, manual dialog opening or input is required. It checks actual Ctrl+G input, destination and marker, unchanged filename, cancellation, release on switching away, re-registration on returning, availability of Ctrl+G in normal Notepad, and disabled settings. It does not invoke the dialog's Open/Save confirmation or modify a user document. It attempts to close only the verified test tab, never terminates Notepad, and preserves unrelated tabs. Evidence includes per-case reports, UIA control dumps and Notepad window identities. The non-GUI `-Release` suite remains separate.
+
 ## Device checks
 
 Record results in a copy of [release-cases.csv](../../tests/release-cases.csv). Record version, source, local changes, OS, CPU, package format, scale, tool versions, and evidence. Use disposable test data. Cover ARM64/x64, MSIX/unpackaged, and local/UNC; verify USB/MTP, Explorer integration and uninstall recovery in the environments you support. Keep organizational and UAC settings intact. Pass P0 cases and assess outstanding P1 cases before release.
 
 Test updates both with an open window and with the app resident in the tray after closing the window. Behavior during an upgrade depends on the old version still running at the time. Use the separate [performance procedure](speed-comparison.md) for benchmarks.
+
+New Explorer window takeover GUI regression (installed app, isolated profile, real Explorer windows; do not open unrelated Explorer windows during the test):
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ExplorerTakeover
+```
+Verifies both watcher states, actual folder and selection transfer via early or late takeover, no remaining source window, preservation of existing windows, and no capture when disabled. The isolated profile never modifies the real folder registration; verify the installed combined setting and partial registration separately.
+
+ExplorerTakeover-specific waits: settings and watcher changes up to 5 seconds, transfer proof and row display up to 8 seconds each. The 5.5-second non-capture observation remains longer than the application's 5-second capture deadline; the shared GUI wait remains unchanged.
+
+### Installed shell registration cycle
+
+```powershell
+pwsh -NoProfile -STA -File ./tests/Test-ShellIntegration.ps1 -RunInteractive -ToggleRegistration
+```
+
+Run this explicit mode directly, not through a runner with a forced timeout. It uses the installed app's normal profile and real current-user registry, changes the folder integration setting through the actual settings UI, checks the five folder/Recycle Bin command and delegate values and the default verb, verifies direct folder and Recycle Bin activation and explicit Explorer takeover, checks OFF restoration and non-capture, then enables again and restores the initial setting in `finally`. Registry snapshots and logs are saved under `Downloads/DirTrail-TestResults/DirTrail-ShellIntegration-*/evidence`. Require both a passing result and `Restoration=Pass` in `run.json`.
+
+Close DirTrail settings and disable other file managers' takeover before starting; leave the unlocked desktop untouched. Partial or foreign registrations block the test. The test does not empty or restore the Recycle Bin or change the context menu setting. Normal-profile test tabs and history remain. Do not forcibly stop the script: restoration cannot be guaranteed after process termination. UAC prompts are not automated. The standard `-GuiTest ShellIntegration` remains registration-read-only.

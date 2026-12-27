@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -21,6 +22,9 @@ public sealed partial class FilePane
         public NavigationKind ReadKind;
         public FileItem[]? Items;
         public string? Error;
+        public Task<bool>? RecycleTask;
+        public int RecycleGeneration;
+        public bool RecycleRefreshPending;
         public bool Closed, ResumeTransferredNavigation;
         public NavigationHistory History = new();
         public int View;
@@ -28,6 +32,9 @@ public sealed partial class FilePane
         public bool Descending, FilesOnly, Hidden, System;
         public bool? DateGrouping;
         public string[] Selection = Array.Empty<string>();
+        public Guid? ExternalRequestId;
+        public Guid? ExternalCreatedRequestId;
+        public string[]? PendingExternalSelection;
         public string Columns = "4,2.6,1.2,1.2";
         public string VisibleColumns = "Name,Modified,Type,Size";
     }
@@ -58,11 +65,15 @@ public sealed partial class FilePane
         PaneTabs.SelectedItem = tab;
         _settingTabSelection = false;
     }
+    private static string TabLocationTitle(string path) => path == RecyclePath ? UiText.Get("RecycleBin") :
+        PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) :
+        Path.GetFileName(path) is { Length: > 0 } name ? name : path;
+
     private void UpdateTabLocation(string path)
     {
         if (_switchingTabs || _activeTab?.Tag is not PaneTabState state) return;
         state.Path = path;
-        _activeTab.Header = Services.PortableLocation.IsPortable(path) ? Services.PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
+        _activeTab.Header = TabLocationTitle(path);
         ToolTipService.SetToolTip(_activeTab, path);
     }
     private void CaptureTabState()
@@ -71,16 +82,16 @@ public sealed partial class FilePane
         if (state.Read.Current is null) state.Path = SessionPath;
         if (state.Read.Current is null || ReferenceEquals(state.HistoryApplied, state.Read.Current))
             state.CommittedPath = _currentPath;
-        if (_scrollContentReady || IsRecycleBinOpen) state.Items = _directoryItems.ToArray();
-        var previous = _folderBeforeRecycleBin;
-        state.History = _history; state.Filter = previous?.Filter ?? FilterBox.Text;
-        state.View = _viewMode; state.Sort = previous?.Sort ?? _sortColumn; state.Descending = previous?.Descending ?? _sortDescending;
+        if (_scrollContentReady) state.Items = IsRecycleBinOpen ? _recycleItems.ToArray() : _directoryItems.ToArray();
+
+        state.History = _history; state.Filter = FilterBox.Text;
+        state.View = _viewMode; state.Sort = _sortColumn; state.Descending = _sortDescending;
         state.FilesOnly = FilesOnly; state.Hidden = ShowHidden; state.System = ShowSystem;
-        state.Selection = previous?.Selection ?? SelectedEntries().Select(item => item.FullPath).ToArray();
+        state.Selection = SelectedEntries().Select(item => item.FullPath).ToArray();
         CaptureFolderScroll(state);
-        state.Columns = previous?.Widths ?? ColumnWidthSettings;
-        state.VisibleColumns = previous?.Columns ?? VisibleColumnSettings;
-        state.DateGrouping = previous?.Group ?? GroupByCreated;
+        state.Columns = ColumnWidthSettings;
+        state.VisibleColumns = VisibleColumnSettings;
+        state.DateGrouping = GroupByCreated;
     }
     private Task<bool> SelectTabAsync(TabViewItem target)
     {
@@ -89,7 +100,6 @@ public sealed partial class FilePane
         if (_copyInProgress || _switchingTabs || _inlineEditor is not null)
         { TraceTab("switch-rejected", target, "reason=operation-or-editor"); if (_activeTab is not null) SetTabSelection(_activeTab); return Task.FromResult(false); }
         if (target.Tag is not PaneTabState next || next.Path.Length == 0) return Task.FromResult(false);
-        CloseRecycleBin();
         CaptureTabState();
         _switchingTabs = true;
         try
@@ -104,30 +114,38 @@ public sealed partial class FilePane
             _previews.Clear();
             _items.Clear(); _directoryItems.Clear(); UpdateDateGroups();
             _activeTab = target; _history = next.History;
+            _recycleItems = next.Path == RecyclePath ? next.Items ?? Array.Empty<FileItem>() : Array.Empty<FileItem>();
             _currentPath = next.CommittedPath.Length > 0 ? next.CommittedPath : next.Path;
             _pendingStartupPath = null;
             ConnectionStatus.Visibility = Visibility.Collapsed;
             RestoreNetworkButton.Visibility = Visibility.Collapsed;
             FilesOnly = next.FilesOnly; ShowHidden = next.Hidden; ShowSystem = next.System;
-            GroupByCreated = next.DateGrouping ?? DownloadDateGroups.IsDownloads(next.Path);
+            GroupByCreated = next.Path != RecyclePath && (next.DateGrouping ?? DownloadDateGroups.IsDownloads(next.Path));
             RestoreColumnWidths(next.Columns); RestoreVisibleColumns(next.VisibleColumns);
             FilterBox.Text = next.Filter;
             _sortColumn = next.Sort; _sortDescending = next.Descending;
+            UpdateSortHeaders();
             SetViewMode(next.View, persist: false);
-            if (next.Items is not null) _directoryItems.AddRange(next.Items);
+
+            if (next.Path != RecyclePath && next.Items is not null) _directoryItems.AddRange(next.Items);
             _selectionAfterRefresh = next.Selection;
             ApplySort();
             UpdateAddressCrumbs();
             PaneTitle.Text = target.Header?.ToString() ?? next.Path;
             SetTabSelection(target);
-            BackButton.IsEnabled = _history.BackTarget is not null;
-            ForwardButton.IsEnabled = _history.ForwardTarget is not null;
-            CurrentPathChanged?.Invoke(this, _currentPath);
+            BackButton.IsEnabled = !IsRecycleBinOpen && _history.BackTarget is not null;
+            ForwardButton.IsEnabled = !IsRecycleBinOpen && _history.ForwardTarget is not null;
+            CurrentPathChanged?.Invoke(this, CurrentPath);
         }
         finally { _switchingTabs = false; TraceTab("switch-visible", target); }
         if (next.Items is not null) RestoreFolderScroll(next);
         // Reuse an outstanding/completed request instead of enumerating again.
-        if (next.Items is null || (next.Read.Current is { } pendingRead &&
+        if (next.Path == RecyclePath)
+        {
+            LoadingIndicator.IsActive = false; LoadingIndicator.Visibility = Visibility.Collapsed;
+            _ = RunRecycleAsync();
+        }
+        else if (next.Items is null || (next.Read.Current is { } pendingRead &&
             (!pendingRead.Completion.IsCompletedSuccessfully || next.HistoryApplied != pendingRead)))
         {
             var kind = next.ResumeTransferredNavigation ? next.ReadKind : next.Read.Current is null ? NavigationKind.Refresh : next.ReadKind;
@@ -140,6 +158,7 @@ public sealed partial class FilePane
             WatchDirectory(_currentPath);
             // Show the cached list first; refresh after focus returns to pick up external changes.
             _watchDirty = true; _watchTimer.Start();
+            if (next.PendingExternalSelection is not null) ApplyOrReloadExternalSelection(next);
         }
         Activated?.Invoke(this, EventArgs.Empty);
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
@@ -154,12 +173,62 @@ public sealed partial class FilePane
     internal Task AddHomeTabAsync() =>
         AddTabAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    internal async Task AddTabAsync(string path, bool reset = false)
+    private static string TabLocationKey(string path)
     {
-        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || (reset ? !CanResetTabs : _currentPath.Length == 0)) return;
-        var state = new PaneTabState { Path = path, View = _viewMode, Sort = _sortColumn, Descending = _sortDescending,
-            FilesOnly = FilesOnly, Hidden = ShowHidden, System = ShowSystem, Columns = new Services.FolderViewSettings().ColumnWidths, VisibleColumns = VisibleColumnSettings, DateGrouping = GroupByCreated };
-        if (!Services.PortableLocation.IsPortable(path) && !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
+        // Lexical normalization only; no filesystem or network lookup.
+        if (path == RecyclePath || PortableLocation.IsPortable(path)) return path;
+        try { if (Path.IsPathFullyQualified(path)) path = Path.GetFullPath(path); }
+        catch (ArgumentException) { }
+        catch (NotSupportedException) { }
+        catch (PathTooLongException) { }
+        return Path.TrimEndingDirectorySeparator(path);
+    }
+
+    private static bool SameTabLocation(string first, string second) =>
+        string.Equals(TabLocationKey(first), TabLocationKey(second), StringComparison.OrdinalIgnoreCase);
+
+    internal Task<bool> OpenLocationTabAsync(string path, ExternalOpenRequest? external = null, CancellationToken cancellationToken = default) =>
+        AddTabAsync(TabLocationKey(path), external: external, cancellationToken: cancellationToken, reuseExisting: true);
+
+    private TabViewItem? FindLocationTab(string path) =>
+        _activeTab?.Tag is PaneTabState active && SameTabLocation(active.Path, path) ? _activeTab :
+            PaneTabs.TabItems.OfType<TabViewItem>().FirstOrDefault(tab =>
+                tab.Tag is PaneTabState state && !state.Closed && SameTabLocation(state.Path, path));
+
+    private async Task<bool> ReuseLocationTabAsync(TabViewItem tab, ExternalOpenRequest? external)
+    {
+        if (_copyInProgress || _switchingTabs || _inlineEditor is not null ||
+            tab.Tag is not PaneTabState owner || owner.Closed) return false;
+        // An existing tab belongs to the user, not to the incoming takeover.
+        owner.ExternalCreatedRequestId = null;
+        if (external is not null)
+        {
+            owner.ExternalRequestId = external.Id;
+            owner.PendingExternalSelection = null;
+        }
+        if (!await SelectTabAsync(tab)) return false;
+        if (external is not null && owner.Path != RecyclePath)
+        {
+            owner.PendingExternalSelection = external.Selection;
+            ApplyOrReloadExternalSelection(owner, verifyNetwork: true);
+        }
+        if (external is not null) AppLog.Write("activation", $"reuse-tab id={external.Id} pane={Name} path={owner.Path}");
+        return true;
+    }
+
+    private async Task<bool> AddTabAsync(string path, bool reset = false, ExternalOpenRequest? external = null, CancellationToken cancellationToken = default, bool reuseExisting = false)
+    {
+        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || (reset ? !CanResetTabs : _currentPath.Length == 0)) return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (reuseExisting && FindLocationTab(path) is { } existing) return await ReuseLocationTabAsync(existing, external);
+        var state = new PaneTabState { Path = path, View = _viewMode, Sort = IsRecycleBinOpen ? "Name" : _sortColumn, Descending = !IsRecycleBinOpen && _sortDescending,
+            FilesOnly = FilesOnly, Hidden = ShowHidden, System = ShowSystem, Columns = new Services.FolderViewSettings().ColumnWidths, VisibleColumns = IsRecycleBinOpen ? new FolderViewSettings().VisibleColumns : VisibleColumnSettings, DateGrouping = GroupByCreated };
+        if (path == RecyclePath)
+        {
+            state.Sort = "Deleted"; state.Descending = true; state.DateGrouping = false; state.FilesOnly = false;
+            state.VisibleColumns = "Name,OriginalLocation,Type,Size,Deleted";
+        }
+        else if (!Services.PortableLocation.IsPortable(path) && !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
         {
             int version = _navigationVersion;
             try
@@ -172,10 +241,15 @@ public sealed partial class FilePane
                 state.DateGrouping = saved.GroupByCreated ?? Services.DownloadDateGroups.IsDownloads(path);
             }
             catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("ViewLoadFailed"), UiText.ErrorMessage(ex.Message), ex); }
-            if (version != _navigationVersion || _copyInProgress || _switchingTabs || (reset && !CanResetTabs)) return;
+            if (version != _navigationVersion || _copyInProgress || _switchingTabs || (reset && !CanResetTabs)) return false;
         }
-        var tab = new TabViewItem { Header = Services.PortableLocation.IsPortable(path) ? Services.PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path, Tag = state };
-        ToolTipService.SetToolTip(tab, path);
+        cancellationToken.ThrowIfCancellationRequested();
+        // The settings read can yield to another open request. Check again before inserting.
+        if (reuseExisting && FindLocationTab(path) is { } opened) return await ReuseLocationTabAsync(opened, external);
+        state.ExternalRequestId = state.ExternalCreatedRequestId = external?.Id;
+        if (external?.Selection.Length > 0) state.PendingExternalSelection = external.Selection;
+        var tab = new TabViewItem { Header = TabLocationTitle(path), Tag = state };
+        ToolTipService.SetToolTip(tab, path == RecyclePath ? UiText.Get("RecycleBin") : path);
         ConfigureTabMenu(tab);
         var formerActive = _activeTab;
         var oldTabs = reset ? PaneTabs.TabItems.OfType<TabViewItem>().ToArray() : Array.Empty<TabViewItem>();
@@ -196,8 +270,56 @@ public sealed partial class FilePane
         finally { _resettingTabs = false; }
         UpdateTabCloseButtons();
         TabsChanged?.Invoke(this, EventArgs.Empty);
+        return PaneTabs.TabItems.Contains(tab);
     }
+    // A failed takeover must not leave a pending network tab to open after Explorer was restored.
+    // Only discard the tab created for this request, never a tab the user has navigated elsewhere.
+    internal async Task DiscardExternalOpenTabAsync(ExternalOpenRequest request)
+    {
+        if (request.Id is null) return;
+        var tab = PaneTabs.TabItems.OfType<TabViewItem>().FirstOrDefault(item =>
+            item.Tag is PaneTabState state && state.ExternalRequestId == request.Id &&
+            SameTabLocation(state.Path, request.Path));
+        if (tab?.Tag is not PaneTabState owner) return;
+        if (owner.ExternalCreatedRequestId != request.Id)
+        {
+            // A failed request must neither close a reused tab nor apply a late selection to it.
+            owner.ExternalRequestId = null;
+            owner.PendingExternalSelection = null;
+            return;
+        }
+        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || PaneTabs.TabItems.Count < 2) return;
+        if (ReferenceEquals(tab, _activeTab))
+        {
+            int index = PaneTabs.TabItems.IndexOf(tab);
+            if (!await SelectTabAsync((TabViewItem)PaneTabs.TabItems[index > 0 ? index - 1 : 1])) return;
+        }
+        owner.Closed = true;
+        owner.Read.Dispose();
+        PaneTabs.TabItems.Remove(tab);
+        UpdateTabCloseButtons();
+        TabsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal bool HasFailedExternalOpen(ExternalOpenRequest request) => request.Id is not null &&
+        PaneTabs.TabItems.OfType<TabViewItem>().Any(tab => tab.Tag is PaneTabState owner &&
+            owner.ExternalRequestId == request.Id && owner.Error is not null);
     internal Task CloseActiveTabAsync() => _activeTab is null ? Task.CompletedTask : CloseTabAsync(_activeTab);
+
+    internal Task SelectNumberedTabAsync(int index)
+    {
+        if (index == 8) index = PaneTabs.TabItems.Count - 1;
+        return index >= 0 && index < PaneTabs.TabItems.Count && PaneTabs.TabItems[index] is TabViewItem tab
+            ? SelectTabAsync(tab) : Task.CompletedTask;
+    }
+
+    internal Task SelectRelativeTabAsync(int offset)
+    {
+        int count = PaneTabs.TabItems.Count;
+        if (_activeTab is null || count < 2) return Task.CompletedTask;
+        int index = (PaneTabs.TabItems.IndexOf(_activeTab) + offset + count) % count;
+        return PaneTabs.TabItems[index] is TabViewItem tab ? SelectTabAsync(tab) : Task.CompletedTask;
+    }
     private async Task CloseTabAsync(TabViewItem tab)
     {
         if (_copyInProgress || _switchingTabs || _inlineEditor is not null || PaneTabs.TabItems.Count < 2) return;
@@ -214,7 +336,8 @@ public sealed partial class FilePane
     {
         if (tab.Tag is PaneTabState closed)
         {
-            closed.Closed = true; closed.Read.Dispose(); closed.HistoryApplied = null;
+            closed.ExternalCreatedRequestId = null;
+            closed.Closed = true; closed.RecycleGeneration++; closed.RecycleTask = null; closed.Read.Dispose(); closed.HistoryApplied = null;
             closed.Items = null; closed.CommittedPath = ""; _closedTabs.Push(closed);
         }
         PaneTabs.TabItems.Remove(tab);
@@ -243,12 +366,11 @@ public sealed partial class FilePane
         state.Closed = false;
         var restored = new TabViewItem
         {
-            Header = Services.PortableLocation.IsPortable(state.Path) ? Services.PortableDeviceService.DisplayName(state.Path)
-                : Path.GetFileName(state.Path) is { Length: > 0 } name ? name : state.Path,
+            Header = TabLocationTitle(state.Path),
             Tag = state,
         };
         ConfigureTabMenu(restored);
-        ToolTipService.SetToolTip(restored, state.Path);
+        ToolTipService.SetToolTip(restored, state.Path == RecyclePath ? UiText.Get("RecycleBin") : state.Path);
         PaneTabs.TabItems.Add(restored);
         if (await SelectTabAsync(restored)) _closedTabs.Pop();
         else
@@ -281,6 +403,10 @@ public sealed partial class FilePane
 
     private sealed record SavedTab(string Path, int View, string Sort, bool Descending, bool Hidden, bool System, bool FilesOnly, string Columns);
     private sealed record SavedTabs(SavedTab[] Tabs, int Active);
+    internal string[] FileDialogTabPaths() => PaneTabs.TabItems.OfType<TabViewItem>()
+        .Select(tab => ReferenceEquals(tab, _activeTab) ? SessionPath : (tab.Tag as PaneTabState)?.Path ?? "")
+        .Where(path => path.Length > 0 && path != RecyclePath).ToArray();
+
     internal string ExportTabs()
     {
         if (!_switchingTabs) CaptureTabState();
@@ -290,29 +416,39 @@ public sealed partial class FilePane
             return new SavedTab(state.Path.Length > 0 ? state.Path : SessionPath, state.View, state.Sort, state.Descending, state.Hidden, state.System, state.FilesOnly, new Services.FolderViewSettings().ColumnWidths);
         }).ToArray(), _activeTab is null ? 0 : PaneTabs.TabItems.IndexOf(_activeTab)));
     }
-    internal void RestoreTabs(string json)
+    internal async Task RestoreTabsAsync(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return;
+        TabViewItem? selectRecycle = null;
+        var initial = _activeTab!;
         try
         {
             var saved = System.Text.Json.JsonSerializer.Deserialize<SavedTabs>(json);
             if (saved is null || saved.Tabs is null || saved.Tabs.Length == 0 || saved.Active < 0 || saved.Active >= saved.Tabs.Length) return;
-            if (saved.Tabs.Any(t => t is null || string.IsNullOrWhiteSpace(t.Path) || (!Path.IsPathFullyQualified(t.Path) && !Services.PortableLocation.IsValid(t.Path)))) return;
+            if (saved.Tabs.Any(t => t is null || string.IsNullOrWhiteSpace(t.Path) ||
+                (t.Path != RecyclePath && !Path.IsPathFullyQualified(t.Path) && !PortableLocation.IsValid(t.Path)))) return;
             _settingTabSelection = true;
-            var active = _activeTab!;
             PaneTabs.TabItems.Clear();
             for (int i = 0; i < saved.Tabs.Length; i++)
             {
                 var item = saved.Tabs[i];
-                if (i == saved.Active) { PaneTabs.TabItems.Add(active); continue; }
-                var tab = new TabViewItem { Header = Services.PortableLocation.IsPortable(item.Path) ? Services.PortableDeviceService.DisplayName(item.Path) : Path.GetFileName(item.Path) is { Length: > 0 } name ? name : item.Path,
+                if (i == saved.Active && item.Path != RecyclePath) { PaneTabs.TabItems.Add(initial); continue; }
+                bool recycle = item.Path == RecyclePath;
+                var tab = new TabViewItem { Header = TabLocationTitle(item.Path),
                     Tag = new PaneTabState { Path = item.Path, View = item.View, Sort = item.Sort, Descending = item.Descending,
-                        Hidden = item.Hidden, System = item.System, FilesOnly = item.FilesOnly, Columns = new Services.FolderViewSettings().ColumnWidths } };
-                ConfigureTabMenu(tab); ToolTipService.SetToolTip(tab, item.Path); PaneTabs.TabItems.Add(tab);
+                        Hidden = item.Hidden, System = item.System, FilesOnly = item.FilesOnly, Columns = new FolderViewSettings().ColumnWidths,
+                        VisibleColumns = recycle ? "Name,OriginalLocation,Type,Size,Deleted" : new FolderViewSettings().VisibleColumns,
+                        DateGrouping = recycle ? false : null } };
+                ConfigureTabMenu(tab); ToolTipService.SetToolTip(tab, recycle ? UiText.Get("RecycleBin") : item.Path); PaneTabs.TabItems.Add(tab);
+                if (i == saved.Active) selectRecycle = tab;
             }
-            PaneTabs.SelectedItem = active; UpdateTabCloseButtons();
+            if (selectRecycle is null) PaneTabs.SelectedItem = initial;
+            else PaneTabs.SelectedItem = selectRecycle;
+            UpdateTabCloseButtons();
         }
         catch (System.Text.Json.JsonException) { /* Keep the initial tab if old session data is invalid. */ }
         finally { _settingTabSelection = false; }
+        if (selectRecycle is not null && await SelectTabAsync(selectRecycle) && initial.Tag is PaneTabState unused)
+        { unused.Closed = true; unused.Read.Dispose(); }
     }
 }

@@ -1,4 +1,4 @@
-﻿#include "FolderLauncher.cpp"
+#include "FolderLauncher.cpp"
 #include <sstream>
 #include <iostream>
 void Check(bool result) { if (!result) throw std::runtime_error("Self test failed"); }
@@ -36,12 +36,41 @@ int main() {
     restore.entries[0]={true,{REG_EXPAND_SZ,L"%SystemRoot%\\explorer.exe"},{0,L""}};
     restore.entries[1]={false,{0,L""},{0,L""}};
     put(rootKey,L"",L"open");
-    for(auto key: commands) { put(key,L"",restore.command); put(key,L"DelegateExecute",L""); }
+    for(size_t i=0;i<2;++i) { put(commands[i],L"",restore.command); put(commands[i],L"DelegateExecute",L""); }
     Check(Recover(restore)); Check(get(rootKey,L"")==L"prior-verb");
     Check(get(commands[0],L"")==L"%SystemRoot%\\explorer.exe");
     Check(Recover(restore)); // Idempotent, including previously absent values.
     put(rootKey,L"",L"other-default"); put(commands[0],L"",L"other-app"); put(commands[0],L"DelegateExecute",L"other-delegate");
     Check(Recover(restore)); Check(get(rootKey,L"")==L"other-default" && get(commands[0],L"")==L"other-app" && get(commands[0],L"DelegateExecute")==L"other-delegate");
+    // The four folder commands and Recycle Bin use the new recovery format; all keys stay in the fixture.
+    std::wstring testFolderOpen = testRoot + L"\\folder\\open\\command";
+    std::wstring testFolderExplore = testRoot + L"\\folder\\explore\\command";
+    commands[2] = testFolderOpen.c_str(); commands[3] = testFolderExplore.c_str();
+    std::wstring testRecycleOpen = testRoot + L"\\recycle\\open\\command";
+    commands[4] = testRecycleOpen.c_str();
+    std::stringstream modern;
+    number(modern,0x34525444); text(modern,L"Family"); text(modern,L"Family!App"); text(modern,L"C:\\DirTrail.FolderLauncher.exe");
+    number(modern,0); text(modern,L"");
+    for(int i=0;i<5;++i) {
+        number(modern,1); number(modern,1);
+        number(modern,REG_SZ); text(modern,L"previous-command"); number(modern,REG_SZ); text(modern,L"previous-delegate");
+    }
+    auto modernBytes=modern.str();
+    auto newState=Read(modern);
+    Check(newState.modern);
+    for(size_t i=0;i<5;++i) {
+        Check(newState.enabled[i]);
+        put(commands[i],L"",Expected(newState,i)); put(commands[i],L"DelegateExecute",L"");
+    }
+    Check(get(commands[4],L"") == Quote(newState.command) + L" --open \"shell:RecycleBinFolder\"");
+    Check(Recover(newState));
+    for(size_t i=0;i<5;++i)
+        Check(get(commands[i],L"")==L"previous-command" && get(commands[i],L"DelegateExecute")==L"previous-delegate");
+    Check(get(rootKey,L"")==L"other-default");
+    put(commands[4],L"",L"another-recycle-handler");
+    Check(Recover(newState)); Check(get(commands[4],L"")==L"another-recycle-handler");
+    std::istringstream extra(modernBytes+"x"); rejected=false;
+    try { Read(extra); } catch(const std::exception&) { rejected=true; } Check(rejected);
     Check(RegDeleteTreeW(HKEY_CURRENT_USER,testRoot.c_str())==ERROR_SUCCESS);
     std::cout << "PASS: argument quoting, recovery format, truncated/corrupt recovery rejection, restoration and foreign registration preservation.\n";
 }

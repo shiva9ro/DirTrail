@@ -30,11 +30,12 @@ public sealed partial class FilePane
             };
             menu.Items.Add(item);
         }
-        Add("MenuTab", () => AddTabAsync(path), !_copyInProgress);
+        Add("MenuTab", () => OpenLocationTabAsync(path), !_copyInProgress);
         Add("SidebarOpenOtherPane", () => { OtherPane?.NavigateTo(path); return Task.CompletedTask; }, OtherPane is not null);
         Add("MenuPath", () => CopyPathsAsync(false, entries));
         if (!portable)
             Add("SidebarOpenExplorer", () => {
+                ExplorerTakeover.AllowExplicitExplorerLaunch();
                 var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
                 start.ArgumentList.Add(path); Process.Start(start); return Task.CompletedTask;
             });
