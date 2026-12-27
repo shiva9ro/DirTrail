@@ -38,8 +38,8 @@ Encode the model path string as UTF-8, compute SHA-256, and format it as 64 uppe
 - `Settings.History.`: `Limit`, `LimitError`, `TrimConfirmation`
 - `Settings.UnsavedChanges`, `Settings.ResetConfirmation`
 
-- `Settings.WindowsIntegration.FileDialogNavigation`: contextual Ctrl+G integration toggle.
-- `FileDialogPicker.Query`, `FileDialogPicker.Results`, `FileDialogPicker.Status`: the temporary folder picker; query, results list and error status.
+- `Settings.WindowsIntegration.FileDialogAutoShow`: automatic folder picker toggle; Ctrl+G works regardless of this setting.
+- `FileDialogPicker.Root`, `FileDialogPicker.Query`, `FileDialogPicker.Results`, `FileDialogPicker.History`, `FileDialogPicker.Close`, `FileDialogPicker.Status`: unified picker; the Results list shows tabs until a query is entered, then all matching folders, including favorites. History is a separate list while the query is empty.
 
 For each confirmation dialog, append `.Confirm` or `.Cancel` to its ID to locate the primary or close button. See [SET-001–020](settings-autosave-tests.ja.md).
 

@@ -680,8 +680,9 @@ public sealed partial class MainWindow
             var menuResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var defaultResult = new TextBlock { TextWrapping = TextWrapping.Wrap };
 
-            var fileDialogNavigation = new ToggleSwitch { Header = UiText.Get("FileDialogNavigationSetting"), IsOn = _preferences.FileDialogNavigationEnabled };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(fileDialogNavigation, "Settings.WindowsIntegration.FileDialogNavigation");
+            var fileDialogAutoShow = new ToggleSwitch { Header = UiText.Get("FileDialogAutoShowSetting"),
+                IsOn = _preferences.FileDialogAutoShowEnabled };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(fileDialogAutoShow, "Settings.WindowsIntegration.FileDialogAutoShow");
             var fileDialogHotkeyState = new TextBlock { TextWrapping = TextWrapping.Wrap,
                 Text = _fileDialogHotkeyError is null ? UiText.Get("FileDialogNavigationHelp") : UiText.Format("FileDialogHotkeyFailed", _fileDialogHotkeyError) };
             bool refreshingIntegration = false, changingIntegration = false;
@@ -746,7 +747,8 @@ public sealed partial class MainWindow
             integrationPanel.Children.Add(new TextBlock { Text = UiText.Get(canRegisterFolders ? "RegistrationRestoreHelp" : "ExplorerTakeoverHelp"), TextWrapping = TextWrapping.Wrap });
             integrationPanel.Children.Add(defaultResult);
 
-            integrationPanel.Children.Add(fileDialogNavigation);
+            integrationPanel.Children.Add(fileDialogAutoShow);
+            integrationPanel.Children.Add(new TextBlock { Text = UiText.Get("FileDialogAutoShowHelp"), TextWrapping = TextWrapping.Wrap });
             integrationPanel.Children.Add(fileDialogHotkeyState);
             RefreshIntegration();
             var favoritesPanel = new StackPanel { Spacing = 12 };
@@ -920,7 +922,6 @@ public sealed partial class MainWindow
                 bool settingsWritten = false;
                 try
                 {
-                    if (previous.FileDialogNavigationEnabled != next.FileDialogNavigationEnabled) ApplyFileDialogHotkey(true);
                     if (previous.ExplorerTakeoverEnabled != next.ExplorerTakeoverEnabled) ApplyExplorerTakeover(true);
                     _lastSave = _preferencesStore.SaveAsync(next);
                     await _lastSave;
@@ -933,7 +934,6 @@ public sealed partial class MainWindow
                 {
                     bool changedDuringSave = !ReferenceEquals(_preferences, next);
                     _preferences = SettingsPreferenceUpdate.Rollback(_preferences, previous, next);
-                    if (previous.FileDialogNavigationEnabled != next.FileDialogNavigationEnabled) ApplyFileDialogHotkey(false);
                     if (previous.ExplorerTakeoverEnabled != next.ExplorerTakeoverEnabled) ApplyExplorerTakeover(false);
                     if (changedDuringSave || settingsWritten)
                     {
@@ -1059,8 +1059,7 @@ public sealed partial class MainWindow
                 return Path.GetFullPath(value);
             }
             Bind(language, generalPanel, generalPanel, p => p with { UiLanguage = language.SelectedIndex == 1 ? "ja" : language.SelectedIndex == 2 ? "en" : "" });
-            Bind(fileDialogNavigation, integrationPanel, integrationPanel, p => p with { FileDialogNavigationEnabled = fileDialogNavigation.IsOn },
-                after: () => { fileDialogHotkeyState.Text = UiText.Get("FileDialogNavigationHelp"); return Task.CompletedTask; });
+            Bind(fileDialogAutoShow, integrationPanel, integrationPanel, p => p with { FileDialogAutoShowEnabled = fileDialogAutoShow.IsOn });
             if (!canRegisterFolders)
                 Bind(setDefault, integrationPanel, integrationPanel, p => p with { ExplorerTakeoverEnabled = setDefault.IsOn });
             Bind(leaveRunning, generalPanel, generalPanel, p => p with { LeaveAppRunning = leaveRunning.IsOn });

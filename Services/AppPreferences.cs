@@ -11,7 +11,7 @@ internal sealed record AppPreferences
     public string UiLanguage { get; init; } = "";
     public int HomeFolders { get; init; } = 127;
     public bool LeaveAppRunning { get; init; } = true;
-    public bool FileDialogNavigationEnabled { get; init; }
+    public bool FileDialogAutoShowEnabled { get; init; }
     // Only profiles that cannot register with Windows use this local capture preference.
     public bool ExplorerTakeoverEnabled { get; init; }
     public bool RecordHistory { get; init; } = true;

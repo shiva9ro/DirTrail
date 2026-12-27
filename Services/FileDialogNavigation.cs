@@ -18,15 +18,7 @@ internal static class FileDialogNavigation
         public string Name => System.IO.Path.GetFileName(Path) is { Length: > 0 } name ? name : Path;
     }
 
-    internal static string? Normalize(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
-            path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) return null;
-        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
-        catch (ArgumentException) { return null; }
-        catch (NotSupportedException) { return null; }
-        catch (IOException) { return null; }
-    }
+    internal static string? Normalize(string? path) => FileDialogPathIdentity.Normalize(path);
 
     internal static Candidate[] Deduplicate(IEnumerable<Candidate> values)
     {
@@ -37,8 +29,7 @@ internal static class FileDialogNavigation
         return result.ToArray();
     }
 
-    internal static bool SamePath(string? a, string? b) => Normalize(a) is { } first && Normalize(b) is { } second &&
-        string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+    internal static bool SamePath(string? a, string? b) => FileDialogPathIdentity.SamePath(a, b);
 
     internal static Target? CaptureForeground()
     {
@@ -119,7 +110,9 @@ internal static class FileDialogNavigation
 
         IntPtr address = OpenAddress();
         Log("address-ready");
-        if (!SamePath(ReadEdit(address), destination))
+        string observed = ReadEdit(address);
+        var match = FileDialogPathIdentity.MatchObserved(observed, destination);
+        if (match == FileDialogPathIdentity.MatchKind.None)
         {
             Check();
             if (Focused(target) != address || !AddressReady(address)) throw new InvalidOperationException($"Address focus or writability changed. {AddressState(Focused(target))}");
@@ -132,10 +125,16 @@ internal static class FileDialogNavigation
             Log("navigation-requested");
             WaitFor(() => !IsAddressEdit(target.Window, Focused(target)), Check, "navigation completion");
             address = OpenAddress();
-            if (!SamePath(ReadEdit(address), destination)) throw new InvalidOperationException("Observed destination does not match the selected folder.");
+            observed = ReadEdit(address);
+            match = FileDialogPathIdentity.MatchObserved(observed, destination);
         }
         Check();
-        Log("destination-verified");
+        if (match == FileDialogPathIdentity.MatchKind.None)
+        {
+            Log($"destination-mismatch expected={destination} observed={observed}");
+            throw new InvalidOperationException("Observed destination does not match the selected folder.");
+        }
+        Log($"destination-verified match={match} expected={destination} observed={observed}");
         IntPtr after = FilenameEdit(target, Children(target.Window));
         if (after == IntPtr.Zero || !string.Equals(before, ReadEdit(after), StringComparison.Ordinal))
             throw new InvalidOperationException("File name changed during navigation.");

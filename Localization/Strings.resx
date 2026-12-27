@@ -1109,11 +1109,13 @@ Modified: {2}</value></data>
 
   <data name="IncompleteFolderRegistration" xml:space="preserve"><value>Folder registration is incomplete. Explorer takeover is stopped. Turn this off to restore the registration, then on again to register.</value></data>
   <data name="FolderCaptureUnavailable" xml:space="preserve"><value>Direct folder opening is registered, but Explorer takeover could not start.</value></data>
-  <data name="FileDialogNavigationSetting" xml:space="preserve"><value>File dialog folder picker</value></data>
-  <data name="FileDialogNavigationHelp" xml:space="preserve"><value>While DirTrail is running, press Ctrl+G in a standard Open or Save dialog to choose a folder. It is reserved only while a supported dialog is in the foreground.</value></data>
+  <data name="FileDialogNavigationHelp" xml:space="preserve"><value>Ctrl+G opens the same folder picker in supported Open or Save dialogs, even when automatic display is off.</value></data>
   <data name="FileDialogHotkeyFailed" xml:space="preserve"><value>Could not enable Ctrl+G integration: {0}</value></data>
   <data name="FileDialogPickerTitle" xml:space="preserve"><value>Move to folder - DirTrail</value></data>
-  <data name="FileDialogCurrent" xml:space="preserve"><value>Current folder</value></data>
+  <data name="FileDialogAutoShowSetting" xml:space="preserve"><value>Automatically show file dialog folder picker</value></data>
+  <data name="FileDialogAutoShowHelp" xml:space="preserve"><value>Show tabs and recent folders beside supported Open and Save dialogs without taking focus.</value></data>
+  <data name="FileDialogTabs" xml:space="preserve"><value>Tabs</value></data>
+  <data name="FileDialogFilter" xml:space="preserve"><value>Search tabs, history and favorites</value></data>
   <data name="FileDialogLeftTabs" xml:space="preserve"><value>Left tabs</value></data>
   <data name="FileDialogRightTabs" xml:space="preserve"><value>Right tabs</value></data>
   <data name="FileDialogFavorites" xml:space="preserve"><value>Favorites</value></data>

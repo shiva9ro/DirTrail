@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using DirTrail.Services;
@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using Windows.System;
 
@@ -21,24 +22,21 @@ public sealed partial class MainWindow
     private GlobalHotkey? _fileDialogHotkey;
     private string? _fileDialogHotkeyError;
     private Window? _fileDialogPicker;
-    private CancellationTokenSource? _fileDialogPickerCancellation;
-    private bool _fileDialogPreparing;
+    private IntPtr _fileDialogPickerHandle;
+    private FileDialogNavigation.Target? _fileDialogPickerTarget, _fileDialogDismissedTarget;
+    private Action? _activateFileDialogPicker;
+    private RectInt32 _fileDialogPickerBounds;
+    private bool _fileDialogPickerManual;
 
     private void ApplyFileDialogHotkey(bool throwOnError)
     {
-        if (!_preferences.FileDialogNavigationEnabled)
-        {
-            DisposeFileDialogIntegration();
-            _fileDialogHotkeyError = null;
-            return;
-        }
         if (_fileDialogHotkey is not null) return;
         try
         {
             _fileDialogHotkeyError = null;
             _fileDialogHotkey = new GlobalHotkey(WinRT.Interop.WindowNative.GetWindowHandle(this), DispatcherQueue,
-                target => _ = ShowFileDialogPickerAsync(target), error => _fileDialogHotkeyError = error);
-            UpdateFileDialogHotkeyAvailability();
+                target => OpenFileDialogPicker(target, true), error => _fileDialogHotkeyError = error,
+                UpdateFileDialogPicker, hwnd => hwnd != IntPtr.Zero && hwnd == _fileDialogPickerHandle);
             AppLog.Write("file-dialog", "foreground monitoring enabled for Ctrl+G");
         }
         catch (Exception ex)
@@ -49,235 +47,305 @@ public sealed partial class MainWindow
         }
     }
 
-    private void UpdateFileDialogHotkeyAvailability()
-        => _fileDialogHotkey?.SetSuspended(_fileDialogPreparing || _fileDialogPicker is not null);
-
     private void DisposeFileDialogIntegration()
     {
         _fileDialogHotkey?.Dispose();
         _fileDialogHotkey = null;
-        _fileDialogPickerCancellation?.Cancel();
-        _fileDialogPicker?.Close();
+        CloseFileDialogPicker();
     }
 
-    private FileDialogNavigation.Candidate[] FileDialogCandidates()
+    private void CloseFileDialogPicker()
     {
-        var values = new List<FileDialogNavigation.Candidate>();
-        void Add(string path, string group) => values.Add(new(path, UiText.Get(group)));
-        if (!ActivePane.IsRecycleBinOpen && !ActivePane.IsPortableLocation) Add(ActivePane.SessionPath, "FileDialogCurrent");
-        foreach (string path in LeftPane.FileDialogTabPaths()) Add(path, "FileDialogLeftTabs");
-        foreach (string path in RightPane.FileDialogTabPaths()) Add(path, "FileDialogRightTabs");
-        foreach (string path in SharedTree.FavoritePaths) Add(path, "FileDialogFavorites");
-        foreach (string path in SharedTree.HistoryPaths) Add(path, "FileDialogHistory");
-        return FileDialogNavigation.Deduplicate(values);
+        try { _fileDialogPicker?.Close(); }
+        catch (Exception ex) { AppLog.Write("file-dialog", "picker close failed", ex); }
     }
 
-    private async Task ShowFileDialogPickerAsync(FileDialogNavigation.Target target)
+    private void UpdateFileDialogPicker(FileDialogNavigation.Target? target)
     {
-        if (!_sessionReady || _closing || _endingSession || !_preferences.FileDialogNavigationEnabled ||
-            _fileDialogPreparing || _fileDialogPicker is not null) return;
-        _fileDialogPreparing = true;
-        UpdateFileDialogHotkeyAvailability();
-        Guid request = Guid.NewGuid();
+        if (target is null)
+        {
+            _fileDialogDismissedTarget = null;
+            CloseFileDialogPicker();
+            return;
+        }
+        if (!_sessionReady || _closing || _endingSession) { CloseFileDialogPicker(); return; }
+        if (_fileDialogPickerTarget == target && _fileDialogPicker is { } window)
+        {
+            if (!FileDialogNavigation.IsForeground(target)) return; // The picker itself is foreground.
+            if (!_preferences.FileDialogAutoShowEnabled && !_fileDialogPickerManual) { CloseFileDialogPicker(); return; }
+            if (TryGetFileDialogPickerBounds(target, false, out var bounds))
+            {
+                if (!_fileDialogPickerBounds.Equals(bounds)) { window.AppWindow.MoveAndResize(bounds); _fileDialogPickerBounds = bounds; }
+            }
+            else if (!_fileDialogPickerManual) CloseFileDialogPicker();
+            return;
+        }
+        if (_preferences.FileDialogAutoShowEnabled && _fileDialogDismissedTarget != target)
+            OpenFileDialogPicker(target, false);
+    }
+
+    private sealed record FileDialogRow(string Path, string Group, bool Current = false)
+    {
+        public string Name => System.IO.Path.GetFileName(Path) is { Length: > 0 } name ? name : Path;
+        public string Label => Current ? "✓ " + Group : Group;
+        public SolidColorBrush IconBrush => Views.IconPalette.Brush(Path.StartsWith(@"\\", StringComparison.Ordinal) ? 0x65D5D0u : 0x80B7FFu);
+        public SolidColorBrush? CurrentBackground => Current ? Views.IconPalette.Brush(0x142A3Bu) : null;
+        public SolidColorBrush? CurrentAccent => Current ? Views.IconPalette.Brush(0x3791E1u) : null;
+    }
+
+    private (FileDialogRow[] Tabs, FileDialogRow[] History, FileDialogRow[] All) FileDialogRows()
+    {
+        FileDialogRow[] Rows(System.Collections.Generic.IEnumerable<string> paths, string group, bool activePane = false)
+            => FileDialogNavigation.Deduplicate(paths.Select(path => new FileDialogNavigation.Candidate(path, UiText.Get(group))))
+                .Select(item => new FileDialogRow(item.Path, item.Group, activePane && FileDialogNavigation.SamePath(item.Path, ActivePane.SessionPath))).ToArray();
+        // Preserve a tab in each pane even when both panes open the same folder.
+        var tabs = Rows(LeftPane.FileDialogTabPaths(), "FileDialogLeftTabs", ReferenceEquals(ActivePane, LeftPane))
+            .Concat(Rows(RightPane.FileDialogTabPaths(), "FileDialogRightTabs", ReferenceEquals(ActivePane, RightPane))).ToArray();
+        var paths = new System.Collections.Generic.HashSet<string>(tabs.Select(item => item.Path), StringComparer.OrdinalIgnoreCase);
+        var history = Rows(SharedTree.HistoryPaths, "FileDialogHistory").Where(item => paths.Add(item.Path)).ToArray();
+        var favorites = Rows(SharedTree.FavoritePaths, "FileDialogFavorites").Where(item => paths.Add(item.Path));
+        var all = tabs.GroupBy(item => item.Path, StringComparer.OrdinalIgnoreCase).Select(group => group.FirstOrDefault(item => item.Current) ?? group.First())
+            .Concat(history).Concat(favorites).ToArray();
+        return (tabs, history, all);
+    }
+
+    private void OpenFileDialogPicker(FileDialogNavigation.Target target, bool manual)
+    {
+        if (!_sessionReady || _closing || _endingSession || !FileDialogNavigation.IsForeground(target)) return;
+        if (_fileDialogPickerTarget == target && _fileDialogPicker is not null)
+        {
+            if (manual) { _fileDialogPickerManual = true; _activateFileDialogPicker?.Invoke(); }
+            return;
+        }
+        if (!TryGetFileDialogPickerBounds(target, manual, out var bounds)) return;
+        if (_fileDialogPicker is not null) CloseFileDialogPicker();
+        var request = Guid.NewGuid();
         try
         {
-            // Only the original foreground dialog may trigger a picker. The UIA
-            // query is on a worker because an external provider can be slow.
-            if (!FileDialogNavigation.IsForeground(target)) return;
-            if (!await Task.Run(() => FileDialogNavigation.IsSupported(target)).WaitAsync(TimeSpan.FromSeconds(5)))
-            { AppLog.Write("file-dialog", $"request={request:N} unsupported dialog pid={target.Process}"); return; }
-            if (!FileDialogNavigation.IsForeground(target) || _closing || !_preferences.FileDialogNavigationEnabled) return;
-            AppLog.Write("file-dialog", $"request={request:N} stage=picker-open target=0x{target.Window.ToInt64():X} pid={target.Process}");
             var window = new Window { Title = UiText.Get("FileDialogPickerTitle") };
             _fileDialogPicker = window;
+            _fileDialogPickerTarget = target;
+            _fileDialogPickerManual = manual;
+            _fileDialogPickerBounds = bounds;
             var cancellation = new CancellationTokenSource();
-            _fileDialogPickerCancellation = cancellation;
-            CancellationToken token = cancellation.Token;
-            bool busy = false, closed = false, activated = false, finishing = false;
+            var token = cancellation.Token;
+            bool closed = false, busy = false, focusRequested = manual;
+            var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+            _fileDialogPickerHandle = handle;
             window.Closed += (_, _) =>
             {
                 closed = true;
-                AppLog.Write("file-dialog", $"request={request:N} picker closed activated={activated} busy={busy} finishing={finishing}");
                 cancellation.Cancel(); cancellation.Dispose();
-                if (ReferenceEquals(_fileDialogPicker, window)) { _fileDialogPicker = null; _fileDialogPickerCancellation = null; }
-                UpdateFileDialogHotkeyAvailability();
+                if (ReferenceEquals(_fileDialogPicker, window))
+                {
+                    _fileDialogPicker = null; _fileDialogPickerHandle = IntPtr.Zero;
+                    _fileDialogPickerTarget = null; _activateFileDialogPicker = null;
+                }
+                AppLog.Write("file-dialog", $"request={request:N} picker closed busy={busy}");
             };
-            var query = new TextBox { PlaceholderText = UiText.Get("LocationFilter") };
+
+            var query = new TextBox { PlaceholderText = UiText.Get("FileDialogFilter") };
             AutomationProperties.SetAutomationId(query, "FileDialogPicker.Query");
-            var list = new ListView { SelectionMode = ListViewSelectionMode.Single };
-            AutomationProperties.SetAutomationId(list, "FileDialogPicker.Results");
-            list.ItemContainerStyle = new Style(typeof(ListViewItem));
-            list.ItemContainerStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-            list.ItemTemplate = (DataTemplate)XamlReader.Load("""
+            var close = new Button { Content = new SymbolIcon(Symbol.Cancel), VerticalAlignment = VerticalAlignment.Stretch, IsTabStop = false };
+            AutomationProperties.SetAutomationId(close, "FileDialogPicker.Close");
+            AutomationProperties.SetName(close, UiText.Get("Close"));
+            var header = new Grid { ColumnSpacing = 6 };
+            header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            header.Children.Add(query); Grid.SetColumn(close, 1); header.Children.Add(close);
+
+            const double rowHeight = 36, visibleRows = 6;
+            var template = (DataTemplate)XamlReader.Load("""
                 <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-                  <Grid ColumnSpacing="10" Padding="0,4">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Text="{Binding Path}" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding Group}" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
-                  </Grid>
+                  <Border Background="{Binding CurrentBackground}" BorderBrush="{Binding CurrentAccent}" BorderThickness="3,0,0,0" CornerRadius="4" ToolTipService.ToolTip="{Binding Path}">
+                    <Grid ColumnSpacing="6" Padding="4,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <FontIcon Glyph="&#xE8B7;" Foreground="{Binding IconBrush}" FontSize="16" VerticalAlignment="Center"/>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="14"/>
+                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
                 </DataTemplate>
                 """);
+            ListView MakeList(string id)
+            {
+                var list = new ListView { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true, MaxHeight = rowHeight * visibleRows, ItemTemplate = template };
+                AutomationProperties.SetAutomationId(list, id);
+                list.ItemContainerStyle = new Style(typeof(ListViewItem));
+                list.ItemContainerStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+                list.ItemContainerStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Stretch));
+                list.ItemContainerStyle.Setters.Add(new Setter(FrameworkElement.HeightProperty, rowHeight));
+                list.ItemContainerStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, rowHeight));
+                list.ItemContainerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 0, 4, 0)));
+                ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+                return list;
+            }
+            var tabs = MakeList("FileDialogPicker.Results");
+            var history = MakeList("FileDialogPicker.History");
+            var tabsTitle = new TextBlock { Text = UiText.Get("FileDialogTabs") };
+            var historyTitle = new TextBlock { Text = UiText.Get("FileDialogHistory") };
+            Grid MakeColumn(TextBlock title, ListView list)
+            {
+                var panel = new Grid { RowSpacing = 2 };
+                panel.RowDefinitions.Add(new() { Height = GridLength.Auto });
+                panel.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+                panel.Children.Add(title); Grid.SetRow(list, 1); panel.Children.Add(list);
+                return panel;
+            }
+            var tabsPanel = MakeColumn(tabsTitle, tabs);
+            var historyPanel = MakeColumn(historyTitle, history);
+            var columns = new Grid { ColumnSpacing = 8 };
+            columns.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            columns.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            columns.Children.Add(tabsPanel); Grid.SetColumn(historyPanel, 1); columns.Children.Add(historyPanel);
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
             AutomationProperties.SetAutomationId(status, "FileDialogPicker.Status");
-            var root = new Grid { Padding = new Thickness(12), RowSpacing = 8, RequestedTheme = ElementTheme.Dark,
+            var root = new Grid { Padding = new Thickness(8), RowSpacing = 4, RequestedTheme = ElementTheme.Dark,
                 Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DirTrailCanvasBackground"] };
             root.RowDefinitions.Add(new() { Height = GridLength.Auto });
             root.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            root.Children.Add(query); Grid.SetRow(list, 1); root.Children.Add(list); Grid.SetRow(status, 2); root.Children.Add(status);
+            root.Children.Add(header); Grid.SetRow(columns, 1); root.Children.Add(columns); Grid.SetRow(status, 2); root.Children.Add(status);
+            AutomationProperties.SetAutomationId(root, "FileDialogPicker.Root");
             window.Content = root;
-            window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "DirTrail.ico"));
             window.AppWindow.IsShownInSwitchers = false;
             if (window.AppWindow.Presenter is OverlappedPresenter presenter)
             {
-                presenter.IsMaximizable = false;
-                presenter.IsMinimizable = false;
-                // Even if Windows denies foreground activation, the user can
-                // click this temporary picker above the original file dialog.
+                presenter.SetBorderAndTitleBar(false, false);
+                presenter.IsResizable = presenter.IsMinimizable = presenter.IsMaximizable = false;
                 presenter.IsAlwaysOnTop = true;
             }
-            var monitor = DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(target.Window), DisplayAreaFallback.Primary).WorkArea;
-            double scale = Math.Max(1, GetPickerDpi(target.Window) / 96.0);
-            int width = Math.Min(monitor.Width, (int)(560 * scale)), height = Math.Min(monitor.Height, (int)(480 * scale));
-            window.AppWindow.MoveAndResize(new RectInt32(monitor.X + (monitor.Width - width) / 2, monitor.Y + (monitor.Height - height) / 2, width, height));
-            IntPtr pickerHandle = WinRT.Interop.WindowNative.GetWindowHandle(window);
-            var candidates = FileDialogCandidates();
+            window.AppWindow.MoveAndResize(bounds);
+            var rows = FileDialogRows();
+            ListView selectedList = tabs;
 
-            void Filter()
+            void Filter(bool preserveSelection = false)
             {
-                string? selected = (list.SelectedItem as FileDialogNavigation.Candidate)?.Path;
-                var matches = candidates.Where(item => FileSearch.MatchesLocation(item.Path, query.Text)).Take(100).ToArray();
-                list.ItemsSource = matches;
-                int index = Array.FindIndex(matches, item => string.Equals(item.Path, selected, StringComparison.OrdinalIgnoreCase));
-                list.SelectedIndex = index >= 0 ? index : matches.Length == 0 ? -1 : 0;
+                var previousList = selectedList;
+                var previous = preserveSelection ? selectedList.SelectedItem as FileDialogRow : null;
+                bool search = !string.IsNullOrWhiteSpace(query.Text);
+                tabsTitle.Visibility = search ? Visibility.Collapsed : Visibility.Visible;
+                historyPanel.Visibility = search ? Visibility.Collapsed : Visibility.Visible;
+                Grid.SetColumnSpan(tabsPanel, search ? 2 : 1);
+                tabs.ItemsSource = search ? rows.All.Where(item => FileSearch.MatchesLocation(item.Path, query.Text)).Take(100).ToArray() : rows.Tabs;
+                history.ItemsSource = rows.History;
+                tabs.SelectedIndex = -1; history.SelectedIndex = -1;
+                selectedList = search || tabs.Items.Count > 0 ? tabs : history;
+                if (previous is not null && (!search || previousList == tabs))
+                {
+                    var match = previousList.Items.OfType<FileDialogRow>().FirstOrDefault(item => item.Path == previous.Path && item.Group == previous.Group);
+                    if (match is not null) { selectedList = previousList; previousList.SelectedItem = match; return; }
+                }
+                if ((search || focusRequested || GetForegroundWindow() == handle) && selectedList.Items.Count > 0) selectedList.SelectedIndex = 0;
             }
-            void ShowError(string text)
+            void Dismiss()
             {
                 if (closed) return;
-                status.Text = text;
-                status.Visibility = Visibility.Visible;
-            }
-            void CancelPicker()
-            {
-                if (closed || finishing) return;
-                finishing = true;
+                _fileDialogDismissedTarget = target;
                 cancellation.Cancel();
-                if (FileDialogNavigation.GetForegroundWindow() == pickerHandle) FileDialogNavigation.RestoreForeground(target);
+                if (GetForegroundWindow() == handle) FileDialogNavigation.RestoreForeground(target);
                 window.Close();
             }
-            async Task ConfirmAsync()
+            async Task ConfirmAsync(FileDialogRow? selected)
             {
-                if (busy || closed || list.SelectedItem is not FileDialogNavigation.Candidate selected) return;
-                busy = true; query.IsEnabled = list.IsEnabled = false;
+                if (busy || closed || selected is null) return;
+                if (GetForegroundWindow() != handle && !FileDialogNavigation.IsForeground(target)) return;
+                busy = true; query.IsEnabled = tabs.IsEnabled = history.IsEnabled = false;
                 status.Visibility = Visibility.Collapsed;
+                var transfer = Guid.NewGuid();
+                AppLog.Write("file-dialog", $"request={transfer:N} stage=picker-transfer pickerRequest={request:N} group={selected.Group} destination={selected.Path}");
                 try
                 {
                     if (!await Task.Run(() => Directory.Exists(selected.Path)).WaitAsync(TimeSpan.FromSeconds(8), token))
                         throw new DirectoryNotFoundException(selected.Path);
                     token.ThrowIfCancellationRequested();
-                    if (FileDialogNavigation.GetForegroundWindow() != pickerHandle || !FileDialogNavigation.RestoreForeground(target))
+                    if (!FileDialogNavigation.IsForeground(target) && (GetForegroundWindow() != handle || !FileDialogNavigation.RestoreForeground(target)))
                         throw new InvalidOperationException(UiText.Get("FileDialogFocusFailed"));
-                    await Task.Run(() => FileDialogNavigation.Transfer(target, selected.Path, token, request), token);
-                    if (!closed) { finishing = true; window.Close(); }
+                    await Task.Run(() => FileDialogNavigation.Transfer(target, selected.Path, token, transfer), token);
+                    if (!closed) Dismiss();
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
                 {
-                    AppLog.Write("file-dialog", $"request={request:N} transfer failed", ex);
+                    AppLog.Write("file-dialog", $"request={transfer:N} transfer failed", ex);
                     if (!closed)
                     {
-                        ShowError(UiText.Get("FileDialogTransferFailed") + " " + UiText.ErrorMessage(ex.Message));
-                        // Only reclaim focus from the original dialog, never another app.
-                        if (FileDialogNavigation.IsForeground(target))
-                        {
-                            window.Activate();
-                            bool requested = SetForegroundWindow(pickerHandle);
-                            AppLog.Write("file-dialog", $"request={request:N} picker retry foreground requested={requested} actual=0x{GetForegroundWindow().ToInt64():X}");
-                        }
-                        else if (FileDialogNavigation.GetForegroundWindow() != pickerHandle) CancelPicker();
+                        status.Text = UiText.Get("FileDialogTransferFailed") + " " + UiText.ErrorMessage(ex.Message);
+                        status.Visibility = Visibility.Visible;
                     }
                 }
                 finally
                 {
                     busy = false;
-                    if (!closed && !finishing)
-                    {
-                        query.IsEnabled = list.IsEnabled = true;
-                        if (FileDialogNavigation.GetForegroundWindow() == pickerHandle) query.Focus(FocusState.Programmatic);
-                    }
+                    if (!closed) query.IsEnabled = tabs.IsEnabled = history.IsEnabled = true;
                 }
             }
+            void ActivatePicker()
+            {
+                if (closed || busy) return;
+                focusRequested = true;
+                if (selectedList.SelectedIndex < 0 && selectedList.Items.Count > 0) selectedList.SelectedIndex = 0;
+                window.Activate();
+                bool requested = SetForegroundWindow(handle);
+                FocusQueryIfRequested();
+                AppLog.Write("file-dialog", $"request={request:N} picker foreground requested={requested} actual=0x{GetForegroundWindow().ToInt64():X}");
+            }
+            void FocusQueryIfRequested()
+            {
+                if (focusRequested && GetForegroundWindow() == handle && query.Focus(FocusState.Programmatic)) focusRequested = false;
+            }
+            _activateFileDialogPicker = ActivatePicker;
             query.TextChanged += (_, _) => Filter();
+            tabs.SelectionChanged += (_, _) => { if (tabs.SelectedItem is not null) selectedList = tabs; };
+            history.SelectionChanged += (_, _) => { if (history.SelectedItem is not null) selectedList = history; };
+            tabs.ItemClick += async (_, args) => await ConfirmAsync(args.ClickedItem as FileDialogRow);
+            history.ItemClick += async (_, args) => await ConfirmAsync(args.ClickedItem as FileDialogRow);
+            close.Click += (_, _) => Dismiss();
             root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(async (_, args) =>
             {
-                if (args.Key == VirtualKey.Escape) { args.Handled = true; CancelPicker(); }
-                else if (args.Key == VirtualKey.Enter) { args.Handled = true; await ConfirmAsync(); }
+                if (args.Key == VirtualKey.Escape) { args.Handled = true; Dismiss(); }
+                else if (args.Key == VirtualKey.Enter) { args.Handled = true; await ConfirmAsync(selectedList.SelectedItem as FileDialogRow); }
                 else if (!busy && query.FocusState != FocusState.Unfocused && args.Key is VirtualKey.Up or VirtualKey.Down)
                 {
                     args.Handled = true;
-                    if (list.Items.Count == 0) return;
-                    list.SelectedIndex = Math.Clamp(list.SelectedIndex + (args.Key == VirtualKey.Up ? -1 : 1), 0, list.Items.Count - 1);
-                    if (list.SelectedItem is { } item) list.ScrollIntoView(item);
+                    if (selectedList.Items.Count == 0) return;
+                    selectedList.SelectedIndex = Math.Clamp(selectedList.SelectedIndex + (args.Key == VirtualKey.Up ? -1 : 1), 0, selectedList.Items.Count - 1);
+                    if (selectedList.SelectedItem is { } item) selectedList.ScrollIntoView(item);
+                }
+                else if (!busy && query.FocusState != FocusState.Unfocused && string.IsNullOrEmpty(query.Text) && args.Key is VirtualKey.Left or VirtualKey.Right)
+                {
+                    var next = args.Key == VirtualKey.Left ? tabs : history;
+                    if (next.Items.Count == 0) return;
+                    args.Handled = true;
+                    selectedList.SelectedIndex = -1; selectedList = next; next.SelectedIndex = 0;
                 }
             }), true);
-            list.DoubleTapped += async (_, args) =>
-            {
-                for (DependencyObject? node = args.OriginalSource as DependencyObject; node is not null && node != list;
-                    node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
-                    if (node is ListViewItem) { await ConfirmAsync(); break; }
-            };
-            root.Loaded += (_, _) => query.Focus(FocusState.Programmatic);
-            window.Activated += (_, args) =>
-            {
-                IntPtr foreground = GetForegroundWindow();
-                AppLog.Write("file-dialog", $"request={request:N} picker activation state={args.WindowActivationState} picker=0x{pickerHandle.ToInt64():X} foreground=0x{foreground.ToInt64():X} confirmed={activated}");
-                if (args.WindowActivationState != WindowActivationState.Deactivated)
-                {
-                    // WinUI activation notifications alone do not prove the
-                    // native HWND became foreground. Only dismiss on focus
-                    // loss after a real, confirmed activation.
-                    if (foreground == pickerHandle && !activated)
-                    {
-                        activated = true;
-                        query.Focus(FocusState.Programmatic);
-                    }
-                }
-                else if (activated && foreground != pickerHandle && !busy && !finishing)
-                {
-                    AppLog.Write("file-dialog", $"request={request:N} picker dismissed after confirmed foreground loss");
-                    finishing = true; window.Close();
-                }
-            };
+            root.Loaded += (_, _) => FocusQueryIfRequested();
+            window.Activated += (_, _) => FocusQueryIfRequested();
             Filter();
-            window.Activate();
-            bool foregroundRequested = SetForegroundWindow(pickerHandle);
-            AppLog.Write("file-dialog", $"request={request:N} picker foreground requested={foregroundRequested} picker=0x{pickerHandle.ToInt64():X} actual=0x{GetForegroundWindow().ToInt64():X}");
-            // Observe delayed activation for diagnostics, not as a deadline
-            // for destroying the window. A denied request leaves it clickable.
-            var activation = System.Diagnostics.Stopwatch.StartNew();
-            while (!closed && FileDialogNavigation.GetForegroundWindow() != pickerHandle && activation.ElapsedMilliseconds < 1000)
-                await Task.Delay(50);
-            if (closed) return;
-            IntPtr actualForeground = GetForegroundWindow();
-            if (actualForeground == pickerHandle)
+            if (!FileDialogNavigation.IsForeground(target)) { window.Close(); return; }
+            if (manual) ActivatePicker();
+            else
             {
-                activated = true;
-                query.Focus(FocusState.Programmatic);
+                window.AppWindow.Show(false);
+                if (GetForegroundWindow() == handle)
+                {
+                    FileDialogNavigation.RestoreForeground(target);
+                    throw new InvalidOperationException("File dialog picker unexpectedly activated.");
+                }
             }
-            AppLog.Write("file-dialog", $"request={request:N} picker foreground confirmed={actualForeground == pickerHandle} actual=0x{actualForeground.ToInt64():X} elapsedMs={activation.ElapsedMilliseconds}; keeping picker open");
-            // HistoryPaths already includes zoxide. Refresh it only on demand,
-            // without delaying initial display or replacing the current selection.
-            if (_preferences.ZoxideEnabled)
+            AppLog.Write("file-dialog", $"request={request:N} stage=picker-open target=0x{target.Window.ToInt64():X} picker=0x{handle.ToInt64():X} manual={manual}");
+            if (manual && _preferences.ZoxideEnabled)
             {
                 async Task RefreshAsync()
                 {
                     try
                     {
                         await RefreshZoxideHistoryAsync();
-                        if (!closed && !busy) { candidates = FileDialogCandidates(); Filter(); }
+                        if (!closed && !busy) { rows = FileDialogRows(); Filter(true); }
                     }
                     catch (Exception ex) { AppLog.Write("file-dialog", "picker history refresh failed", ex); }
                 }
@@ -286,13 +354,48 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
+            _fileDialogDismissedTarget = target;
             AppLog.Write("file-dialog", $"request={request:N} picker failed", ex);
-            _fileDialogPicker?.Close();
-            _fileDialogPicker = null; _fileDialogPickerCancellation = null;
+            CloseFileDialogPicker();
         }
-        finally { _fileDialogPreparing = false; UpdateFileDialogHotkeyAvailability(); }
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetDpiForWindow")]
+    private static bool TryGetFileDialogPickerBounds(FileDialogNavigation.Target target, bool manual, out RectInt32 bounds)
+    {
+        bounds = default;
+        if (!GetFileDialogPickerRect(target.Window, out var rect)) return false;
+        var area = DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(target.Window), DisplayAreaFallback.Primary).WorkArea;
+        double scale = Math.Max(1, GetPickerDpi(target.Window) / 96.0);
+        int width = Math.Min(area.Width, (int)Math.Ceiling(560 * scale)), height = Math.Min(area.Height, (int)Math.Ceiling(300 * scale)), gap = (int)Math.Ceiling(4 * scale);
+        int x = Math.Clamp(rect.Left, area.X, area.X + area.Width - width), y;
+        if (rect.Bottom + gap + height <= area.Y + area.Height) y = Math.Max(area.Y, rect.Bottom + gap);
+        else if (rect.Top - gap - height >= area.Y) y = Math.Min(area.Y + area.Height - height, rect.Top - gap - height);
+        else
+        {
+            y = Math.Clamp(rect.Top, area.Y, area.Y + area.Height - height);
+            if (rect.Right + gap + width <= area.X + area.Width) x = Math.Max(area.X, rect.Right + gap);
+            else if (rect.Left - gap - width >= area.X) x = Math.Min(area.X + area.Width - width, rect.Left - gap - width);
+            else
+            {
+                int below = area.Y + area.Height - Math.Max(area.Y, rect.Bottom + gap);
+                int above = Math.Min(area.Y + area.Height, rect.Top - gap) - area.Y;
+                if (Math.Max(above, below) >= (int)Math.Ceiling(160 * scale))
+                {
+                    height = Math.Min(height, Math.Max(above, below));
+                    y = below >= above ? Math.Max(area.Y, rect.Bottom + gap) : Math.Min(area.Y + area.Height, rect.Top - gap) - height;
+                }
+                else if (manual) { x = area.X + (area.Width - width) / 2; y = area.Y + (area.Height - height) / 2; }
+                else return false;
+            }
+        }
+        bounds = new RectInt32(x, y, width, height);
+        return true;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileDialogPickerRect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", EntryPoint = "GetWindowRect")]
+    private static extern bool GetFileDialogPickerRect(IntPtr hwnd, out FileDialogPickerRect rect);
+    [DllImport("user32.dll", EntryPoint = "GetDpiForWindow")]
     private static extern uint GetPickerDpi(IntPtr window);
 }

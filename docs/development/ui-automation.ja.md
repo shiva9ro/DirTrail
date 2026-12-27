@@ -38,8 +38,8 @@
 - `Settings.History.`: `Limit`, `LimitError`, `TrimConfirmation`
 - `Settings.UnsavedChanges`, `Settings.ResetConfirmation`
 
-- `Settings.WindowsIntegration.FileDialogNavigation`：ファイルダイアログでのみ有効なCtrl+G連携トグル。
-- `FileDialogPicker.Query`、`FileDialogPicker.Results`、`FileDialogPicker.Status`：一時フォルダー選択画面の検索欄、結果一覧、エラー表示。
+- `Settings.WindowsIntegration.FileDialogAutoShow`：補助画面の自動表示トグル。Ctrl+Gは設定にかかわらず利用できます。
+- `FileDialogPicker.Root`、`FileDialogPicker.Query`、`FileDialogPicker.Results`、`FileDialogPicker.History`、`FileDialogPicker.Close`、`FileDialogPicker.Status`：統一補助画面。検索欄が空の場合はResultsにタブ、Historyに履歴を表示し、検索時はお気に入りを含む全候補をResultsに表示します。
 
 各確認ダイアログの主ボタンと閉じるボタンには、ダイアログのIDに `.Confirm` または `.Cancel` を付けます。[SET-001〜020の試験仕様](settings-autosave-tests.ja.md)を参照してください。
 

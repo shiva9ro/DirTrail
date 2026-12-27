@@ -8,6 +8,8 @@ param(
     [switch]$RunInteractive,
     [switch]$InspectOnly,
     [switch]$UseDirTrailPicker,
+    [Alias('UseDirTrailBar')][switch]$UseDirTrailAutoPicker,
+    [ValidateSet('Tabs','History')][string]$PickerColumn = 'Tabs',
     [switch]$CancelPicker,
     [long]$DialogHandle,
     [int]$DialogProcessId,
@@ -26,6 +28,7 @@ if (!$RunInteractive -or !$IsWindows -or ![Environment]::UserInteractive -or
 }
 if ($MarkerFolder -and !$TargetPath) { throw '-MarkerFolder requires -TargetPath.' }
 if ($UseDirTrailPicker -and (!$TargetPath -or $InspectOnly)) { throw '-UseDirTrailPicker requires -TargetPath and a navigation test.' }
+if ($UseDirTrailAutoPicker -and (!$TargetPath -or $InspectOnly -or $UseDirTrailPicker -or !$DirTrailProcessId)) { throw '-UseDirTrailAutoPicker requires -TargetPath and -DirTrailProcessId, without -UseDirTrailPicker or -InspectOnly.' }
 
 if ($CancelPicker -and !$UseDirTrailPicker) { throw '-CancelPicker requires -UseDirTrailPicker.' }
 if (($DialogHandle -ne 0) -ne ($DialogProcessId -ne 0)) { throw 'Specify both DialogHandle and DialogProcessId for automatic acquisition.' }
@@ -38,7 +41,7 @@ $log = Join-Path $evidence 'steps.log'
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $report = [ordered]@{
     CaseId = 'FileDialogNavigation'; RunId = $runId; App = $App; Mode = $Mode
-    InspectOnly = [bool]$InspectOnly; UseDirTrailPicker = [bool]$UseDirTrailPicker; Result = 'Blocked'; Stage = 'Preflight'
+    InspectOnly = [bool]$InspectOnly; UseDirTrailPicker = [bool]$UseDirTrailPicker; UseDirTrailAutoPicker = [bool]$UseDirTrailAutoPicker; PickerColumn = $PickerColumn; Result = 'Blocked'; Stage = 'Preflight'
     TargetPath = $null; MarkerFolder = $null; Handle = $null; ProcessId = $null
     ProcessName = $null; WindowName = $null; WindowClass = $null
     BeforePath = $null; AfterPath = $null; BeforeFileName = $null; AfterFileName = $null
@@ -327,6 +330,25 @@ namespace DirTrailFileDialogProbe {
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
         [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr child);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
+        [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPhysicalPoint(Point point);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+        [DllImport("user32.dll")] private static extern bool SetPhysicalCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+        public static bool ClickToolbar(IntPtr dialog, IntPtr toolbar, uint expectedPid, int x, int y) {
+            bool Safe() {
+                GetWindowThreadProcessId(toolbar, out uint pid);
+                if (pid != expectedPid || GetForegroundWindow() != dialog ||
+                    GetAncestor(WindowFromPhysicalPoint(new Point { X=x, Y=y }), 2) != toolbar) return false;
+                foreach (int key in new[] { 1, 2, 4, 16, 17, 18, 91, 92 }) if (GetAsyncKeyState(key) < 0) return false;
+                return true;
+            }
+            if (!Safe() || !SetPhysicalCursorPos(x,y) || !Safe()) return false;
+            mouse_event(2,0,0,0,UIntPtr.Zero);
+            mouse_event(4,0,0,0,UIntPtr.Zero);
+            return true;
+        }
         [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
@@ -474,7 +496,40 @@ namespace DirTrailFileDialogProbe {
     Write-Step "before=$($editor.Value) backend=$($editor.Backend) hwnd=$($editor.Handle)"
     if (Same-Path $editor.Value $TargetPath) { Block 'Dialog is already at target; start in a different folder.' }
 
-    if ($UseDirTrailPicker) { Invoke-DirTrailPicker $TargetPath }
+    if ($UseDirTrailAutoPicker) {
+        Set-Stage 'InvokeDirTrailAutoPicker'
+        $listId=if($PickerColumn -eq 'Tabs'){'FileDialogPicker.Results'}else{'FileDialogPicker.History'}
+        $candidate = Wait-For "visible destination row in automatic $PickerColumn list" {
+            Assert-Foreground
+            foreach ($window in [AutomationElement]::RootElement.FindAll([TreeScope]::Children,
+                [PropertyCondition]::new([AutomationElement]::ProcessIdProperty,$DirTrailProcessId))) {
+                $list = $window.FindFirst([TreeScope]::Descendants,
+                    [PropertyCondition]::new([AutomationElement]::AutomationIdProperty,$listId))
+                if(!$list -or $list.Current.IsOffscreen){continue}
+                foreach($row in $list.FindAll([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::ListItem))){
+                    $exact=$row.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::NameProperty,$TargetPath))
+                    if(($exact -or $row.Current.Name -eq $TargetPath) -and !$row.Current.IsOffscreen -and $row.Current.IsEnabled){
+                        return [pscustomobject]@{ Row=$row; Handle=[IntPtr]$window.Current.NativeWindowHandle }
+                    }
+                }
+            }
+        }
+        Assert-Foreground
+        $point=[System.Windows.Point]::new(0,0)
+        if (!$candidate.Row.TryGetClickablePoint([ref]$point) -or
+            ![DirTrailFileDialogProbe.Native]::ClickToolbar($script:capturedDialogHandle,$candidate.Handle,$DirTrailProcessId,[int]$point.X,[int]$point.Y)) {
+            throw 'Automatic picker destination row is not safely clickable.'
+        }
+        [void](Wait-For 'automatic picker closed and original dialog restored' {
+            if(![DirTrailFileDialogProbe.Native]::IsWindow($candidate.Handle)){
+                return [DirTrailFileDialogProbe.Native]::GetForegroundWindow() -eq $script:capturedDialogHandle
+            }
+            $root=[AutomationElement]::FromHandle($candidate.Handle)
+            $status=$root.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::AutomationIdProperty,'FileDialogPicker.Status'))
+            if($status -and !$status.Current.IsOffscreen -and $status.Current.Name){throw "Picker error: $($status.Current.Name)"}
+        })
+    }
+    elseif ($UseDirTrailPicker) { Invoke-DirTrailPicker $TargetPath }
     else {
     Set-Stage 'SetAddress'
     Assert-Foreground

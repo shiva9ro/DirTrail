@@ -134,7 +134,7 @@ function Set-DialogTestForeground([IntPtr]$Handle,[int]$Owner,[string]$Stage) {
     } -TimeoutSeconds (5-$foregroundWatch.Elapsed.TotalSeconds))
 }
 
-function Set-FileDialogIntegration([bool]$Enabled) {
+function Set-FileDialogAutoShow([bool]$Enabled) {
     Set-DialogTestForeground $windowHandle $appProcessId 'Settings activation'
     $condition=[AndCondition]::new(
         [OrCondition]::new([PropertyCondition]::new([AutomationElement]::NameProperty,'Settings'),
@@ -164,15 +164,16 @@ function Set-FileDialogIntegration([bool]$Enabled) {
     }
     try {
         [void](Invoke-WinAppWindow @('invoke','Settings.Category.WindowsIntegration','--action','select') $settings)
-        $toggle=Wait-Step 'File dialog integration toggle' {
-            $settings.FindFirst([TreeScope]::Descendants,
-                [PropertyCondition]::new([AutomationElement]::AutomationIdProperty,'Settings.WindowsIntegration.FileDialogNavigation'))
+        $toggle=Wait-Step 'File dialog auto-show toggle' {
+            $element=$settings.FindFirst([TreeScope]::Descendants,
+                [PropertyCondition]::new([AutomationElement]::AutomationIdProperty,'Settings.WindowsIntegration.FileDialogAutoShow'))
+            if($element -and $element.Current.IsEnabled){return $element}
         }
         $pattern=[TogglePattern]$toggle.GetCurrentPattern([TogglePattern]::Pattern)
         if(($pattern.Current.ToggleState -eq [ToggleState]::On) -ne $Enabled){$pattern.Toggle()}
-        [void](Wait-Step "FileDialogNavigationEnabled saved=$Enabled" {
+        [void](Wait-Step "FileDialogAutoShowEnabled saved=$Enabled" {
             $saved=Read-SettingsFile (Join-Path $profileDirectory 'settings.json')
-            $null -ne $saved.FileDialogNavigationEnabled -and $saved.FileDialogNavigationEnabled -eq $Enabled
+            [bool]$saved.FileDialogAutoShowEnabled -eq $Enabled
         })
     } finally {
         ([WindowPattern]$settings.GetCurrentPattern([WindowPattern]::Pattern)).Close()
@@ -384,7 +385,9 @@ function Invoke-DialogFixture([string]$Case,[string]$Mode,[string]$Initial,[scri
         'NavigateOpen' {'o'}
         'NavigateSave' {'s'}
         'CancelPicker' {'c'}
-        'DisabledSave' {'d'}
+        'ManualAfterAuto' {'d'}
+        'AutoTabsSave' {'a'}
+        'AutoHistorySave' {'h'}
         default {throw "Unknown file dialog case: $Case"}
     }
     $caseFolder=Join-Path $Initial $caseFolderName
@@ -475,9 +478,10 @@ function Invoke-DialogFixture([string]$Case,[string]$Mode,[string]$Initial,[scri
     $run.FileDialogCases += @{Name=$Case; Result='Pass'}
     Write-Step "$Case passed"
 }
-function Invoke-DialogNavigationProbe([string]$Case,[string]$Mode,[IntPtr]$Handle,[int]$Owner,[string]$Root,[string]$Destination,[string]$Marker,[switch]$Cancel) {
-    $argsList=@('-NoProfile','-STA','-File',(Join-Path $PSScriptRoot 'Test-FileDialogNavigation.ps1'),'-App','Notepad','-Mode',$Mode,'-RunInteractive','-UseDirTrailPicker',
+function Invoke-DialogNavigationProbe([string]$Case,[string]$Mode,[IntPtr]$Handle,[int]$Owner,[string]$Root,[string]$Destination,[string]$Marker,[switch]$Cancel,[ValidateSet('Tabs','History')][string]$AutoColumn) {
+    $argsList=@('-NoProfile','-STA','-File',(Join-Path $PSScriptRoot 'Test-FileDialogNavigation.ps1'),'-App','Notepad','-Mode',$Mode,'-RunInteractive',
         '-DialogHandle',$Handle.ToInt64(),'-DialogProcessId',$Owner,'-DirTrailProcessId',$appProcessId,'-TargetPath',$Destination,'-MarkerFolder',$Marker,'-WorkRoot',$Root)
+    if($AutoColumn){$argsList += @('-UseDirTrailAutoPicker','-PickerColumn',$AutoColumn)}else{$argsList += '-UseDirTrailPicker'}
     if($Cancel){$argsList += '-CancelPicker'}
     & (Join-Path $PSHOME 'pwsh.exe') @argsList
     if($LASTEXITCODE -ne 0){throw "$Case navigation probe failed: exit $LASTEXITCODE"}
@@ -489,18 +493,27 @@ function Invoke-DialogNavigationProbe([string]$Case,[string]$Mode,[IntPtr]$Handl
     }
 }
 
-function Assert-HotkeyFreeAfterSwitch([IntPtr]$Dialog,[int]$Owner) {
+function Assert-HotkeyFreeAfterSwitch([IntPtr]$Dialog,[int]$Owner,[switch]$AutoShow) {
     Set-DialogTestForeground $windowHandle $appProcessId 'Switch to DirTrail while dialog remains open'
     Assert-HotkeyFree 'Switch away from open dialog'
     $since=[datetimeoffset]::Now
     Set-DialogTestForeground $Dialog $Owner 'Switch back to original dialog'
     Wait-DialogRegistration $Dialog $since
     if([DirTrailSmokeDesktop]::GetForegroundWindow() -ne $Dialog){throw 'Reactivated dialog lost focus.'}
+    $autoHandle=0
+    if($AutoShow){
+        $automatic=Wait-Step 'Automatic picker restored without activation' {
+            if([DirTrailSmokeDesktop]::GetForegroundWindow() -ne $Dialog){throw 'Automatic picker stole foreground.'}
+            Get-DialogPicker
+        }
+        $autoHandle=$automatic.Current.NativeWindowHandle
+    }
     [Windows.Forms.SendKeys]::SendWait('^g')
     $picker=Wait-Step 'Ctrl+G opens picker again after switching back' {
         $candidate=Get-DialogPicker
         if($candidate -and [DirTrailSmokeDesktop]::GetForegroundWindow().ToInt64() -eq $candidate.Current.NativeWindowHandle){return $candidate}
     }
+    if($AutoShow -and $picker.Current.NativeWindowHandle -ne $autoHandle){throw 'Ctrl+G opened a different window instead of activating the automatic picker.'}
     $query=$picker.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::AutomationIdProperty,'FileDialogPicker.Query'))
     $query.SetFocus()
     if([DirTrailSmokeDesktop]::GetForegroundWindow().ToInt64() -ne $picker.Current.NativeWindowHandle){throw 'Reopened picker lost focus.'}
@@ -628,7 +641,7 @@ public static class DirTrailDialogRegressionNative {
     [void][IO.Directory]::CreateDirectory($initial)
     [void][IO.Directory]::CreateDirectory((Join-Path $destination $marker))
     Set-PaneFolder 'Pane.Left' $destination $marker
-    Set-FileDialogIntegration $true
+    Set-FileDialogAutoShow $false
     Assert-HotkeyFree 'Enabled ordinary window'
     Invoke-DialogFixture 'NormalEnabled' Normal $initial {
         param($h,$owner,$root,$since)
@@ -650,6 +663,7 @@ public static class DirTrailDialogRegressionNative {
         Invoke-DialogFixture "Navigate$mode" $mode $initial {
             param($h,$owner,$root,$since)
             Wait-DialogRegistration $h $since
+            if(Get-DialogPicker){throw 'Picker displayed with auto-show OFF.'}
             Invoke-DialogNavigationProbe "Navigate$mode" $mode $h $owner $root $destination $marker
             Assert-HotkeyFreeAfterSwitch $h $owner
         }
@@ -666,20 +680,55 @@ public static class DirTrailDialogRegressionNative {
         Invoke-DialogNavigationProbe 'CancelPicker' Save $h $owner $root $destination $marker -Cancel
     }
     Assert-HotkeyFree 'After cancellation and dialog close'
-    Set-FileDialogIntegration $false
-    Invoke-DialogFixture 'DisabledSave' Save $initial {
-        param($h,$owner,$root,$since)
-        Assert-HotkeyFree 'Settings OFF with standard dialog'
-        if([DirTrailSmokeDesktop]::GetForegroundWindow() -ne $h){throw 'Disabled fixture lost foreground.'}
-        [Windows.Forms.SendKeys]::SendWait('^g')
-        Start-Sleep -Milliseconds 1500
-        if((Get-DialogPicker) -or [DirTrailSmokeDesktop]::GetForegroundWindow() -ne $h){throw 'Disabled integration responded.'}
-        Assert-HotkeyFree 'Settings OFF after Ctrl+G'
+    # A populated destination exercises the asynchronous shell folder load
+    # on both automatic tab navigation and the subsequent Ctrl+G case.
+    $largeDestination=$destination
+    $largeFileCount=1000
+    for($i=0;$i -lt $largeFileCount;$i++){
+        [IO.File]::WriteAllText((Join-Path $largeDestination ('DT-load-{0:D4}.txt' -f $i)), '')
     }
-    if(@(Get-ChildItem $initial -Force).Count -ne 5){throw 'Unexpected Notepad fixture folders.'}
+    Write-Step "Populated destination for navigation verification: $largeFileCount files"
+    Set-FileDialogAutoShow $true
+    Assert-HotkeyFree 'Auto-show enabled ordinary window'
+    if(Get-DialogPicker){throw 'Picker displayed in ordinary window.'}
+    Invoke-DialogFixture 'AutoTabsSave' Save $initial {
+        param($h,$owner,$root,$since)
+        Wait-DialogRegistration $h $since
+        $picker=Wait-Step 'Unified picker visible without activation' {
+            if([DirTrailSmokeDesktop]::GetForegroundWindow() -ne $h){throw 'Picker stole foreground.'}
+            Get-DialogPicker
+        }
+        foreach($id in 'Results','History','Query','Close'){
+            if(!$picker.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::AutomationIdProperty,"FileDialogPicker.$id"))){throw "Missing picker control $id"}
+        }
+        Invoke-DialogNavigationProbe 'AutoTabsSave' Save $h $owner $root $destination $marker -AutoColumn Tabs
+        Assert-HotkeyFreeAfterSwitch $h $owner -AutoShow
+    }
+    [void](Wait-Step 'Picker hidden after dialog closes' {!(Get-DialogPicker)})
+    $historyDestination=Join-Path $fixture 'dst-s'
+    Invoke-DialogFixture 'AutoHistorySave' Save $initial {
+        param($h,$owner,$root,$since)
+        Wait-DialogRegistration $h $since
+        Invoke-DialogNavigationProbe 'AutoHistorySave' Save $h $owner $root $historyDestination $marker -AutoColumn History
+    }
+    Set-FileDialogAutoShow $false
+    Invoke-DialogFixture 'ManualAfterAuto' Save $initial {
+        param($h,$owner,$root,$since)
+        Wait-DialogRegistration $h $since
+        if(Get-DialogPicker){throw 'Picker displayed with auto-show OFF.'}
+        Invoke-DialogNavigationProbe 'ManualAfterAuto' Save $h $owner $root $destination $marker
+    }
+    if(@(Get-ChildItem $initial -Force).Count -ne 7){throw 'Unexpected Notepad fixture folders.'}
     foreach($path in $destinations){
-        if(@(Get-ChildItem $path -Force).Count -ne 1 -or
+        $expectedCount=if($path -eq $largeDestination){$largeFileCount+1}else{1}
+        if(@(Get-ChildItem $path -Force).Count -ne $expectedCount -or
             !(Test-Path (Join-Path $path $marker) -PathType Container)){throw 'Destination fixture was modified by file dialog operations.'}
+        if($path -eq $largeDestination){
+            for($i=0;$i -lt $largeFileCount;$i++){
+                $file=Get-Item -LiteralPath (Join-Path $path ('DT-load-{0:D4}.txt' -f $i))
+                if($file.PSIsContainer -or $file.Length -ne 0){throw 'Populated destination fixture was modified.'}
+            }
+        }
     }
     $run.FileDialogCases += @{Name='WindowSwitch'; Result='Pass'}
 }

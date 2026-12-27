@@ -1109,11 +1109,13 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
 
   <data name="IncompleteFolderRegistration" xml:space="preserve"><value>フォルダーの登録が不完全です。捕捉は停止しています。登録を復元するにはオフにし、再登録する場合は再度オンにしてください。</value></data>
   <data name="FolderCaptureUnavailable" xml:space="preserve"><value>フォルダーの直接起動は登録済みですが、エクスプローラーの捕捉を開始できませんでした。</value></data>
-  <data name="FileDialogNavigationSetting" xml:space="preserve"><value>ファイルダイアログのフォルダー選択</value></data>
-  <data name="FileDialogNavigationHelp" xml:space="preserve"><value>DirTrailの起動中に、標準の「開く」「保存」ダイアログでCtrl+Gを押すとフォルダーを選択できます。対応するダイアログが最前面にあるときだけ予約されます。</value></data>
+  <data name="FileDialogNavigationHelp" xml:space="preserve"><value>自動表示がOFFでも、対応する「開く」「保存」ダイアログでCtrl+Gを押すと同じ補助画面を表示できます。</value></data>
   <data name="FileDialogHotkeyFailed" xml:space="preserve"><value>Ctrl+Gの連携を有効にできませんでした: {0}</value></data>
   <data name="FileDialogPickerTitle" xml:space="preserve"><value>フォルダーへ移動 - DirTrail</value></data>
-  <data name="FileDialogCurrent" xml:space="preserve"><value>現在のフォルダー</value></data>
+  <data name="FileDialogAutoShowSetting" xml:space="preserve"><value>ファイルダイアログ補助画面の自動表示</value></data>
+  <data name="FileDialogAutoShowHelp" xml:space="preserve"><value>対応する「開く」「保存」ダイアログの近くに、フォーカスを奪わずタブと履歴を表示します。</value></data>
+  <data name="FileDialogTabs" xml:space="preserve"><value>タブ</value></data>
+  <data name="FileDialogFilter" xml:space="preserve"><value>タブ・履歴・お気に入りを検索</value></data>
   <data name="FileDialogLeftTabs" xml:space="preserve"><value>左ペイン</value></data>
   <data name="FileDialogRightTabs" xml:space="preserve"><value>右ペイン</value></data>
   <data name="FileDialogFavorites" xml:space="preserve"><value>お気に入り</value></data>
