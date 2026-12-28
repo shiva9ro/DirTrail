@@ -111,6 +111,7 @@ public sealed partial class MainWindow
             _previewVisible = _preferences.PreviewVisible;
             _previewWidth = PaneWidthPolicy.RestorePreviewWidth(_preferences.PreviewWidth);
             _sidebarWidth = double.IsFinite(_preferences.SidebarWidth) ? Math.Clamp(_preferences.SidebarWidth, 140, 600) : 220;
+            _sidebarVisible = _preferences.SidebarVisible;
             ApplySidebarWidth();
             SharedTree.ConfigureHome(_preferences.HomeFolders);
             await Task.WhenAll(LeftPane.InitializeLocationAsync(_preferences.StartPath(true)),

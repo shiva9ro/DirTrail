@@ -87,6 +87,8 @@
   <data name="TogglePanes" xml:space="preserve">
     <value>Toggle one/two panes (Ctrl+Shift+S)</value>
   </data>
+  <data name="Sidebar" xml:space="preserve"><value>Sidebar</value></data>
+  <data name="ToggleSidebar" xml:space="preserve"><value>Toggle sidebar (Ctrl+B)</value></data>
   <data name="Preview" xml:space="preserve">
     <value>Preview</value>
   </data>
@@ -443,6 +445,7 @@ Text: {0}</value></data>
   <data name="RestoreSession" xml:space="preserve"><value>Restore both panes and the active pane</value></data>
   <data name="LeaveRunning" xml:space="preserve"><value>Keep running in the notification area when closed (right-click its icon and choose Exit to quit)</value></data>
   <data name="RestoreWindow" xml:space="preserve"><value>Restore window position, size and maximized state</value></data>
+  <data name="FullScreen" xml:space="preserve"><value>Full screen</value></data>
   <data name="StartLeft" xml:space="preserve"><value>Starting folder: left (blank for home)</value></data>
   <data name="StartRight" xml:space="preserve"><value>Starting folder: right (blank for home)</value></data>
   <data name="ToolRg" xml:space="preserve"><value>ripgrep (rg.exe) — Search text contents</value></data>

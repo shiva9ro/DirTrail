@@ -9,6 +9,9 @@ param(
     [string]$WorkRoot = ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults')),
     [switch]$RunInteractive,
     [switch]$KeyboardNavigation,
+    [switch]$FocusRegions,
+    [switch]$SidebarToggle,
+    [switch]$FullScreen,
     [switch]$SettingsAutosave,
     [switch]$PaneDragDrop,
     [switch]$ExplorerInterop,
@@ -31,7 +34,7 @@ if ($UncTestRoot -and ($FileOperationRegression -ne 'ReadOnlyCopy' -or
     $UncTestRoot -notmatch '^\\\\[^?.\\][^\\]*\\[^\\]+' -or ![IO.Directory]::Exists($UncTestRoot))) {
     throw 'ReadOnlyCopy requires an existing UNC test directory when -UncTestRoot is specified.'
 }
-if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileDialogNavigation, $ExplorerTakeover, $HistoryCleanup, $LocationRecovery, $PaneLayout, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
+if (@($KeyboardNavigation, $FocusRegions, $SidebarToggle, $FullScreen, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileDialogNavigation, $ExplorerTakeover, $HistoryCleanup, $LocationRecovery, $PaneLayout, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
     throw 'Select only one GUI test scenario.'
 }
 if (!$RunInteractive) {
@@ -120,10 +123,10 @@ public static class DirTrailSmokeDesktop
     [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, Input[] inputs, int size);
     static Input Key(ushort vk, bool up)
     {
-        // Dedicated PageUp/PageDown scan codes (E0 49 / E0 51), independent of NumLock.
-        if(vk==0x21 || vk==0x22)
+        // Dedicated PageUp/PageDown/Delete scan codes (E0 49 / E0 51 / E0 53), independent of NumLock.
+        if(vk==0x21 || vk==0x22 || vk==0x2E)
             return new Input { type=1, data=new InputUnion { keyboard=new Keyboard {
-                scan=(ushort)(vk==0x21 ? 0x49 : 0x51), flags=8u | 1u | (up ? 2u : 0u) } } };
+                scan=(ushort)(vk==0x21 ? 0x49 : vk==0x22 ? 0x51 : 0x53), flags=8u | 1u | (up ? 2u : 0u) } } };
         return new Input { type=1, data=new InputUnion { keyboard=new Keyboard {
             vk=vk, flags=(up ? 2u : 0u) | (vk==0x5D ? 1u : 0u) } } };
     }
@@ -151,6 +154,9 @@ $workDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFr
 Import-Module (Join-Path $PSScriptRoot 'FileOperationTestSupport.psm1')
 $caseId = if ($SettingsAutosave) { 'SettingsAutosave' } elseif ($KeyboardNavigation) { 'KeyboardNavigation' } elseif ($PaneDragDrop) { 'PaneDragDrop' } elseif ($ExplorerInterop) { 'ExplorerInterop' } elseif ($RenameFocus) { 'RenameFocus' } else { 'PS-024' }
 if ($RenameFocusNoReorder) { $caseId = 'RenameFocusNoReorder' }
+if ($FocusRegions) { $caseId = 'FocusRegions' }
+if ($SidebarToggle) { $caseId = 'SidebarToggle' }
+if ($FullScreen) { $caseId = 'FullScreen' }
 if ($TabScroll) { $caseId = 'TabScroll' }
 if ($FileDialogNavigation) { $caseId = 'FileDialogNavigation' }
 if ($ExplorerTakeover) { $caseId = 'ExplorerTakeover' }
@@ -191,7 +197,10 @@ $run = [ordered]@{
 $winappSequence = [ref]0
 
 . (Join-Path $PSScriptRoot 'GuiTestSupport.ps1')
-if ($KeyboardNavigation) { . (Join-Path $PSScriptRoot 'GuiKeyboardShortcuts.ps1') }
+if ($KeyboardNavigation -or $FocusRegions -or $SidebarToggle -or $FullScreen) { . (Join-Path $PSScriptRoot 'GuiKeyboardShortcuts.ps1') }
+if ($FocusRegions -or $SidebarToggle) { . (Join-Path $PSScriptRoot 'GuiFocusRegions.ps1') }
+if ($SidebarToggle) { . (Join-Path $PSScriptRoot 'GuiSidebarToggle.ps1') }
+if ($FullScreen) { . (Join-Path $PSScriptRoot 'GuiFullScreen.ps1') }
 if ($SettingsAutosave -or $FileDialogNavigation -or $ExplorerTakeover) { . (Join-Path $PSScriptRoot 'GuiSettingsAutosave.ps1') }
 if ($FileDialogNavigation) { . (Join-Path $PSScriptRoot 'GuiFileDialogNavigation.ps1') }
 if ($ExplorerTakeover) { . (Join-Path $PSScriptRoot 'GuiExplorerTakeover.ps1') }
@@ -471,10 +480,21 @@ try {
         $run.WinAppVersion = Invoke-WinApp @('--version')
         [void](Invoke-WinApp @('ui','--help'))
     } catch { throw "Blocked: WinApp CLI preflight failed. $($_.Exception.Message)" }
-    if ($TabScroll -or $FileDialogNavigation -or $KeyboardNavigation -or $HistoryCleanup -or $LocationRecovery -or $PaneLayout) {
+    if ($TabScroll -or $FileDialogNavigation -or $KeyboardNavigation -or $FocusRegions -or $SidebarToggle -or $FullScreen -or $HistoryCleanup -or $LocationRecovery -or $PaneLayout) {
         # Seed only the new isolated test profile, never the real user profile.
         [void](New-Item -ItemType Directory -Path $profileDirectory -ErrorAction Stop)
         $initialSettings = @{ DetailedLogging = $true }
+        if ($FocusRegions) { $initialSettings.DualPane = $true; $initialSettings.PreviewVisible = $false; $initialSettings.ZoxideEnabled = $false }
+        if ($SidebarToggle) {
+            $initialSettings.DualPane = $true; $initialSettings.SidebarVisible = $true; $initialSettings.SidebarWidth = 260
+            $initialSettings.PreviewVisible = $false; $initialSettings.PreviewWidth = 320
+            $initialSettings.LeaveAppRunning = $false; $initialSettings.RestoreSession = $true; $initialSettings.ZoxideEnabled = $false
+        }
+        if ($FullScreen) {
+            $initialSettings.DualPane = $true; $initialSettings.SidebarVisible = $true
+            $initialSettings.PreviewVisible = $false; $initialSettings.LeaveAppRunning = $false
+            $initialSettings.RestoreWindow = $true; $initialSettings.RestoreSession = $true; $initialSettings.ZoxideEnabled = $false
+        }
         if ($TabScroll) { $initialSettings.LeaveAppRunning = $false; $initialSettings.RestoreSession = $true }
         if ($HistoryCleanup) { $initialSettings.ZoxideEnabled = $false; $initialSettings.RecordHistory = $false; Initialize-HistoryCleanupFixture }
         if ($LocationRecovery -or $PaneLayout) {
@@ -511,7 +531,7 @@ try {
     if (![IO.Directory]::Exists($profileDirectory)) {
         throw 'Blocked: this DirTrail build did not initialize the isolated --data-dir. Install or specify a build that supports it.'
     }
-    if ($TabScroll -or $KeyboardNavigation -or $HistoryCleanup -or $LocationRecovery -or $PaneLayout) {
+    if ($TabScroll -or $KeyboardNavigation -or $FocusRegions -or $SidebarToggle -or $FullScreen -or $HistoryCleanup -or $LocationRecovery -or $PaneLayout) {
         # This profile was pre-created for diagnostics, so directory existence alone
         # no longer establishes isolation. Verify a log emitted by this exact PID.
         [void](Wait-Step "$caseId process initialized isolated detailed logs" {
@@ -553,6 +573,24 @@ try {
             }
         }
     })
+    if ($FocusRegions) {
+        Confirm-FocusRegions
+        $run.Operation = $run.Verification = $run.Result = 'Pass'
+        Write-Step 'PASS: keyboard focus regions and Tab reachability.'
+        return
+    }
+    if ($SidebarToggle) {
+        Confirm-SidebarToggle
+        $run.Operation = $run.Verification = $run.Result = 'Pass'
+        Write-Step 'PASS: sidebar toggle, layout, focus, persistence and reveal current location.'
+        return
+    }
+    if ($FullScreen) {
+        Confirm-FullScreen
+        $run.Operation = $run.Verification = $run.Result = 'Pass'
+        Write-Step 'PASS: fullscreen shortcut, menu, window bounds, maximize and restart restoration.'
+        return
+    }
     if ($ExplorerTakeover) {
         Confirm-ExplorerTakeover
         $run.Operation = $run.Verification = 'Pass'
@@ -750,7 +788,7 @@ try {
 } catch {
     if ($_.Exception.Message -match '^(Blocked|Inconclusive|Fail):') { $run.Result = $Matches[1] }
     Write-Step "FAIL: $($_.Exception.Message)"
-    if (($HistoryCleanup -or $LocationRecovery -or $PaneLayout) -and $windowHandle -and $testAppProcess -and !$testAppProcess.HasExited) {
+    if (($HistoryCleanup -or $LocationRecovery -or $PaneLayout -or $SidebarToggle -or $FullScreen) -and $windowHandle -and $testAppProcess -and !$testAppProcess.HasExited) {
         try { [void](Invoke-WinAppWindow @('inspect','--depth','14','--json')) }
         catch { Write-Step "$caseId UI evidence unavailable: $($_.Exception.Message)" }
     }

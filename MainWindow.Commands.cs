@@ -169,6 +169,14 @@ public sealed partial class MainWindow
         var system = new ToggleMenuFlyoutItem { Text = UiText.Get("ShowSystem"), IsChecked = pane.ShowSystem };
         system.Click += (_, _) => pane.SetHiddenVisibility(pane.ShowHidden, system.IsChecked);
         menu.Items.Add(system);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var fullScreen = new ToggleMenuFlyoutItem
+        {
+            Text = UiText.Get("FullScreen"), IsChecked = IsFullScreen, KeyboardAcceleratorTextOverride = "F11"
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(fullScreen, "View.FullScreen");
+        fullScreen.Click += (_, _) => ToggleFullScreen();
+        menu.Items.Add(fullScreen);
         menu.ShowAt((FrameworkElement)sender);
     }
 

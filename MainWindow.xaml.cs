@@ -70,8 +70,8 @@ public sealed partial class MainWindow : Window
         _resizeBorder.MinimizedSizeChanged = ObserveRestoreSize;
         LeftPane.FilesCopied += RefreshCopiedLocation;
         RightPane.FilesCopied += RefreshCopiedLocation;
-        LeftPane.RevealInTreeRequested += (_, _) => { Activate(true); SharedTree.RevealCurrentPlace(); };
-        RightPane.RevealInTreeRequested += (_, _) => { Activate(false); SharedTree.RevealCurrentPlace(); };
+        LeftPane.RevealInTreeRequested += (_, _) => RevealPaneInTree(true);
+        RightPane.RevealInTreeRequested += (_, _) => RevealPaneInTree(false);
         Activated += MainWindow_Activated;
         Closed += MainWindow_Closed;
         LeftPane.Activated += (sender, args) => Activate(true);

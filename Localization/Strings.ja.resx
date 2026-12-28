@@ -87,6 +87,8 @@
   <data name="TogglePanes" xml:space="preserve">
     <value>1／2ペイン切り替え (Ctrl+Shift+S)</value>
   </data>
+  <data name="Sidebar" xml:space="preserve"><value>サイドバー</value></data>
+  <data name="ToggleSidebar" xml:space="preserve"><value>サイドバー表示切り替え (Ctrl+B)</value></data>
   <data name="Preview" xml:space="preserve">
     <value>プレビュー</value>
   </data>
@@ -443,6 +445,7 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="RestoreSession" xml:space="preserve"><value>前回の左右の場所・操作対象を復元</value></data>
   <data name="LeaveRunning" xml:space="preserve"><value>×で閉じても通知領域に常駐する（完全終了は通知領域の右クリック → 終了）</value></data>
   <data name="RestoreWindow" xml:space="preserve"><value>前回のウィンドウ位置・サイズ・最大化状態を復元</value></data>
+  <data name="FullScreen" xml:space="preserve"><value>全画面表示</value></data>
   <data name="StartLeft" xml:space="preserve"><value>固定の開始フォルダー：左（空欄はホーム）</value></data>
   <data name="StartRight" xml:space="preserve"><value>固定の開始フォルダー：右（空欄はホーム）</value></data>
   <data name="ToolRg" xml:space="preserve"><value>ripgrep（rg.exe）— テキストの内容検索</value></data>

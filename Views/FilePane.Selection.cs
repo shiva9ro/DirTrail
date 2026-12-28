@@ -83,9 +83,9 @@ public sealed partial class FilePane
         e.Handled = true;
     }
 
-    private void FocusListBackground(ScrollViewer? scroll)
+    private void FocusListBackground(ScrollViewer? scroll, FocusState focusState = FocusState.Pointer)
     {
-        bool moved = FileList.Focus(FocusState.Pointer);
+        bool moved = FileList.Focus(focusState);
         if (FileList.XamlRoot is not { } root) return;
         var actual = FocusManager.GetFocusedElement(root) as DependencyObject;
         bool? fallback = null;
@@ -94,7 +94,7 @@ public sealed partial class FilePane
         {
             bool temporary = !scroll.IsTabStop;
             if (temporary) scroll.IsTabStop = true;
-            fallback = scroll.Focus(FocusState.Pointer);
+            fallback = scroll.Focus(focusState);
             actual = FocusManager.GetFocusedElement(root) as DependencyObject;
             if (temporary)
             {

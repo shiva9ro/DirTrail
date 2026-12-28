@@ -10,6 +10,7 @@ internal sealed class WindowResizeBorder : IDisposable
     private IntPtr _window;
     internal Action? DevicesChanged { get; set; }
     internal Action<bool>? MinimizedSizeChanged { get; set; }
+    internal bool ResizeHitTestEnabled { get; set; } = true;
     private static readonly UIntPtr Id = new(0x4D465252);
 
     internal WindowResizeBorder(IntPtr window)
@@ -33,7 +34,7 @@ internal sealed class WindowResizeBorder : IDisposable
             try { DevicesChanged?.Invoke(); } catch { } // Queue only; never enumerate inside the native callback.
         }
         if (message == 0x0082) { Dispose(); return result; } // WM_NCDESTROY
-        if (message != 0x0084 || IsZoomed(window) || IsIconic(window)) return result;
+        if (message != 0x0084 || !ResizeHitTestEnabled || IsZoomed(window) || IsIconic(window)) return result;
         // Preserve caption buttons and all existing native resize results.
         long hit = result.ToInt64();
         if (hit != 1 && hit != 2 && hit != 18) return result;

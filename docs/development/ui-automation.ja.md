@@ -13,7 +13,9 @@
 
 | 対象 | IDまたは末尾 |
 | --- | --- |
-| メイン・共通コマンド | `SharedCommands`, `NewCommand`, `CutCommand`, `CopyCommand`, `PasteCommand`, `RenameCommand`, `DeleteCommand`, `CopyPathCommand`, `FolderPathCommand`, `CompareCommand`, `FolderAppCommand`, `PaneModeCommand`, `PreviewCommand`, `ViewCommand` |
+| メイン・共通コマンド | `SharedCommands`, `NewCommand`, `CutCommand`, `CopyCommand`, `PasteCommand`, `RenameCommand`, `DeleteCommand`, `CopyPathCommand`, `FolderPathCommand`, `CompareCommand`, `FolderAppCommand`, `SidebarCommand`, `PaneModeCommand`, `PreviewCommand`, `ViewCommand` |
+| サイドバーの配置 | `SidebarSplitter` |
+| 表示メニュー | `View.FullScreen` |
 | ペイン本体 | `Pane.Left`, `Pane.Right` |
 | ペイン内 | `FileList`, `AddressCrumbs`, `EditAddress`, `AddressEditor`, `PaneTabs`, `BackButton`, `ForwardButton`, `ParentButton`, `RefreshButton`, `ToggleFilterButton`, `FilterBox`, `PaneStatus`, `SelectionStatus`, `LoadingIndicator`, `LocationWarning`, `LocationRetry`（フォルダー利用不能・自動更新一時停止時に表示）、`ClosePaneButton`, `ResetTabs`（タブのコンテキストメニューを開いた際に付与） |
 | ファイル行 | `Pane.Left.FileItem.{SHA256}`, `Pane.Right.FileItem.{SHA256}` |

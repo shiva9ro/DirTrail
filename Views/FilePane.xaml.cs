@@ -913,13 +913,13 @@ public sealed partial class FilePane : UserControl
         StopDirectoryWatching();
         return LoadDirectory(_currentPath, false);
     }
-    public void FocusAddress()
+    public void FocusAddress(FocusState focusState = FocusState.Programmatic)
     {
         if (IsRecycleBinOpen) { FocusFilter(); return; }
         if (PathBox.Visibility != Visibility.Visible) PathBox.Text = PortableDeviceService.DisplayAddress(SessionPath);
         AddressCrumbs.Visibility = Visibility.Collapsed;
         PathBox.Visibility = Visibility.Visible;
-        PathBox.Focus(FocusState.Programmatic);
+        PathBox.Focus(focusState);
         PathBox.SelectAll();
     }
     // Keep focus inside this pane while the grouped ListView replaces its item containers.
@@ -1063,6 +1063,22 @@ public sealed partial class FilePane : UserControl
     public void FocusFileList()
     {
         FileList.Focus(FocusState.Programmatic);
+    }
+    internal bool IsAddressRegionFocus(DependencyObject? focus) =>
+        IsWithinVisual(focus, AddressNavigation) || IsWithinVisual(focus, FilterBox);
+
+    internal bool TryFocusAddressRegion()
+    {
+        if (IsRecycleBinOpen || XamlRoot is not { } root) return false;
+        FocusAddress(FocusState.Keyboard);
+        return IsWithinVisual(FocusManager.GetFocusedElement(root) as DependencyObject, PathBox);
+    }
+
+    internal bool TryFocusFileListRegion()
+    {
+        if (XamlRoot is not { } root || FileList.Visibility != Visibility.Visible) return false;
+        FocusListBackground(VisualChild<ScrollViewer>(FileList), FocusState.Keyboard);
+        return IsWithinVisual(FocusManager.GetFocusedElement(root) as DependencyObject, FileList);
     }
     public void FocusFilter()
     {

@@ -34,10 +34,19 @@ public sealed partial class MainWindow
 
     private async void WindowRoot_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Handled || e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown) || HasShortcutTextFocus()) return;
+        if (e.Handled) return;
 
         static bool IsDown(VirtualKey key) =>
             (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
+
+        if (e.Key == VirtualKey.F6)
+        {
+            if (!IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Menu) &&
+                !IsDown(VirtualKey.LeftWindows) && !IsDown(VirtualKey.RightWindows))
+                e.Handled = MoveFocusRegion(IsDown(VirtualKey.Shift));
+            return;
+        }
+        if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown) || HasShortcutTextFocus()) return;
 
         if (!IsDown(VirtualKey.Control) || IsDown(VirtualKey.Shift) || IsDown(VirtualKey.Menu) ||
             IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows)) return;
@@ -50,7 +59,17 @@ public sealed partial class MainWindow
 
     private async void AdditionalShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (sender.Key == VirtualKey.F6)
+        {
+            args.Handled = MoveFocusRegion(sender.Modifiers == VirtualKeyModifiers.Shift);
+            return;
+        }
         args.Handled = true;
+        if (sender.Key == VirtualKey.F11)
+        {
+            ToggleFullScreen();
+            return;
+        }
         if (sender.Key is VirtualKey.PageUp or VirtualKey.PageDown)
         {
             await InvokeRelativeTabShortcutAsync(sender.Key);
@@ -64,7 +83,10 @@ public sealed partial class MainWindow
         {
             bool focusesInput = sender.Key is VirtualKey.D or VirtualKey.E or VirtualKey.F3 ||
                 (sender.Key == VirtualKey.F4 && sender.Modifiers == VirtualKeyModifiers.None);
-            if (!focusesInput) return;
+            // The history search is inside the sidebar being hidden; return its focus to the list.
+            bool hidesFocusedSidebar = sender.Key == VirtualKey.B && _sidebarVisible && WindowRoot.XamlRoot is { } root &&
+                IsWithinFocusScope(FocusManager.GetFocusedElement(root) as Microsoft.UI.Xaml.DependencyObject, SharedTree);
+            if (!focusesInput && !hidesFocusedSidebar) return;
         }
 
         if (sender.Modifiers == VirtualKeyModifiers.Menu)
@@ -106,6 +128,7 @@ public sealed partial class MainWindow
 
         switch (sender.Key)
         {
+            case VirtualKey.B: SetSidebarVisible(!_sidebarVisible); break;
             case VirtualKey.E:
             case VirtualKey.F3:
                 Search_Invoked(sender, args);

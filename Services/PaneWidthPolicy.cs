@@ -10,7 +10,7 @@ internal static class PaneWidthPolicy
     internal const double MinimumListRightPadding = 64;
 
     internal static double PreviewLimit(double layoutWidth, double sidebarWidth, bool dualPane) =>
-        Math.Max(0, layoutWidth - sidebarWidth - 28 - (dualPane ? 480 : 280));
+        Math.Max(0, layoutWidth - sidebarWidth - (sidebarWidth > 0 ? 28 : 16) - (dualPane ? 480 : 280));
 
     internal static double RestorePreviewWidth(double saved) =>
         double.IsFinite(saved) ? Math.Max(MinimumPreviewWidth, saved) : DefaultPreviewWidth;

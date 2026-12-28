@@ -105,6 +105,30 @@ pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest KeyboardNavigation
 
 1回の呼び出しにつき、指定したGUI試験を1件実行します。GUI操作には WinApp CLI を使用します。展開済みの0.8.0 ARM64版が `artifacts/winapp-0.8.0-arm64-*/bin/winapp.exe` に1個あれば、その絶対パスを使用します。別の場所には `-WinApp <exeのパス>` を指定できます。実行ごとに事前にDirTrailを終了し、ロック解除済みのデスクトップで実行します。ランナーの `results.csv` と `results.json` の `Evidence` 列から、個別試験の `run.json` を参照できます。
 
+### サイドバー表示切り替え
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest SidebarToggle
+```
+
+Ctrl+Bとツールバーによる表示切り替え、ペイン幅、フォーカス復帰、F6の非表示領域スキップ、1／2ペインとプレビューとの共存、再起動後の表示状態・保存幅・履歴の折りたたみ状態、「現在の場所をツリーに表示」を検証する。
+
+### 全画面表示
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FullScreen
+```
+
+F11と表示メニューによる切り替えを実モニターの矩形で検証する。左右ペインとサイドバーの維持、通常・最大化ウィンドウへの復帰、全画面表示中に終了した場合の再起動後の最大化状態・通常時の位置とサイズを検証する。
+
+### フォーカス領域の移動
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FocusRegions
+```
+
+左右ペインで F6 / Shift+F6 の順方向・逆方向、折りたたまれた場所・履歴のスキップ、選択状態とタブ数の維持、フォーカスのみの項目が選択されないことを検証する。通常の Tab の経路も実入力で調査し、主要領域への到達範囲を `evidence/tab-focus-route.json` に記録する。
+
 ### 削除ショートカット
 
 ```powershell

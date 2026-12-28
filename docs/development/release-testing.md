@@ -53,6 +53,30 @@ pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ReadOnlyCopy -UncTestRoo
 
 Both runs check two-file pastes from ordinary and read-only directories, including a 19,969,148-byte payload. Check the operation cards, visible rows, SHA-256 hashes, source attributes and absence of staging residue. Only the UNC run exercises permanent deletion of empty and nested read-only folders and protection of a read-only file. Require `PermanentDelete=Pass` in the UNC run.json. Local Delete normally uses the Recycle Bin.
 
+### Sidebar toggle
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest SidebarToggle
+```
+
+Checks keyboard and toolbar toggling, pane widths, focus return, F6 skipping the hidden sidebar, one/two-pane and preview compatibility, saved sidebar width/visibility after restart, collapsed history preservation and the existing reveal-in-tree command.
+
+### Full screen
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FullScreen
+```
+
+Checks F11 and the View menu against physical monitor bounds, preservation of both file panes and the sidebar, restoration of normal and maximized window bounds, and restoration of the prior maximized and normal bounds after closing in full screen.
+
+### Focus regions
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FocusRegions
+```
+
+Checks F6 and Shift+F6 in both panes, skipping collapsed places/history, preserving selection and tab counts, and preserving an unselected focused row. The native Tab route is recorded in `evidence/tab-focus-route.json` to verify reachability of the major regions without changing Tab order.
+
 ### Delete shortcuts
 
 ```powershell

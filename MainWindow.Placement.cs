@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 using DirTrail.Services;
 using Windows.Graphics;
 
@@ -12,6 +13,52 @@ public sealed partial class MainWindow
     private WindowPlacementSettings? _normalPlacement;
     private bool _placementReady;
     private bool _wasMaximized;
+    private bool _changingFullScreen;
+    private OverlappedPresenter? _windowedPresenter;
+
+    private bool IsFullScreen => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+
+    private void ToggleFullScreen()
+    {
+        if (!_sessionReady || _dialogOpen || _settingsOpening || _closing || _changingFullScreen) return;
+        _changingFullScreen = true;
+        if (_resizeBorder is not null) _resizeBorder.ResizeHitTestEnabled = false;
+        try
+        {
+            if (IsFullScreen)
+            {
+                // The normal bounds and maximized flag have not been changed while fullscreen.
+                var placement = _normalPlacement;
+                bool maximize = _wasMaximized;
+                if (_windowedPresenter is not null) AppWindow.SetPresenter(_windowedPresenter);
+                else AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+                if (AppWindow.Presenter is OverlappedPresenter restoredPresenter)
+                {
+                    if (restoredPresenter.State != OverlappedPresenterState.Restored) restoredPresenter.Restore();
+                    if (placement is not null)
+                        AppWindow.MoveAndResize(new RectInt32(placement.X, placement.Y, placement.Width, placement.Height));
+                    if (maximize) restoredPresenter.Maximize();
+                }
+            }
+            else if (AppWindow.Presenter is OverlappedPresenter windowed &&
+                     windowed.State != OverlappedPresenterState.Minimized)
+            {
+                _wasMaximized = windowed.State == OverlappedPresenterState.Maximized;
+                if (!_wasMaximized) CaptureNormalPlacement();
+                _windowedPresenter = windowed;
+                AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+            }
+        }
+        catch (Exception ex) { ReportError(UiText.Get("FullScreen"), ex); }
+        finally
+        {
+            bool fullScreen = IsFullScreen;
+            AppTitleBar.Visibility = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+            if (_resizeBorder is not null) _resizeBorder.ResizeHitTestEnabled = !fullScreen;
+            if (!fullScreen) _windowedPresenter = null;
+            _changingFullScreen = false;
+        }
+    }
 
     internal async Task PrepareLaunchAsync()
     {
@@ -46,7 +93,7 @@ public sealed partial class MainWindow
 
     private void PlacementChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (!_placementReady || sender.Presenter is not OverlappedPresenter presenter) return;
+        if (!_placementReady || _changingFullScreen || sender.Presenter is not OverlappedPresenter presenter) return;
         if (presenter.State == OverlappedPresenterState.Minimized) return;
         _wasMaximized = presenter.State == OverlappedPresenterState.Maximized;
         if (!_wasMaximized) CaptureNormalPlacement();

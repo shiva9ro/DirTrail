@@ -33,6 +33,7 @@ internal sealed record AppPreferences
     public bool PreviewVisible { get; init; }
     public double PreviewWidth { get; init; } = 320;
     public double SidebarWidth { get; init; } = 220;
+    public bool SidebarVisible { get; init; } = true;
     public string LeftStart { get; init; } = "";
     public string RightStart { get; init; } = "";
     public string LastLeft { get; init; } = "";

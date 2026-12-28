@@ -13,7 +13,9 @@ English | [日本語](ui-automation.ja.md)
 
 | Component | ID or suffix |
 | --- | --- |
-| Window and shared commands | `SharedCommands`, `NewCommand`, `CutCommand`, `CopyCommand`, `PasteCommand`, `RenameCommand`, `DeleteCommand`, `CopyPathCommand`, `FolderPathCommand`, `CompareCommand`, `FolderAppCommand`, `PaneModeCommand`, `PreviewCommand`, `ViewCommand` |
+| Window and shared commands | `SharedCommands`, `NewCommand`, `CutCommand`, `CopyCommand`, `PasteCommand`, `RenameCommand`, `DeleteCommand`, `CopyPathCommand`, `FolderPathCommand`, `CompareCommand`, `FolderAppCommand`, `SidebarCommand`, `PaneModeCommand`, `PreviewCommand`, `ViewCommand` |
+| Sidebar layout | `SidebarSplitter` |
+| View menu | `View.FullScreen` |
 | Pane roots | `Pane.Left`, `Pane.Right` |
 | Pane controls | `FileList`, `AddressCrumbs`, `EditAddress`, `AddressEditor`, `PaneTabs`, `BackButton`, `ForwardButton`, `ParentButton`, `RefreshButton`, `ToggleFilterButton`, `FilterBox`, `PaneStatus`, `SelectionStatus`, `LoadingIndicator`, `LocationWarning`, `LocationRetry` (shown while the location is unavailable or automatic refresh is paused), `ClosePaneButton`, `ResetTabs` (tab context menu, assigned when opened) |
 | File rows | `Pane.Left.FileItem.{SHA256}`, `Pane.Right.FileItem.{SHA256}` |

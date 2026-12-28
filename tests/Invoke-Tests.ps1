@@ -8,7 +8,7 @@ param(
     [switch]$WithoutVSTest,
     [string[]]$Name,
     # ShellIntegration uses the normal profile and leaves the app running; enumerate it last.
-    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','DeleteShortcuts','ReadOnlyCopy','TabScroll','FileDialogNavigation','ExplorerTakeover','HistoryCleanup','LocationRecovery','PaneLayout','ShellIntegration')][string]$GuiTest,
+    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','FocusRegions','SidebarToggle','FullScreen','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','DeleteShortcuts','ReadOnlyCopy','TabScroll','FileDialogNavigation','ExplorerTakeover','HistoryCleanup','LocationRecovery','PaneLayout','ShellIntegration')][string]$GuiTest,
     [string]$UncTestRoot,
     [string]$WinApp,
     [switch]$UseTestProfile,
@@ -24,7 +24,7 @@ if ($GuiTest -eq 'ShellIntegration' -and !$PSBoundParameters.ContainsKey('Timeou
 if ($GuiTest -eq 'FileDialogNavigation' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
 if ($GuiTest -eq 'ExplorerTakeover' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 180 }
 if ($GuiTest -eq 'HistoryCleanup' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 90 }
-if ($GuiTest -in 'LocationRecovery','PaneLayout' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 120 }
+if ($GuiTest -in 'LocationRecovery','PaneLayout','FocusRegions','SidebarToggle','FullScreen' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 120 }
 $manifest = @(Get-Content (Join-Path $PSScriptRoot 'test-manifest.json') -Raw | ConvertFrom-Json)
 $actual = @(Get-ChildItem $PSScriptRoot -Filter 'Test-*.ps1' | ForEach-Object { $_.BaseName.Substring(5) })
 if (@($manifest.Name | Sort-Object -Unique).Count -ne $manifest.Count -or
@@ -55,6 +55,9 @@ if ($GuiTest) {
     $guiArguments = @('-NoProfile', '-STA', '-File', (Join-Path $PSScriptRoot $guiScript),
         '-RunInteractive', '-WorkRoot', $output)
     if ($GuiTest -eq 'KeyboardNavigation') { $guiArguments += '-KeyboardNavigation' }
+    if ($GuiTest -eq 'FocusRegions') { $guiArguments += '-FocusRegions' }
+    if ($GuiTest -eq 'SidebarToggle') { $guiArguments += '-SidebarToggle' }
+    if ($GuiTest -eq 'FullScreen') { $guiArguments += '-FullScreen' }
     if ($GuiTest -eq 'SettingsAutosave') { $guiArguments += '-SettingsAutosave' }
     if ($GuiTest -eq 'PaneDragDrop') { $guiArguments += '-PaneDragDrop' }
     if ($GuiTest -eq 'ExplorerInterop') { $guiArguments += '-ExplorerInterop' }

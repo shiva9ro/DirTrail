@@ -96,7 +96,7 @@
         </Grid>
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="8" Margin="10,6,10,12">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="3" MinHeight="36">
+        <Grid x:Name="AddressNavigation" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="3" MinHeight="36">
             <Button x:Name="BackButton" Style="{StaticResource NavigationButton}" IsEnabled="False" Click="Back_Click" ToolTipService.ToolTip="{loc:Text Key=BackTip}" AutomationProperties.Name="{loc:Text Key=Back}"><FontIcon Glyph="&#xE72B;" FontSize="14"/></Button>
             <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource NavigationButton}" IsEnabled="False" Click="Forward_Click" ToolTipService.ToolTip="{loc:Text Key=ForwardTip}" AutomationProperties.Name="{loc:Text Key=Forward}"><FontIcon Glyph="&#xE72A;" FontSize="14"/></Button>
             <Button x:Name="ParentButton" Grid.Column="2" Style="{StaticResource NavigationButton}" Click="Parent_Click" ToolTipService.ToolTip="{loc:Text Key=UpTip}" AutomationProperties.Name="{loc:Text Key=Up}"><FontIcon Glyph="&#xE74A;" FontSize="14"/></Button>

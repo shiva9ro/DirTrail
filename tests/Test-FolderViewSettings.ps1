@@ -16,6 +16,8 @@ public static class FolderViewSettingsChecks
     private static void CheckLayoutWidths()
     {
         CheckWidth(PaneWidthPolicy.PreviewLimit(2000, 220, true), 1272, "wide dual-pane preview limit");
+        CheckWidth(PaneWidthPolicy.PreviewLimit(2000, 0, true), 1504, "hidden sidebar releases its width and splitter");
+        CheckWidth(PaneWidthPolicy.PreviewLimit(2000, 0, false), 1704, "hidden sidebar single-pane preview limit");
         CheckWidth(PaneWidthPolicy.PreviewLimit(2000, 220, false), 1472, "wide single-pane preview limit");
         CheckWidth(PaneWidthPolicy.PreviewLimit(1000, 220, true), 272, "narrow dual-pane preview limit");
         CheckWidth(PaneWidthPolicy.PreviewLimit(600, 220, true), 0, "insufficient preview space");
