@@ -105,6 +105,14 @@ pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest KeyboardNavigation
 
 1回の呼び出しにつき、指定したGUI試験を1件実行します。GUI操作には WinApp CLI を使用します。展開済みの0.8.0 ARM64版が `artifacts/winapp-0.8.0-arm64-*/bin/winapp.exe` に1個あれば、その絶対パスを使用します。別の場所には `-WinApp <exeのパス>` を指定できます。実行ごとに事前にDirTrailを終了し、ロック解除済みのデスクトップで実行します。ランナーの `results.csv` と `results.json` の `Evidence` 列から、個別試験の `run.json` を参照できます。
 
+### 削除ショートカット
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest DeleteShortcuts
+```
+
+隔離プロファイルで、Ctrl+Dによるごみ箱への移動と元に戻す操作、Shift+Deleteによる完全削除の確認・キャンセル・実行を検証します。未選択のフォーカス項目とアドレス入力中のファイルが削除されないこと、対象外のファイルが残ることも確認します。既存のごみ箱項目は変更しません。
+
 ### ファイルダイアログ連携
 
 ```powershell

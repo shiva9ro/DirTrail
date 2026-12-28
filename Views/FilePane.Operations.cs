@@ -562,7 +562,7 @@ public sealed partial class FilePane
             FilesCopied?.Invoke(this, folder!);
     }
 
-    internal async Task DeleteSelectedAsync(FileItem[]? selection = null)
+    internal async Task DeleteSelectedAsync(FileItem[]? selection = null, bool permanent = false)
     {
         if (_copyInProgress) return;
         FileItem[] entries = selection ?? SelectedEntries();
@@ -574,7 +574,7 @@ public sealed partial class FilePane
         try
         {
             attempted = true;
-            await ShellCopyService.DeleteAsync(paths, OwnerWindowHandle);
+            await ShellCopyService.DeleteAsync(paths, OwnerWindowHandle, permanent);
         }
         catch (Exception ex) { OperationCenter.ReportFailure(UiText.Get("DeleteFailed"), UiText.ErrorMessage(ex.Message), ex); }
         finally { _copyInProgress = false; if (attempted) NotifyChanges(paths); }
@@ -620,7 +620,7 @@ public sealed partial class FilePane
             return;
         }
         if (_inlineEditor is not null || e.Key is not (VirtualKey.Enter or VirtualKey.Back or
-            VirtualKey.Delete or VirtualKey.F2 or VirtualKey.C or VirtualKey.X or VirtualKey.A or VirtualKey.V)) return;
+            VirtualKey.Delete or VirtualKey.F2 or VirtualKey.C or VirtualKey.X or VirtualKey.A or VirtualKey.V or VirtualKey.D)) return;
 
         for (var source = e.OriginalSource as DependencyObject; source is not null && source != FileList;
              source = VisualTreeHelper.GetParent(source))
@@ -633,7 +633,9 @@ public sealed partial class FilePane
         bool shift = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & down) != 0;
         bool alt = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & down) != 0;
         bool paste = control && !shift && !alt && e.Key == VirtualKey.V;
-        bool fileKey = e.Key is VirtualKey.Enter or VirtualKey.Back or VirtualKey.Delete or VirtualKey.F2 ||
+        bool deleteShortcut = !alt && ((control && !shift && e.Key == VirtualKey.D) ||
+            (!control && shift && e.Key == VirtualKey.Delete));
+        bool fileKey = deleteShortcut || e.Key is VirtualKey.Enter or VirtualKey.Back or VirtualKey.Delete or VirtualKey.F2 ||
             (control && e.Key is VirtualKey.C or VirtualKey.X or VirtualKey.A or VirtualKey.V);
         if (!fileKey) return;
 
@@ -647,6 +649,14 @@ public sealed partial class FilePane
             e.Handled = true;
             if (redirect && active is not null)
                 await active.PasteAsync();
+            return;
+        }
+        if (deleteShortcut)
+        {
+            e.Handled = true;
+            if (!HasFileListKeyboardFocus() || IsOperationBusy || IsTabSwitching) return;
+            if (IsRecycleBinOpen) await OperateRecycleSelectionAsync(false);
+            else await DeleteSelectedAsync(permanent: shift);
             return;
         }
         if (IsRecycleBinOpen || alt || shift || e.Key is not (VirtualKey.Enter or VirtualKey.Back)) return;

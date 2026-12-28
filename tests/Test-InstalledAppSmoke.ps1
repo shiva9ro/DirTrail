@@ -20,7 +20,7 @@ param(
     [switch]$HistoryCleanup,
     [switch]$LocationRecovery,
     [switch]$PaneLayout,
-    [ValidateSet('BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy')][string]$FileOperationRegression,
+    [ValidateSet('BulkRenameExtension','LockedDeleteRetry','DeleteShortcuts','ReadOnlyCopy')][string]$FileOperationRegression,
     [string]$UncTestRoot,
     [switch]$UseTestProfile,
     [string]$WinApp
@@ -585,6 +585,7 @@ try {
     if ($FileOperationRegression) {
         if ($FileOperationRegression -eq 'BulkRenameExtension') { Confirm-BulkRenameExtension }
         elseif ($FileOperationRegression -eq 'ReadOnlyCopy') { Confirm-ReadOnlyCopy }
+        elseif ($FileOperationRegression -eq 'DeleteShortcuts') { Confirm-DeleteShortcuts }
         else { Confirm-LockedDeleteRetry }
         $run.Operation = $run.Verification = 'Pass'
         $run.Result = 'Pass'

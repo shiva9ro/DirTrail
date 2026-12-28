@@ -282,3 +282,98 @@ function Confirm-LockedDeleteRetry {
         $lock.Dispose()
     }
 }
+
+function Confirm-DeleteShortcuts {
+    $directory = [IO.Directory]::CreateDirectory((Join-Path $fixture 'Delete shortcuts')).FullName
+    $victimName = 'aaa-' + [guid]::NewGuid().ToString('N') + '.txt'
+    $markerName = 'zzz-keep.txt'
+    $victim = Join-Path $directory $victimName
+    $marker = Join-Path $directory $markerName
+    [IO.File]::WriteAllText($victim, 'delete shortcut fixture')
+    [IO.File]::WriteAllText($marker, 'must not be deleted')
+    $hash = (Get-FileHash -LiteralPath $victim).Hash
+    $markerHash = (Get-FileHash -LiteralPath $marker).Hash
+
+    function Send-DeleteShortcut([string]$Name, [ushort[]]$Keys) {
+        if ([DirTrailSmokeDesktop]::GetForegroundWindow() -ne $windowHandle) { throw "Lost foreground before $Name." }
+        Write-Step "Shortcut: $Name"
+        [DirTrailSmokeDesktop]::SendShortcut($Keys)
+    }
+    function Assert-VictimUnchanged([string]$Stage) {
+        # Observe the negative case briefly, including asynchronous confirmation.
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            if (!(Test-FileHash $victim $hash) -or
+                @(Get-FileOperationControl 'OperationPermanentDeleteTitle' ([ControlType]::Text)).Count) {
+                throw "$Stage unexpectedly deleted the fixture or opened confirmation."
+            }
+            Start-Sleep -Milliseconds 100
+        } while ($watch.ElapsedMilliseconds -lt 500)
+        Write-Step "$Stage preserved the fixture."
+    }
+
+    Set-PaneFolder 'Pane.Left' $fixture 'Delete shortcuts'
+    Select-Row (@(Get-Rows 'Delete shortcuts' (Get-Control 'Pane.Left.FileList'))[0])
+    Send-DirTrailKeys '{ENTER}'
+    Confirm-UnselectedFocusRow 'Pane.Left' $victimName
+    Send-DeleteShortcut 'Ctrl+D (focus only)' @(0x11,0x44)
+    Assert-VictimUnchanged 'Ctrl+D with no selection'
+    Send-DeleteShortcut 'Shift+Delete (focus only)' @(0x10,0x2E)
+    Assert-VictimUnchanged 'Shift+Delete with no selection'
+
+    Select-Row (@(Get-Rows $victimName (Get-Control 'Pane.Left.FileList'))[0])
+    [void](Open-AddressEditor 'Pane.Left')
+    Send-DeleteShortcut 'Ctrl+D (address editor)' @(0x11,0x44)
+    Assert-VictimUnchanged 'Ctrl+D during text input'
+    Send-DeleteShortcut 'Shift+Delete (address editor)' @(0x10,0x2E)
+    Assert-VictimUnchanged 'Shift+Delete during text input'
+    Send-DirTrailKeys '{ESC}'
+
+    Select-Row (@(Get-Rows $victimName (Get-Control 'Pane.Left.FileList'))[0])
+    Send-DeleteShortcut 'Ctrl+D' @(0x11,0x44)
+    [void](Wait-Step 'Ctrl+D removed selected file, preserved marker' {
+        ![IO.File]::Exists($victim) -and (Test-FileHash $marker $markerHash)
+    } 10)
+    $recycled = Read-DeleteCard 'CtrlD' '^(完了|Completed)$'
+    Select-Row (@(Get-Rows $markerName (Get-Control 'Pane.Left.FileList'))[0])
+    Send-DirTrailKeys '^z'
+    [void](Wait-Step 'Undo restored the recycled file with original contents' {
+        $list = Get-Control 'Pane.Left.FileList'
+        $list -and (Test-FileHash $victim $hash) -and @(Get-Rows $victimName $list).Count -eq 1
+    } 10)
+
+    Set-PaneFolder 'Pane.Right' $directory $victimName
+    Select-Row (@(Get-Rows $victimName (Get-Control 'Pane.Right.FileList'))[0])
+    Send-DeleteShortcut 'Shift+Delete (cancel)' @(0x10,0x2E)
+    [void](Wait-Step 'Permanent deletion confirmation before any change' {
+        @(Get-FileOperationControl 'OperationPermanentDeleteTitle' ([ControlType]::Text)).Count -eq 1 -and (Test-FileHash $victim $hash)
+    } 5)
+    Invoke-FileOperationButton 'Cancel'
+    [void](Wait-Step 'Canceled confirmation closed' {
+        !@(Get-FileOperationControl 'OperationPermanentDeleteTitle' ([ControlType]::Text)).Count
+    } 5)
+    Assert-VictimUnchanged 'Canceled permanent deletion'
+
+    Select-Row (@(Get-Rows $victimName (Get-Control 'Pane.Right.FileList'))[0])
+    Send-DeleteShortcut 'Shift+Delete (confirm)' @(0x10,0x2E)
+    [void](Wait-Step 'Permanent deletion confirmation shown again' {
+        @(Get-FileOperationControl 'OperationPermanentDeleteTitle' ([ControlType]::Text)).Count -eq 1 -and (Test-FileHash $victim $hash)
+    } 5)
+    Invoke-FileOperationButton 'PermanentDelete'
+    [void](Wait-Step 'Permanent deletion removed only selected fixture' {
+        ![IO.File]::Exists($victim) -and (Test-FileHash $marker $markerHash)
+    } 10)
+    # The unique fixture must not exist in the Windows Recycle Bin.
+    $shell = New-Object -ComObject Shell.Application
+    $bin = $shell.NameSpace(10)
+    if (!$bin) { throw 'Could not inspect the Windows Recycle Bin.' }
+    foreach ($item in $bin.Items()) {
+        if ($item.Name -eq $victimName -or $item.Name -eq [IO.Path]::GetFileNameWithoutExtension($victimName)) {
+            throw 'Shift+Delete recycled the fixture instead of permanently deleting it.'
+        }
+    }
+    Write-TestEvidence (Join-Path $workspace.Evidence 'delete-shortcuts.json') @{
+        CtrlD = 'Recycled and restored'; ShiftDelete = 'Canceled and permanently deleted';
+        FocusOnly = 'Preserved'; TextInput = 'Preserved'; UnselectedMarker = 'Preserved'; RecycleOperationId = $recycled.Id
+    }
+}

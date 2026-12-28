@@ -53,6 +53,14 @@ pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest ReadOnlyCopy -UncTestRoo
 
 Both runs check two-file pastes from ordinary and read-only directories, including a 19,969,148-byte payload. Check the operation cards, visible rows, SHA-256 hashes, source attributes and absence of staging residue. Only the UNC run exercises permanent deletion of empty and nested read-only folders and protection of a read-only file. Require `PermanentDelete=Pass` in the UNC run.json. Local Delete normally uses the Recycle Bin.
 
+### Delete shortcuts
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest DeleteShortcuts
+```
+
+The isolated GUI test checks that Ctrl+D recycles a selected fixture and Undo restores it with its original hash. Shift+Delete must ask for confirmation, preserve the fixture on cancellation, and delete it without recycling on confirmation. Both keys must preserve a focused but unselected item and files during address text editing. No existing Recycle Bin items are changed.
+
 ### Windows Explorer interoperability
 
 ```powershell

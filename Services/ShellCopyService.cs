@@ -83,8 +83,8 @@ public static partial class ShellCopyService
     public static Task<bool> MoveAsync(IEnumerable<string> sources, string destination, IntPtr owner)
         => RunAsync(sources, destination, owner, Operation.Move);
 
-    public static Task<bool> DeleteAsync(IEnumerable<string> sources, IntPtr owner)
-        => RunAsync(sources, null, owner, Operation.Delete);
+    public static Task<bool> DeleteAsync(IEnumerable<string> sources, IntPtr owner, bool permanent = false)
+        => RunAsync(sources, null, owner, Operation.Delete, forcePermanentDelete: permanent);
 
     public static Task<bool> RenameAsync(string source, string name, IntPtr owner, bool extensionConfirmed = false)
     {
@@ -107,7 +107,7 @@ public static partial class ShellCopyService
             throw new ArgumentException("Windowsで予約された名前は使用できません。");
     }
 
-    private static Task<bool> RunAsync(IEnumerable<string> sources, string? destination, IntPtr owner, Operation kind, string? name = null, bool extensionConfirmed = false)
+    private static Task<bool> RunAsync(IEnumerable<string> sources, string? destination, IntPtr owner, Operation kind, string? name = null, bool extensionConfirmed = false, bool forcePermanentDelete = false)
     {
         string[] paths = sources.Select(Path.GetFullPath).ToArray();
         destination = destination is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
@@ -134,7 +134,7 @@ public static partial class ShellCopyService
         {
             try
             {
-                var thread = new Thread(() => RunMutation(completion, finish, () => Execute(paths, destination, owner, kind, name, status, extensionConfirmed: extensionConfirmed),
+                var thread = new Thread(() => RunMutation(completion, finish, () => Execute(paths, destination, owner, kind, name, status, extensionConfirmed: extensionConfirmed, forcePermanentDelete: forcePermanentDelete),
                     ex => AppLog.Write("file-operation", $"kind={kind} destination={destination}", ex)))
                     { IsBackground = true, Name = "Shell file operation" };
                 thread.SetApartmentState(ApartmentState.STA);
@@ -234,7 +234,7 @@ public static partial class ShellCopyService
     { Operation.Copy => "コピー", Operation.Move => "移動", Operation.Delete => "削除", _ => "名前の変更" };
 
     private static bool Execute(string[] sources, string? destination, IntPtr owner, Operation kind, string? name, Guid? statusId = null,
-        Action<CopySink>? capture = null, bool extensionConfirmed = false)
+        Action<CopySink>? capture = null, bool extensionConfirmed = false, bool forcePermanentDelete = false)
     {
         Guid status = statusId ?? OperationCenter.Begin(OperationTitle(kind), sources, destination);
         OperationCenter.Start(status);
@@ -246,7 +246,7 @@ public static partial class ShellCopyService
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=execute id={status:N} source={System.Text.Json.JsonSerializer.Serialize(sources)} destination={destination}");
             bool success = !OperationCenter.IsCancellationRequested(status)
-                && ExecuteCore(sources, destination, owner, kind, name, status, capture, extensionConfirmed: extensionConfirmed);
+                && ExecuteCore(sources, destination, owner, kind, name, status, capture, extensionConfirmed: extensionConfirmed, forcePermanentDelete: forcePermanentDelete);
             if (AppLog.DetailedLogging && kind is Operation.Copy or Operation.Delete)
                 AppLog.Write("file-operation", $"kind={kind} phase=returned id={status:N} success={success}");
             OperationCenter.Complete(status, success);
@@ -267,7 +267,7 @@ public static partial class ShellCopyService
 
     private static bool ExecuteCore(string[] sources, string? destination, IntPtr owner, Operation kind, string? name, Guid status,
         Action<CopySink>? capture, bool recycleOnly = false, bool extensionConfirmed = false,
-        Action<string, int>? onRecycleLock = null)
+        Action<string, int>? onRecycleLock = null, bool forcePermanentDelete = false)
     {
         string? target = destination is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
         if (target is not null && !Directory.Exists(target)) throw new DirectoryNotFoundException(target);
@@ -294,7 +294,7 @@ public static partial class ShellCopyService
 
         if (kind == Operation.Delete && !recycleOnly && !_replaying)
         {
-            var permanent = paths.Where(RequiresPermanentDeletion).ToArray();
+            var permanent = forcePermanentDelete ? paths : paths.Where(RequiresPermanentDeletion).ToArray();
             var recycle = paths.Except(permanent, StringComparer.OrdinalIgnoreCase).ToArray();
             if (permanent.Length > 0 && OperationCenter.Confirm(status,
                 new("PermanentDeletePrompt", "PermanentDelete", permanent)) != OperationDecision.Proceed) return false;

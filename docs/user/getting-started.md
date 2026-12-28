@@ -42,7 +42,8 @@ Preview is hidden on first use. DirTrail saves its visibility and width. In a na
 | Copy, cut, paste | **Ctrl+C**, **Ctrl+X**, **Ctrl+V** | Applies to the selection. |
 | Undo and redo | **Ctrl+Z**, **Ctrl+Y** | Reverses or repeats supported file operations. |
 | Rename | **F2** | Select multiple items to use bulk rename. |
-| Delete | **Delete** | DirTrail prompts before permanent deletion or when an item cannot be recycled. Permanently deleted items cannot be restored from the Recycle Bin. |
+| Delete | **Delete** / **Ctrl+D** | Delete selected items. DirTrail prompts when an item cannot be recycled. |
+| Permanent delete | **Shift+Delete** | Confirm deletion without using the Recycle Bin. Permanently deleted items cannot be restored from the Recycle Bin. |
 | Create an item | **New** on the toolbar | Create folders, shortcuts, text files, or Excel, Word, and PowerPoint files. Change the order in the context menu settings. |
 | Check progress and results | Open the operation status panel from the toolbar | View pending operations, progress, results, and errors. A cancel button appears for operations that can be stopped. Items already processed may remain. |
 | Resolve copy or move name conflicts | Choose replace, skip, or cancel in the prompt | Some conflicts appear in the operation results. |

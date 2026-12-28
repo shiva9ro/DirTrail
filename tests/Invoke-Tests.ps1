@@ -8,7 +8,7 @@ param(
     [switch]$WithoutVSTest,
     [string[]]$Name,
     # ShellIntegration uses the normal profile and leaves the app running; enumerate it last.
-    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy','TabScroll','FileDialogNavigation','ExplorerTakeover','HistoryCleanup','LocationRecovery','PaneLayout','ShellIntegration')][string]$GuiTest,
+    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','DeleteShortcuts','ReadOnlyCopy','TabScroll','FileDialogNavigation','ExplorerTakeover','HistoryCleanup','LocationRecovery','PaneLayout','ShellIntegration')][string]$GuiTest,
     [string]$UncTestRoot,
     [string]$WinApp,
     [switch]$UseTestProfile,
@@ -66,7 +66,7 @@ if ($GuiTest) {
     if ($GuiTest -eq 'HistoryCleanup') { $guiArguments += '-HistoryCleanup' }
     if ($GuiTest -eq 'LocationRecovery') { $guiArguments += '-LocationRecovery' }
     if ($GuiTest -eq 'PaneLayout') { $guiArguments += '-PaneLayout' }
-    if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
+    if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry','DeleteShortcuts','ReadOnlyCopy') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
     if ($UncTestRoot) { $guiArguments += @('-UncTestRoot', $UncTestRoot) }
     if ($WinApp -and $GuiTest -ne 'ShellIntegration') { $guiArguments += @('-WinApp', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WinApp)) }
     $manifest = @([pscustomobject]@{
