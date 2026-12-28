@@ -52,6 +52,7 @@ public sealed class SelectionPreview : Grid
         var pages = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Visibility = Visibility.Collapsed };
         pages.Children.Add(previous); pages.Children.Add(pageLabel); pages.Children.Add(next);
         var title = new TextBlock { Text = entry.Name, FontSize = 18, TextWrapping = TextWrapping.Wrap };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(title, "PreviewItemTitle");
         var open = new Button { Content = UiText.Get("OpenDefaultApp") };
         open.Click += async (_, _) => { try { await openItem(); } catch (Exception ex) { if (!closed) status.Text = UiText.ErrorMessage(ex.Message); } };
         var header = new StackPanel { Spacing = 8 };

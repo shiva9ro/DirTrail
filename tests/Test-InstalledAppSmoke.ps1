@@ -17,6 +17,9 @@ param(
     [switch]$TabScroll,
     [switch]$FileDialogNavigation,
     [switch]$ExplorerTakeover,
+    [switch]$HistoryCleanup,
+    [switch]$LocationRecovery,
+    [switch]$PaneLayout,
     [ValidateSet('BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy')][string]$FileOperationRegression,
     [string]$UncTestRoot,
     [switch]$UseTestProfile,
@@ -28,7 +31,7 @@ if ($UncTestRoot -and ($FileOperationRegression -ne 'ReadOnlyCopy' -or
     $UncTestRoot -notmatch '^\\\\[^?.\\][^\\]*\\[^\\]+' -or ![IO.Directory]::Exists($UncTestRoot))) {
     throw 'ReadOnlyCopy requires an existing UNC test directory when -UncTestRoot is specified.'
 }
-if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileDialogNavigation, $ExplorerTakeover, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
+if (@($KeyboardNavigation, $SettingsAutosave, $PaneDragDrop, $ExplorerInterop, $RenameFocus, $RenameFocusNoReorder, $TabScroll, $FileDialogNavigation, $ExplorerTakeover, $HistoryCleanup, $LocationRecovery, $PaneLayout, $FileOperationRegression).Where({ $_ }).Count -gt 1) {
     throw 'Select only one GUI test scenario.'
 }
 if (!$RunInteractive) {
@@ -151,6 +154,9 @@ if ($RenameFocusNoReorder) { $caseId = 'RenameFocusNoReorder' }
 if ($TabScroll) { $caseId = 'TabScroll' }
 if ($FileDialogNavigation) { $caseId = 'FileDialogNavigation' }
 if ($ExplorerTakeover) { $caseId = 'ExplorerTakeover' }
+if ($HistoryCleanup) { $caseId = 'HistoryCleanup' }
+if ($LocationRecovery) { $caseId = 'LocationRecovery' }
+if ($PaneLayout) { $caseId = 'PaneLayout' }
 if ($FileOperationRegression) { $caseId = $FileOperationRegression }
 $runPrefix = if ($FileDialogNavigation) { 'DirTrail-FDN' }
 elseif ($caseId -ne 'PS-024') { "DirTrail-TestRun-$caseId-WinApp" }
@@ -189,6 +195,9 @@ if ($KeyboardNavigation) { . (Join-Path $PSScriptRoot 'GuiKeyboardShortcuts.ps1'
 if ($SettingsAutosave -or $FileDialogNavigation -or $ExplorerTakeover) { . (Join-Path $PSScriptRoot 'GuiSettingsAutosave.ps1') }
 if ($FileDialogNavigation) { . (Join-Path $PSScriptRoot 'GuiFileDialogNavigation.ps1') }
 if ($ExplorerTakeover) { . (Join-Path $PSScriptRoot 'GuiExplorerTakeover.ps1') }
+if ($HistoryCleanup) { . (Join-Path $PSScriptRoot 'GuiHistoryCleanup.ps1') }
+if ($LocationRecovery) { . (Join-Path $PSScriptRoot 'GuiLocationRecovery.ps1') }
+if ($PaneLayout) { . (Join-Path $PSScriptRoot 'GuiPaneLayout.ps1') }
 if ($PaneDragDrop -or $ExplorerInterop) { . (Join-Path $PSScriptRoot 'GuiPaneDragDrop.ps1') }
 if ($ExplorerInterop) { . (Join-Path $PSScriptRoot 'GuiExplorerInterop.ps1') }
 if ($RenameFocus -or $RenameFocusNoReorder) { . (Join-Path $PSScriptRoot 'GuiRenameFocus.ps1') }
@@ -383,6 +392,77 @@ function Confirm-KeyboardNavigation([string]$PaneId) {
     }
 }
 
+function Confirm-UnselectedFocusRow([string]$PaneId, [string]$Name) {
+    [void](Wait-Step "$PaneId focused but unselected: $Name" {
+        $list = Get-Control "$PaneId.FileList"
+        if (!$list) { return $false }
+        $rows = @(Get-Rows $Name $list)
+        if ($rows.Count -ne 1 -or !$rows[0].Current.HasKeyboardFocus) { return $false }
+        $pattern = [SelectionPattern]$list.GetCurrentPattern([SelectionPattern]::Pattern)
+        $pattern.Current.GetSelection().Count -eq 0
+    } 5)
+}
+
+function Confirm-FocusedOnlyNavigation([string]$PaneId) {
+    $root = Join-Path $workspace.Root "keyboard-focus-$PaneId"
+    $entry = Join-Path $root 'entry'
+    $first = Join-Path $entry 'a-first'
+    $second = Join-Path $entry 'b-second'
+    [void][IO.Directory]::CreateDirectory($first)
+    [void][IO.Directory]::CreateDirectory($second)
+    [IO.File]::WriteAllText((Join-Path $first 'first-marker.txt'), 'first')
+    [IO.File]::WriteAllText((Join-Path $second 'second-marker.txt'), 'second')
+    $other = if ($PaneId -eq 'Pane.Left') { 'Pane.Right' } else { 'Pane.Left' }
+    $otherCount = @(Get-PaneTabItems $other).Count
+    Set-PaneFolder $PaneId $root 'entry'
+    $initialTabs = @(Get-PaneTabItems $PaneId).Count
+    Select-Row @(Get-Rows 'entry' (Get-Control "$PaneId.FileList"))[0]
+    Send-DirTrailKeys '{ENTER}'
+    Confirm-UnselectedFocusRow $PaneId 'a-first'
+    $preview = Get-Control 'PreviewCommand'
+    $previewWasOn = ([TogglePattern]$preview.GetCurrentPattern([TogglePattern]::Pattern)).Current.ToggleState -eq [ToggleState]::On
+    if (!$previewWasOn) { Send-Shortcut 'Alt+P (show focused-only preview)' @(0x12,0x50) }
+    [void](Wait-Step "$PaneId preview shows unselected first folder" {
+        $title = Get-Control 'PreviewItemTitle'
+        $title -and $title.Current.Name -eq 'a-first'
+    } 5)
+    Confirm-UnselectedFocusRow $PaneId 'a-first'
+    # No click, selection, or address-editor round trip between these actions.
+    Send-DirTrailKeys '{ENTER}'
+    Confirm-UnselectedFocusRow $PaneId 'first-marker.txt'
+    Send-DirTrailKeys '{BACKSPACE}'
+    Confirm-UnselectedFocusRow $PaneId 'a-first'
+    Send-Shortcut 'Ctrl+Down (focus only)' @(0x11,0x28)
+    Confirm-UnselectedFocusRow $PaneId 'b-second'
+    [void](Wait-Step "$PaneId preview follows unselected second folder" {
+        $title = Get-Control 'PreviewItemTitle'
+        $title -and $title.Current.Name -eq 'b-second'
+    } 5)
+    if (!$previewWasOn) { Send-Shortcut 'Alt+P (restore preview)' @(0x12,0x50) }
+    Confirm-UnselectedFocusRow $PaneId 'b-second'
+    Send-DirTrailKeys '{DELETE}'
+    Confirm-UnselectedFocusRow $PaneId 'b-second'
+    if (![IO.File]::Exists((Join-Path $second 'second-marker.txt'))) { throw 'Unselected focused folder was modified by Delete.' }
+    Send-DirTrailKeys '{ENTER}'
+    Confirm-UnselectedFocusRow $PaneId 'second-marker.txt'
+    Send-DirTrailKeys '{BACKSPACE}'
+    Confirm-UnselectedFocusRow $PaneId 'b-second'
+    Send-DirTrailKeys '^{ENTER}'
+    [void](Wait-Step "$PaneId focused-only Ctrl+Enter opened second folder in new tab" {
+        $list = Get-Control "$PaneId.FileList"
+        $list -and @(Get-Rows 'second-marker.txt' $list).Count -eq 1 -and
+            @(Get-PaneTabItems $PaneId).Count -eq ($initialTabs + 1) -and
+            @(Get-PaneTabItems $other).Count -eq $otherCount
+    } 5)
+    Confirm-PaneAddress $PaneId $second
+    Write-TestEvidence (Join-Path $workspace.Evidence "$PaneId-FocusedOnlyNavigation.json") @{
+        Pane=$PaneId; First=$first; Second=$second; SelectionCount=0; OtherPaneTabCount=$otherCount
+    }
+    # Leave the same number of tabs as before the additional fixture.
+    Send-Shortcut 'Ctrl+W (close focused-only test tab)' @(0x11,0x57)
+    [void](Wait-Step "$PaneId focus test tab closed" { @(Get-PaneTabItems $PaneId).Count -eq $initialTabs } 5)
+}
+
 $testAppProcess = $null
 try {
     Write-Step "OS=$([Environment]::OSVersion.Version); fixture=$fixture"
@@ -391,11 +471,20 @@ try {
         $run.WinAppVersion = Invoke-WinApp @('--version')
         [void](Invoke-WinApp @('ui','--help'))
     } catch { throw "Blocked: WinApp CLI preflight failed. $($_.Exception.Message)" }
-    if ($TabScroll -or $FileDialogNavigation -or $KeyboardNavigation) {
+    if ($TabScroll -or $FileDialogNavigation -or $KeyboardNavigation -or $HistoryCleanup -or $LocationRecovery -or $PaneLayout) {
         # Seed only the new isolated test profile, never the real user profile.
         [void](New-Item -ItemType Directory -Path $profileDirectory -ErrorAction Stop)
         $initialSettings = @{ DetailedLogging = $true }
         if ($TabScroll) { $initialSettings.LeaveAppRunning = $false; $initialSettings.RestoreSession = $true }
+        if ($HistoryCleanup) { $initialSettings.ZoxideEnabled = $false; $initialSettings.RecordHistory = $false; Initialize-HistoryCleanupFixture }
+        if ($LocationRecovery -or $PaneLayout) {
+            $initialSettings.LeaveAppRunning = $false
+            $initialSettings.RestoreSession = $true
+            $initialSettings.ZoxideEnabled = $false
+            $initialSettings.RecordHistory = $false
+            $initialSettings.ShowFileExtensions = $true
+        }
+        if ($PaneLayout) { $initialSettings.DualPane = $false; $initialSettings.PreviewVisible = $false; $initialSettings.PreviewWidth = 320 }
         Write-TestEvidence (Join-Path $profileDirectory 'settings.json') $initialSettings
         Write-Step "Enabled detailed logging for the isolated $caseId profile: $profileDirectory"
     }
@@ -422,7 +511,7 @@ try {
     if (![IO.Directory]::Exists($profileDirectory)) {
         throw 'Blocked: this DirTrail build did not initialize the isolated --data-dir. Install or specify a build that supports it.'
     }
-    if ($TabScroll -or $KeyboardNavigation) {
+    if ($TabScroll -or $KeyboardNavigation -or $HistoryCleanup -or $LocationRecovery -or $PaneLayout) {
         # This profile was pre-created for diagnostics, so directory existence alone
         # no longer establishes isolation. Verify a log emitted by this exact PID.
         [void](Wait-Step "$caseId process initialized isolated detailed logs" {
@@ -469,6 +558,21 @@ try {
         $run.Operation = $run.Verification = 'Pass'
         $run.Result = 'Pass'
         Write-Step 'PASS: new Explorer folder/selection transfer, source closure, existing window preservation, setting OFF.'
+        return
+    }
+    if ($HistoryCleanup) {
+        Confirm-HistoryCleanup
+        $run.Operation = $run.Verification = 'Pass'
+        $run.Result = 'Pass'
+        Write-Step 'PASS: sidebar history cleanup cancellation, local-only deletion, UI refresh and empty result.'
+        return
+    }
+    if ($LocationRecovery -or $PaneLayout) {
+        if ($LocationRecovery) { Confirm-LocationRecovery }
+        else { Confirm-PaneLayout }
+        $run.Operation = $run.Verification = 'Pass'
+        $run.Result = 'Pass'
+        Write-Step "PASS: $caseId."
         return
     }
     if ($FileDialogNavigation) {
@@ -570,6 +674,8 @@ try {
         } else {
             Confirm-KeyboardNavigation 'Pane.Left'
             Confirm-KeyboardNavigation 'Pane.Right'
+            Confirm-FocusedOnlyNavigation 'Pane.Left'
+            Confirm-FocusedOnlyNavigation 'Pane.Right'
             Confirm-EmptyPanePaste 'Pane.Left' 'Pane.Right' $fileName $sourceHash
             Confirm-EmptyPanePaste 'Pane.Right' 'Pane.Left' $unselectedName $unselectedHash
             Confirm-AdditionalKeyboardShortcuts
@@ -643,6 +749,10 @@ try {
 } catch {
     if ($_.Exception.Message -match '^(Blocked|Inconclusive|Fail):') { $run.Result = $Matches[1] }
     Write-Step "FAIL: $($_.Exception.Message)"
+    if (($HistoryCleanup -or $LocationRecovery -or $PaneLayout) -and $windowHandle -and $testAppProcess -and !$testAppProcess.HasExited) {
+        try { [void](Invoke-WinAppWindow @('inspect','--depth','14','--json')) }
+        catch { Write-Step "$caseId UI evidence unavailable: $($_.Exception.Message)" }
+    }
     throw
 } finally {
     try {

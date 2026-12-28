@@ -74,7 +74,7 @@ public class AutomationContractTests
         foreach (string suffix in new[] {
             "FileList", "AddressCrumbs", "EditAddress", "AddressEditor", "PaneTabs", "BackButton", "ForwardButton",
             "ParentButton", "RefreshButton", "ToggleFilterButton", "FilterBox", "PaneStatus", "SelectionStatus",
-            "LoadingIndicator", "ClosePaneButton", "FileItem" })
+            "LoadingIndicator", "LocationWarning", "LocationRetry", "ClosePaneButton", "FileItem" })
             Assert.Contains($"$\"{{paneId}}.{suffix}\"", pane);
     }
 }

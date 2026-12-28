@@ -27,7 +27,7 @@
             <Setter Property="Padding" Value="8,6"/>
         </Style>
 <DataTemplate x:Key="DetailsTemplate">
-                    <Grid Opacity="{Binding CutOpacity}" x:Name="DetailsRow" Loaded="DetailsRow_Loaded" ColumnDefinitions="4*,2.6*,1.2*,1.2*,0,0,0,0,0" MinHeight="36">
+                    <Grid Opacity="{Binding CutOpacity}" x:Name="DetailsRow" Loaded="DetailsRow_Loaded" ColumnDefinitions="4*,1.8*,1.2*,1*,0,0,0,0,0" MinHeight="36">
                         <Grid ColumnDefinitions="Auto,*" Margin="8,0">
                             <views:FilePreview x:Name="Preview"/>
                             <views:FileNameEditor Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -116,7 +116,7 @@
         </Grid>
         <TextBox x:Name="FilterBox" Visibility="Collapsed" KeyDown="Filter_KeyDown" PlaceholderText="{loc:Text Key=FilterTip}" AutomationProperties.Name="{loc:Text Key=Filter}" TextChanged="Filter_TextChanged" FontSize="12"/>
         </StackPanel>
-        <Grid x:Name="ColumnHeaders" RightTapped="ColumnHeaders_RightTapped" Grid.Row="2" ColumnDefinitions="4*,2.6*,1.2*,1.2*,0,0,0,0,0" Margin="8,0,64,4">
+        <Grid x:Name="ColumnHeaders" RightTapped="ColumnHeaders_RightTapped" Grid.Row="2" ColumnDefinitions="4*,1.8*,1.2*,1*,0,0,0,0,0" Margin="8,0,64,4">
             <Grid.Resources>
                 <Style TargetType="Button" BasedOn="{StaticResource PaneColumnHeaderStyle}"/>
             </Grid.Resources>
@@ -144,9 +144,6 @@
                 <TextBlock x:Name="FolderSizeProgress" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12"/>
                 <Button Grid.Column="1" Content="{loc:Text Key=Cancel}" Click="FolderSizeCancel_Click" Margin="8,0,0,0"/>
             </Grid>
-            <Button x:Name="RestoreNetworkButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="8,4" Visibility="Collapsed" Click="RestoreNetwork_Click">
-                <TextBlock x:Name="RestoreNetworkText" Text="{loc:Text Key=RestoreNetwork}" TextWrapping="Wrap" FontSize="12"/>
-            </Button>
         </StackPanel>
         <Border x:Name="PaneFooter" Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="16,9">
             <StackPanel Spacing="3">
@@ -154,16 +151,22 @@
                     <TextBlock x:Name="PaneStatus" Text="{loc:Text Key=Preparing}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <TextBlock x:Name="SelectionStatus" FontSize="12" Visibility="Collapsed"/>
                 </StackPanel>
-                <TextBlock x:Name="ConnectionStatus" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
         </Border>
 
-        <InfoBar x:Name="OperationFailureBanner" x:FieldModifier="internal" Grid.Row="3" Severity="Error"
-                 IsOpen="False" IsClosable="True">
-            <InfoBar.ActionButton>
-                <Button x:Name="OperationFailureDetails" x:FieldModifier="internal" Content="{loc:Text Key=ShowDetails}"/>
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <StackPanel Grid.Row="3">
+            <InfoBar x:Name="OperationFailureBanner" x:FieldModifier="internal" Severity="Error"
+                     IsOpen="False" IsClosable="True">
+                <InfoBar.ActionButton>
+                    <Button x:Name="OperationFailureDetails" x:FieldModifier="internal" Content="{loc:Text Key=ShowDetails}"/>
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <InfoBar x:Name="LocationWarningBanner" Severity="Warning" IsOpen="False" IsClosable="False">
+                <InfoBar.ActionButton>
+                    <Button x:Name="LocationRetryButton" Content="{loc:Text Key=OperationRetry}" ToolTipService.ToolTip="{loc:Text Key=ReconnectTip}" Click="LocationRetry_Click"/>
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
         <ListView
             x:Name="FileList" AutomationProperties.Name="{loc:Text Key=List}" ItemTemplate="{StaticResource DetailsTemplate}" ItemsPanel="{StaticResource RowsPanel}"
             ItemContainerStyle="{StaticResource PaneListItemStyle}"

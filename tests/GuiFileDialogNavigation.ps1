@@ -478,17 +478,20 @@ function Invoke-DialogFixture([string]$Case,[string]$Mode,[string]$Initial,[scri
     $run.FileDialogCases += @{Name=$Case; Result='Pass'}
     Write-Step "$Case passed"
 }
-function Invoke-DialogNavigationProbe([string]$Case,[string]$Mode,[IntPtr]$Handle,[int]$Owner,[string]$Root,[string]$Destination,[string]$Marker,[switch]$Cancel,[ValidateSet('Tabs','History')][string]$AutoColumn) {
+function Invoke-DialogNavigationProbe([string]$Case,[string]$Mode,[IntPtr]$Handle,[int]$Owner,[string]$Root,[string]$Destination,[string]$Marker,[switch]$Cancel,[ValidateSet('Tabs','History')][string]$AutoColumn,[string]$MarkerFilePrefix) {
     $argsList=@('-NoProfile','-STA','-File',(Join-Path $PSScriptRoot 'Test-FileDialogNavigation.ps1'),'-App','Notepad','-Mode',$Mode,'-RunInteractive',
         '-DialogHandle',$Handle.ToInt64(),'-DialogProcessId',$Owner,'-DirTrailProcessId',$appProcessId,'-TargetPath',$Destination,'-MarkerFolder',$Marker,'-WorkRoot',$Root)
     if($AutoColumn){$argsList += @('-UseDirTrailAutoPicker','-PickerColumn',$AutoColumn)}else{$argsList += '-UseDirTrailPicker'}
+    if($MarkerFilePrefix){$argsList += @('-MarkerFilePrefix',$MarkerFilePrefix)}
     if($Cancel){$argsList += '-CancelPicker'}
     & (Join-Path $PSHOME 'pwsh.exe') @argsList
     if($LASTEXITCODE -ne 0){throw "$Case navigation probe failed: exit $LASTEXITCODE"}
     $reports=@(Get-ChildItem $Root -Directory | ForEach-Object { Join-Path $_.FullName 'evidence/run.json' } | Where-Object {Test-Path $_})
     if($reports.Count -ne 1){throw "$Case missing navigation evidence"}
     $detail=Get-Content $reports[0] -Raw|ConvertFrom-Json
-    if($detail.Result -ne 'Pass' -or !$detail.FilenamePreserved -or (!$Cancel -and !$detail.MarkerSeen) -or $detail.ProcessId -ne $Owner){
+    $listingVerified=$detail.MarkerSeen -or ($MarkerFilePrefix -and $detail.ListingProofKind -eq 'File' -and
+        $detail.ListingProofName -and $detail.ListingProofName.StartsWith($MarkerFilePrefix,[StringComparison]::OrdinalIgnoreCase))
+    if($detail.Result -ne 'Pass' -or !$detail.FilenamePreserved -or (!$Cancel -and !$listingVerified) -or $detail.ProcessId -ne $Owner){
         throw "$Case invalid navigation evidence"
     }
 }
@@ -684,8 +687,9 @@ public static class DirTrailDialogRegressionNative {
     # on both automatic tab navigation and the subsequent Ctrl+G case.
     $largeDestination=$destination
     $largeFileCount=1000
+    $loadFilePrefix='DT-load-'+[guid]::NewGuid().ToString('N').Substring(0,8)+'-'
     for($i=0;$i -lt $largeFileCount;$i++){
-        [IO.File]::WriteAllText((Join-Path $largeDestination ('DT-load-{0:D4}.txt' -f $i)), '')
+        [IO.File]::WriteAllText((Join-Path $largeDestination ($loadFilePrefix+('{0:D4}.txt' -f $i))), '')
     }
     Write-Step "Populated destination for navigation verification: $largeFileCount files"
     Set-FileDialogAutoShow $true
@@ -701,7 +705,7 @@ public static class DirTrailDialogRegressionNative {
         foreach($id in 'Results','History','Query','Close'){
             if(!$picker.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::AutomationIdProperty,"FileDialogPicker.$id"))){throw "Missing picker control $id"}
         }
-        Invoke-DialogNavigationProbe 'AutoTabsSave' Save $h $owner $root $destination $marker -AutoColumn Tabs
+        Invoke-DialogNavigationProbe 'AutoTabsSave' Save $h $owner $root $destination $marker -AutoColumn Tabs -MarkerFilePrefix $loadFilePrefix
         Assert-HotkeyFreeAfterSwitch $h $owner -AutoShow
     }
     [void](Wait-Step 'Picker hidden after dialog closes' {!(Get-DialogPicker)})
@@ -716,7 +720,7 @@ public static class DirTrailDialogRegressionNative {
         param($h,$owner,$root,$since)
         Wait-DialogRegistration $h $since
         if(Get-DialogPicker){throw 'Picker displayed with auto-show OFF.'}
-        Invoke-DialogNavigationProbe 'ManualAfterAuto' Save $h $owner $root $destination $marker
+        Invoke-DialogNavigationProbe 'ManualAfterAuto' Save $h $owner $root $destination $marker -MarkerFilePrefix $loadFilePrefix
     }
     if(@(Get-ChildItem $initial -Force).Count -ne 7){throw 'Unexpected Notepad fixture folders.'}
     foreach($path in $destinations){
@@ -725,7 +729,7 @@ public static class DirTrailDialogRegressionNative {
             !(Test-Path (Join-Path $path $marker) -PathType Container)){throw 'Destination fixture was modified by file dialog operations.'}
         if($path -eq $largeDestination){
             for($i=0;$i -lt $largeFileCount;$i++){
-                $file=Get-Item -LiteralPath (Join-Path $path ('DT-load-{0:D4}.txt' -f $i))
+                $file=Get-Item -LiteralPath (Join-Path $path ($loadFilePrefix+('{0:D4}.txt' -f $i)))
                 if($file.PSIsContainer -or $file.Length -ne 0){throw 'Populated destination fixture was modified.'}
             }
         }

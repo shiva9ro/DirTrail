@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace DirTrail.Services;
 
-internal sealed record FolderViewSettings(int ViewMode = 0, string SortColumn = "Name", bool SortDescending = false, bool ShowHidden = false, bool ShowSystem = false, string ColumnWidths = "4,2.6,1.2,1.2", bool? GroupByCreated = null, string VisibleColumns = "Name,Modified,Type,Size")
+internal sealed record FolderViewSettings(int ViewMode = 0, string SortColumn = "Name", bool SortDescending = false, bool ShowHidden = false, bool ShowSystem = false, string ColumnWidths = "4,1.8,1.2,1", bool? GroupByCreated = null, string VisibleColumns = "Name,Modified,Type,Size")
 {
     public FolderViewSettings Normalize() => new(
         ViewMode is >= 0 and <= 4 ? ViewMode : 0,
@@ -67,7 +67,18 @@ internal sealed class FolderViewSettingsStore
                 try
                 {
                     await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(next));
-                    File.Move(temporary, _file, true);
+                    // Windows can reject replacement while another process briefly reads
+                    // the existing file, even with delete sharing. Retry only the move.
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try { File.Move(temporary, _file, true); break; }
+                        catch (Exception ex) when (attempt < 4 &&
+                            (ex is IOException or UnauthorizedAccessException) &&
+                            ex.HResult is unchecked((int)0x80070005) or unchecked((int)0x80070020) or unchecked((int)0x80070021))
+                        {
+                            await Task.Delay(50 << attempt);
+                        }
+                    }
                 }
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
             });

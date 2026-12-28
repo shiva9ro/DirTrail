@@ -221,6 +221,26 @@ public sealed partial class FilePane
 
     private FileItem[] SelectedEntries() => FileList.SelectedItems.OfType<FileItem>().Where(x => x.Name != ".." && x.RecycleEntry is null).ToArray();
 
+    // Opening and preview may use the actual keyboard cursor when nothing is selected.
+    // File operations continue to use SelectedEntries exclusively.
+    private FileItem[] SelectedOrFocusedEntries()
+    {
+        var selected = SelectedEntries();
+        if (FileList.SelectedItems.Count != 0 || IsRecycleBinOpen || _inlineEditor is not null || !_paneActive ||
+            FileList.XamlRoot is not { } root) return selected;
+        var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+        if (!IsWithinVisual(focused, FileList)) return selected;
+        for (var node = focused; node is not null && node != FileList;
+            node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is ButtonBase or TextBox) break;
+            if (node is ListViewItem row)
+                return FileList.ItemFromContainer(row) is FileItem item && item.Name != ".." && item.RecycleEntry is null
+                    ? new[] { item } : selected;
+        }
+        return selected;
+    }
+
     internal Func<Task> CaptureOperation(string command)
     {
         if (IsRecycleBinOpen) return () => Task.CompletedTask;
@@ -640,7 +660,7 @@ public sealed partial class FilePane
         }
 
         e.Handled = true;
-        var entries = SelectedEntries();
+        var entries = SelectedOrFocusedEntries();
         if (!control) await OpenEntriesAsync(entries);
         else if (entries is [{ IsDirectory: true } folder]) await OpenLocationTabAsync(folder.FullPath);
     }

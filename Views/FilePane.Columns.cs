@@ -21,7 +21,9 @@ public sealed partial class FilePane
     };
     internal IEnumerable<(string Key, string Title)> AvailableDetailColumns =>
         DetailColumns.Where(column => IsRecycleBinOpen || column.Key is not ("OriginalLocation" or "Deleted"));
-    private static readonly double[] DefaultColumnWidths = { 4, 2.6, 1.2, 1.2, 2.6, 1.2, 1.2, 3.2, 2.6 };
+    // A weight of 1 corresponds to 100 DIP at the preferred table width.
+    // The existing star ratios and adjacent-column resizing still apply below it.
+    private static readonly double[] DefaultColumnWidths = { 4, 1.8, 1.2, 1, 1.8, 1.2, 1.2, 3.2, 1.8 };
     private double[] _columnWidths = (double[])DefaultColumnWidths.Clone();
     private bool[] _visibleColumns = { true, true, true, true, false, false, false, false, false };
     private string ColumnWidthSettings => string.Join(",", _columnWidths.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
@@ -64,6 +66,7 @@ public sealed partial class FilePane
     }
     private void UpdateColumnWidths()
     {
+        UpdateColumnGutter();
         ApplyColumnWidths(ColumnHeaders);
         foreach (var preview in _previews.Keys)
         {
@@ -74,6 +77,17 @@ public sealed partial class FilePane
                 current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
             }
         }
+    }
+    private void UpdateColumnGutter()
+    {
+        // Keep the unused width outside ListViewItem containers, just like the
+        // original right-hand padding, so it remains a real background drop target.
+        double desiredWidth = DefaultColumnWidths.Where((_, i) => _visibleColumns[i]).Sum() * 100;
+        double right = PaneWidthPolicy.ListRightPadding(FileList.ActualWidth, desiredWidth, _viewMode == 0);
+        if (FileList.Padding.Right != right)
+            FileList.Padding = new Thickness(PaneWidthPolicy.ListLeftPadding, 0, right, 48);
+        if (ColumnHeaders.Margin.Right != right)
+            ColumnHeaders.Margin = new Thickness(PaneWidthPolicy.ListLeftPadding, 0, right, 4);
     }
     private void DetailsRow_Loaded(object sender, RoutedEventArgs e)
     { if (sender is Grid grid) ApplyColumnWidths(grid); }

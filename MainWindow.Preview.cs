@@ -9,7 +9,7 @@ namespace DirTrail;
 public sealed partial class MainWindow
 {
     private bool _previewVisible;
-    private double _previewWidth = 320;
+    private double _previewWidth = PaneWidthPolicy.DefaultPreviewWidth;
     private string? _previewKey;
     private int _previewVersion;
     private void Preview_Click(object sender, RoutedEventArgs e) => SetPreviewVisible(PreviewCommand.IsChecked == true);
@@ -20,12 +20,14 @@ public sealed partial class MainWindow
         ApplyPreviewLayout();
         SavePreviewPreferences();
     }
+    private double PreviewWidthLimit() => PaneWidthPolicy.PreviewLimit(PaneLayout.ActualWidth,
+        PaneLayout.ColumnDefinitions[0].Width.Value, _dualPane);
+
     private void ApplyPreviewLayout()
     {
         if (SharedPreview is null) return;
-        double available = PaneLayout.ActualWidth - PaneLayout.ColumnDefinitions[0].ActualWidth - 28 - (_dualPane ? 480 : 280);
-        double width = _previewVisible ? Math.Min(_previewWidth, Math.Max(0, available)) : 0;
-        bool shown = width >= 180;
+        double width = _previewVisible ? Math.Min(_previewWidth, PreviewWidthLimit()) : 0;
+        bool shown = width >= PaneWidthPolicy.MinimumPreviewWidth;
         PaneLayout.ColumnDefinitions[5].Width = new GridLength(shown ? 12 : 0);
         PaneLayout.ColumnDefinitions[6].Width = new GridLength(shown ? width : 0);
         PreviewPanel.Visibility = PreviewSplitter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
@@ -41,7 +43,7 @@ public sealed partial class MainWindow
     }
     private void PreviewWidth_Delta(object sender, DragDeltaEventArgs e)
     {
-        _previewWidth = Math.Clamp(PaneLayout.ColumnDefinitions[6].ActualWidth - e.HorizontalChange, 180, 800);
+        _previewWidth = PaneWidthPolicy.ResizePreview(PaneLayout.ColumnDefinitions[6].ActualWidth, e.HorizontalChange, PreviewWidthLimit());
         ApplyPreviewLayout();
     }
     private void PreviewWidth_Completed(object sender, DragCompletedEventArgs e) => SavePreviewPreferences();

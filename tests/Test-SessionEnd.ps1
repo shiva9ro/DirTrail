@@ -24,9 +24,10 @@ namespace DirTrail {
  public class SessionChecks {
   bool _background, _endingSession, _forceExit, _allowClose, _closing;
   Task _lastSave = new TaskCompletionSource().Task;
-  int saves, placements;
+  int saves, placements, takeoverDisposals;
   void SaveSession() { saves++; }
   void SaveWindowPlacement() { placements++; }
+  void DisposeExplorerTakeover() { takeoverDisposals++; }
 $handler
   public static void Run() {
    foreach(bool background in new[]{false,true}) {
@@ -36,18 +37,18 @@ $handler
      throw new Exception("Normal close intercepted");
     if(!SessionEndMonitor.Dispatch(0x11,IntPtr.Zero,new IntPtr(1),window.OnSessionEnd,out var result) || result!=new IntPtr(1))
      throw new Exception("Query did not consent");
-    if(!window._endingSession || window._closing || Microsoft.UI.Xaml.Application.Current.Exits!=before)
+    if(!window._endingSession || window._closing || window.takeoverDisposals!=0 || Microsoft.UI.Xaml.Application.Current.Exits!=before)
      throw new Exception("Exited before confirmation");
     SessionEndMonitor.Dispatch(0x16,IntPtr.Zero,new IntPtr(1),window.OnSessionEnd,out _);
-    if(window._endingSession || window._forceExit) throw new Exception("Cancellation did not restore state");
+    if(window._endingSession || window._forceExit || window.takeoverDisposals!=0) throw new Exception("Cancellation did not restore state");
     SessionEndMonitor.Dispatch(0x11,IntPtr.Zero,new IntPtr(1),window.OnSessionEnd,out _);
     SessionEndMonitor.Dispatch(0x16,new IntPtr(1),new IntPtr(1),window.OnSessionEnd,out result);
     if(result!=IntPtr.Zero || !window._closing || !window._allowClose || !window._forceExit ||
-       Microsoft.UI.Xaml.Application.Current.Exits!=before+1)
+       window.takeoverDisposals!=1 || Microsoft.UI.Xaml.Application.Current.Exits!=before+1)
       throw new Exception("Confirmed update did not exit");
     if(window.saves!=2 || window.placements!=(background?0:2)) throw new Exception("Snapshot policy");
    }
-   Console.WriteLine("PASS: normal close ignored; query/cancel/confirmed update; visible/background; pending save does not block exit. No HWND or session changes.");
+   Console.WriteLine("PASS: normal close ignored; query/cancel/confirmed update; visible/background; takeover disposed only at confirmed exit; pending save does not block exit. No HWND or session changes.");
   }
  }
 }

@@ -5,11 +5,13 @@ using namespace System.Windows.Automation
 param(
     [switch]$RunInteractive,
     [switch]$ToggleRegistration,
+    [switch]$RecycleTest,
     [ValidateSet('Single','Multiple','Reuse')][string]$RevealTest,
     [string]$WorkRoot = ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults'))
 )
 $ErrorActionPreference = 'Stop'
 if ($ToggleRegistration -and $RevealTest) { throw '-RevealTest cannot be combined with -ToggleRegistration.' }
+if ($RecycleTest -and ($ToggleRegistration -or $RevealTest)) { throw '-RecycleTest must be run separately.' }
 if (!$RunInteractive -or !$IsWindows -or ![Environment]::UserInteractive -or
     [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'Run from an unlocked Windows desktop with pwsh -STA and -RunInteractive.'
@@ -18,7 +20,7 @@ $runRoot = Join-Path $WorkRoot ('DirTrail-ShellIntegration-' + [guid]::NewGuid()
 $evidence = Join-Path $runRoot 'evidence'
 [void][IO.Directory]::CreateDirectory($evidence)
 $report = [ordered]@{
-    CaseId = $(if ($ToggleRegistration) { 'ShellIntegrationToggles' } elseif ($RevealTest) { "ShellIntegrationReveal$RevealTest" } else { 'ShellIntegration' }); Driver = 'UIAutomation'; Result = 'Blocked'
+    CaseId = $(if ($ToggleRegistration) { 'ShellIntegrationToggles' } elseif ($RecycleTest) { 'ShellIntegrationRecycle' } elseif ($RevealTest) { "ShellIntegrationReveal$RevealTest" } else { 'ShellIntegration' }); Driver = 'UIAutomation'; Result = 'Blocked'
     Operation = 'NotRun'; Verification = 'NotRun'; Package = $null
     Cases = @(); Error = $null
 }
@@ -649,8 +651,10 @@ function Test-RecycleRegistration([switch]$Reuse) {
     $root = Ensure-DirTrail
     if ($Reuse) { Select-AlternateIntegrationTab $root $script:lastRecyclePane @('Recycle Bin','ごみ箱') }
     $before = @(Get-Panes $root)
+    Trace-Tabs $before 'recycle-tabs-before'
     $explorerBefore = @(Get-ExplorerWindows)
     $started = [DateTimeOffset]::Now
+    Set-Stage 'RecycleBinRequest'
     [void][ShellIntegrationNative]::OpenFolder('shell:RecycleBinFolder')
     $activation = Wait-For 'Recycle Bin direct request pane' {
         Get-IntegrationLog $root.Current.ProcessId $started | Where-Object {
@@ -663,26 +667,42 @@ function Test-RecycleRegistration([switch]$Reuse) {
     if ($old.Count -ne 1) { throw 'Recycle Bin request targeted a pane not present before the request.' }
     $delta = if (@($old[0].Names | Where-Object { $_ -in 'Recycle Bin','ごみ箱' }).Count) { 0 } else { 1 }
     if ($Reuse -and $delta -ne 0) { throw 'Missing existing Recycle Bin before reuse.' }
+    Set-Stage 'VerifyRecycleTab' "pane=$pane delta=$delta"
     [void](Wait-For 'Recycle Bin tab loaded or reused' {
         $current = Get-UniqueWindow
-        if (!$current) { return }
+        if (!$current) { Trace-Observation 'recycle-window' 'No unique installed window'; return }
+        Trace-Observation 'recycle-window' "PID=$($current.Current.ProcessId) HWND=$($current.Current.NativeWindowHandle)"
         $panes = @(Get-Panes $current)
+        Trace-Tabs $panes 'recycle-tabs-after'
+        $countsMatch = $true
         foreach ($previous in $before) {
             $now = @($panes | Where-Object Id -eq $previous.Id)
             $expected = $previous.Count + $(if ($previous.Id -eq $pane) { $delta } else { 0 })
-            if ($now.Count -ne 1 -or $now[0].Count -ne $expected) { return }
+            Trace-Observation "recycle-count-$($previous.Id)" "expected=$expected actual=$($now.Count -eq 1 ? $now[0].Count : 'missing or ambiguous')"
+            if ($now.Count -ne 1 -or $now[0].Count -ne $expected) { $countsMatch = $false }
         }
         $tabs = Find-Control $current "$pane.PaneTabs"
         $status = Find-Control $current "$pane.PaneStatus"
         $crumb = Find-Control $current "$pane.AddressCrumbs"
-        if (!$tabs -or !$status -or !$crumb -or $status.Current.Name -notmatch '^\d[\d,\.\s]*(/\s*\d[\d,\.\s]*)?( items| 項目)$') { return }
+        $statusName = if ($status) { $status.Current.Name } else { '<missing>' }
+        $statusReady = $status -and $statusName -match '^\d[\d,\.\s]*(/\s*\d[\d,\.\s]*)?( items| 項目)$'
+        Trace-Observation 'recycle-controls' "tabs=$([bool]$tabs) status=$([bool]$status) crumb=$([bool]$crumb) statusName=[$statusName] statusReady=$statusReady"
+        if (!$tabs -or !$crumb) { return }
+        $names = @($crumb.Current.Name) + @($crumb.FindAll([TreeScope]::Descendants,[Condition]::TrueCondition) | ForEach-Object {$_.Current.Name})
+        Trace-Observation 'recycle-crumb' "names=[$($names -join ' | ')]"
+        $recycleTabs = @()
+        $selectedWithCrumb = $false
         foreach ($tab in $tabs.FindAll([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::TabItem))) {
+            if ($tab.Current.Name -notin 'Recycle Bin','ごみ箱') { continue }
             $selection = $null
-            if ($tab.Current.Name -in 'Recycle Bin','ごみ箱' -and $tab.TryGetCurrentPattern([SelectionItemPattern]::Pattern,[ref]$selection) -and $selection.Current.IsSelected) {
-                $names = @($crumb.Current.Name) + @($crumb.FindAll([TreeScope]::Descendants,[Condition]::TrueCondition) | ForEach-Object {$_.Current.Name})
-                if ($names -contains $tab.Current.Name) { return $pane }
-            }
+            $hasPattern = $tab.TryGetCurrentPattern([SelectionItemPattern]::Pattern,[ref]$selection)
+            $isSelected = $hasPattern -and $selection.Current.IsSelected
+            $crumbMatches = $names -contains $tab.Current.Name
+            $recycleTabs += "name=[$($tab.Current.Name)] selected=$isSelected selectionPattern=$hasPattern offscreen=$($tab.Current.IsOffscreen) crumbMatches=$crumbMatches"
+            if ($isSelected -and $crumbMatches) { $selectedWithCrumb = $true }
         }
+        Trace-Observation 'recycle-selection' "count=$($recycleTabs.Count) $($recycleTabs -join ' | ')"
+        if ($countsMatch -and $statusReady -and $selectedWithCrumb) { return $pane }
     } 8)
     if ($delta -eq 0) {
         [void](Wait-For 'Recycle Bin existing tab reuse logged' {
@@ -995,6 +1015,9 @@ public static class ShellIntegrationNative
     Write-Step "Package=$($report.Package)"
     if ($ToggleRegistration) {
         Invoke-Case 'RegistrationCycle' { Test-RegistrationCycle }
+        $expectedCases = 1
+    } elseif ($RecycleTest) {
+        Invoke-Case 'RecycleBinDirect' { Test-RecycleRegistration }
         $expectedCases = 1
     } elseif ($RevealTest) {
         $expectedCases = 1

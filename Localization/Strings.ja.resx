@@ -189,9 +189,6 @@
   <data name="Cancel" xml:space="preserve">
     <value>中止</value>
   </data>
-  <data name="RestoreNetwork" xml:space="preserve">
-    <value>前回のネットワークフォルダーを開く</value>
-  </data>
   <data name="Preparing" xml:space="preserve">
     <value>準備中</value>
   </data>
@@ -675,13 +672,15 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="DuplicateTab" xml:space="preserve"><value>タブを複製</value></data>
   <data name="ReopenTab" xml:space="preserve"><value>閉じたタブを開き直す</value></data>
   <data name="ResetTabs" xml:space="preserve"><value>タブをリセット</value></data>
-  <data name="WatchPaused" xml:space="preserve"><value>自動更新を一時停止中です。再接続を待っています（F5で再試行）</value></data>
+  <data name="LocationUnavailable" xml:space="preserve"><value>フォルダーを利用できません</value></data>
+  <data name="WatchPausedTitle" xml:space="preserve"><value>自動更新を一時停止中</value></data>
+  <data name="WatchPaused" xml:space="preserve"><value>再接続を待っています。</value></data>
   <data name="ExternalToolsNotice" xml:space="preserve"><value>外部ツールの設定</value></data>
   <data name="ConnectionWaiting" xml:space="preserve"><value>接続待ち…</value></data>
   <data name="FolderPathRequired" xml:space="preserve"><value>フォルダーのパスを入力してください。</value></data>
   <data name="SomeItemsUnreadable" xml:space="preserve"><value>一部の項目を読み取れませんでした</value></data>
   <data name="LoadingCanceled" xml:space="preserve"><value>読み込みを中止しました。</value></data>
-  <data name="ReconnectTip" xml:space="preserve"><value>保存したネットワークフォルダーへの接続を再試行します。</value></data>
+  <data name="ReconnectTip" xml:space="preserve"><value>フォルダーの読み込みを再試行します（F5）。</value></data>
   <data name="LoadingFailed" xml:space="preserve"><value>読み込みに失敗しました</value></data>
   <data name="FolderOpenFailed" xml:space="preserve"><value>フォルダーを開けませんでした</value></data>
   <data name="ViewSaveFailed" xml:space="preserve"><value>表示設定を保存できませんでした</value></data>
@@ -872,8 +871,6 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="DateUnknown" xml:space="preserve"><value>日時不明</value></data>
   <data name="DateYear" xml:space="preserve"><value>{0}年</value></data>
   <data name="FolderSizeCalculating" xml:space="preserve"><value>：容量を取得中…</value></data>
-  <data name="ReconnectPrefix" xml:space="preserve"><value>接続できませんでした。クリックして再試行：
-</value></data>
   <data name="MoveDestinationPrefix" xml:space="preserve"><value>移動先: </value></data>
   <data name="CopyDestinationPrefix" xml:space="preserve"><value>コピー先: </value></data>
   <data name="InstalledVersionOnly" xml:space="preserve"><value>インストール版で利用できます</value></data>
@@ -1052,6 +1049,11 @@ Office・PDF {0:N0}件・対象を調査中</value></data>
   <data name="SettingsAdvanced" xml:space="preserve"><value>詳細設定</value></data>
   <data name="SettingsHistoryRecording" xml:space="preserve"><value>履歴の記録</value></data>
   <data name="SettingsHistoryCleanup" xml:space="preserve"><value>履歴の整理</value></data>
+  <data name="HistoryCleanupMenu" xml:space="preserve"><value>存在しない履歴を整理</value></data>
+  <data name="HistoryMenu" xml:space="preserve"><value>履歴のメニュー</value></data>
+  <data name="HistoryCleanupAction" xml:space="preserve"><value>整理する</value></data>
+  <data name="HistoryCleanupConfirm" xml:space="preserve"><value>削除候補の履歴を整理しますか？確認できなかった場所は保持します。</value></data>
+  <data name="HistoryCleanupNoCandidates" xml:space="preserve"><value>確認した範囲に削除候補はありません。</value></data>
   <data name="SettingsHistoryDependency" xml:space="preserve"><value>履歴の記録がオフのため、訪問先はzoxideへ送信しません。zoxideの履歴は引き続き表示します。</value></data>
   <data name="SettingsDisableLegacySharing" xml:space="preserve"><value>以前の片方向共有を解除する</value></data>
   <data name="SettingsGoTerminal" xml:space="preserve"><value>通常のPowerShell 7のzoxide設定へ</value></data>

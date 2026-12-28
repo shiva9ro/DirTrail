@@ -203,3 +203,53 @@ function Wait-DirTrailWindow([int]$appProcessId) {
     if ($element.Current.ProcessId -ne $appProcessId) { throw 'The target window does not belong to the launched process.' }
     [pscustomobject]@{ Handle = $handle; Element = $element }
 }
+
+# Used by session/placement regression cases. Never close an unrelated process
+# and never supply --open on the restart, since that would override restoration.
+function Stop-GuiRegressionApp {
+    $testAppProcess.Refresh()
+    if ($testAppProcess.HasExited -or $testAppProcess.Id -ne $appProcessId -or
+        $testAppProcess.MainWindowHandle -ne $windowHandle -or
+        [AutomationElement]::FromHandle($windowHandle).Current.ProcessId -ne $appProcessId) {
+        throw 'The window to close does not belong to the isolated DirTrail test process.'
+    }
+    if (!$testAppProcess.CloseMainWindow() -or !$testAppProcess.WaitForExit(10000)) {
+        throw 'DirTrail did not close normally for the regression restart.'
+    }
+    $testAppProcess.Dispose()
+    $script:testAppProcess = $null
+    Write-Step "Isolated DirTrail PID $appProcessId exited normally."
+}
+
+function Start-GuiRegressionApp {
+    if (Get-Process -Name DirTrail -ErrorAction SilentlyContinue) { throw 'Blocked: another DirTrail process is running before restart.' }
+    if ($ExecutablePath) {
+        $startInfo = [Diagnostics.ProcessStartInfo]::new($ExecutablePath)
+        $startInfo.WorkingDirectory = [IO.Path]::GetDirectoryName($ExecutablePath)
+        $startInfo.ArgumentList.Add('--data-dir')
+        $startInfo.ArgumentList.Add($profileDirectory)
+        $script:testAppProcess = [Diagnostics.Process]::Start($startInfo)
+        $script:appProcessId = $testAppProcess.Id
+    } else {
+        $script:appProcessId = [DirTrailSmokeDesktop]::Launch($appId, '', $profileDirectory)
+        $script:testAppProcess = [Diagnostics.Process]::GetProcessById($appProcessId)
+    }
+    Write-TestEvidence (Join-Path $workspace.Evidence 'process.json') @{
+        Pid=$appProcessId; StartUtcTicks=$testAppProcess.StartTime.ToUniversalTime().Ticks.ToString()
+    }
+    $mainWindow = Wait-DirTrailWindow $appProcessId
+    $script:windowHandle = $mainWindow.Handle
+    $script:window = $mainWindow.Element
+    $testAppProcess.Refresh()
+    if ($testAppProcess.Path -ne $run.Build.Executable -or
+        (Get-FileHash -LiteralPath $testAppProcess.Path).Hash -ne $run.Build.ExecutableSHA256 -or
+        (Get-FileHash -LiteralPath ([IO.Path]::ChangeExtension($testAppProcess.Path, '.dll'))).Hash -ne $run.Build.AssemblySHA256) {
+        throw 'Restart did not use the same DirTrail build.'
+    }
+    [void](Wait-Step 'Restarted process initialized isolated detailed logs' {
+        Get-ChildItem -LiteralPath (Join-Path $profileDirectory 'Logs') -File -Filter "DirTrail-*-p${appProcessId}-*.log*" -ErrorAction SilentlyContinue |
+            Where-Object { Select-String -LiteralPath $_.FullName -SimpleMatch '"category":"tab-detail"' -Quiet -ErrorAction SilentlyContinue } | Select-Object -First 1
+    } 10)
+    [void][DirTrailSmokeDesktop]::SetForegroundWindow($windowHandle)
+    [void](Wait-Step 'Restarted process is foreground' { [DirTrailSmokeDesktop]::GetForegroundWindow() -eq $windowHandle } 5)
+}

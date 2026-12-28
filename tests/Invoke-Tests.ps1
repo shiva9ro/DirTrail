@@ -7,7 +7,8 @@ param(
     [switch]$IncludeFixtures,
     [switch]$WithoutVSTest,
     [string[]]$Name,
-    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy','TabScroll','ShellIntegration','FileDialogNavigation','ExplorerTakeover')][string]$GuiTest,
+    # ShellIntegration uses the normal profile and leaves the app running; enumerate it last.
+    [ValidateSet('InstalledAppSmoke','KeyboardNavigation','SettingsAutosave','PaneDragDrop','ExplorerInterop','RenameFocus','RenameFocusNoReorder','BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy','TabScroll','FileDialogNavigation','ExplorerTakeover','HistoryCleanup','LocationRecovery','PaneLayout','ShellIntegration')][string]$GuiTest,
     [string]$UncTestRoot,
     [string]$WinApp,
     [switch]$UseTestProfile,
@@ -22,6 +23,8 @@ if ($GuiTest -eq 'KeyboardNavigation' -and !$PSBoundParameters.ContainsKey('Time
 if ($GuiTest -eq 'ShellIntegration' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 180 }
 if ($GuiTest -eq 'FileDialogNavigation' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 300 }
 if ($GuiTest -eq 'ExplorerTakeover' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 180 }
+if ($GuiTest -eq 'HistoryCleanup' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 90 }
+if ($GuiTest -in 'LocationRecovery','PaneLayout' -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 120 }
 $manifest = @(Get-Content (Join-Path $PSScriptRoot 'test-manifest.json') -Raw | ConvertFrom-Json)
 $actual = @(Get-ChildItem $PSScriptRoot -Filter 'Test-*.ps1' | ForEach-Object { $_.BaseName.Substring(5) })
 if (@($manifest.Name | Sort-Object -Unique).Count -ne $manifest.Count -or
@@ -60,6 +63,9 @@ if ($GuiTest) {
     if ($GuiTest -eq 'TabScroll') { $guiArguments += '-TabScroll' }
     if ($GuiTest -eq 'FileDialogNavigation') { $guiArguments += '-FileDialogNavigation' }
     if ($GuiTest -eq 'ExplorerTakeover') { $guiArguments += '-ExplorerTakeover' }
+    if ($GuiTest -eq 'HistoryCleanup') { $guiArguments += '-HistoryCleanup' }
+    if ($GuiTest -eq 'LocationRecovery') { $guiArguments += '-LocationRecovery' }
+    if ($GuiTest -eq 'PaneLayout') { $guiArguments += '-PaneLayout' }
     if ($GuiTest -in 'BulkRenameExtension','LockedDeleteRetry','ReadOnlyCopy') { $guiArguments += @('-FileOperationRegression', $GuiTest) }
     if ($UncTestRoot) { $guiArguments += @('-UncTestRoot', $UncTestRoot) }
     if ($WinApp -and $GuiTest -ne 'ShellIntegration') { $guiArguments += @('-WinApp', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WinApp)) }

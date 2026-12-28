@@ -15,11 +15,11 @@
 | --- | --- |
 | メイン・共通コマンド | `SharedCommands`, `NewCommand`, `CutCommand`, `CopyCommand`, `PasteCommand`, `RenameCommand`, `DeleteCommand`, `CopyPathCommand`, `FolderPathCommand`, `CompareCommand`, `FolderAppCommand`, `PaneModeCommand`, `PreviewCommand`, `ViewCommand` |
 | ペイン本体 | `Pane.Left`, `Pane.Right` |
-| ペイン内 | `FileList`, `AddressCrumbs`, `EditAddress`, `AddressEditor`, `PaneTabs`, `BackButton`, `ForwardButton`, `ParentButton`, `RefreshButton`, `ToggleFilterButton`, `FilterBox`, `PaneStatus`, `SelectionStatus`, `LoadingIndicator`, `ClosePaneButton`, `ResetTabs`（タブのコンテキストメニューを開いた際に付与） |
+| ペイン内 | `FileList`, `AddressCrumbs`, `EditAddress`, `AddressEditor`, `PaneTabs`, `BackButton`, `ForwardButton`, `ParentButton`, `RefreshButton`, `ToggleFilterButton`, `FilterBox`, `PaneStatus`, `SelectionStatus`, `LoadingIndicator`, `LocationWarning`, `LocationRetry`（フォルダー利用不能・自動更新一時停止時に表示）、`ClosePaneButton`, `ResetTabs`（タブのコンテキストメニューを開いた際に付与） |
 | ファイル行 | `Pane.Left.FileItem.{SHA256}`, `Pane.Right.FileItem.{SHA256}` |
 | 場所ツリー | `Sidebar.Places.Left`, `Sidebar.Places.Right`, `Sidebar.Places.Heading`, `Sidebar.Places.ToggleBranches` |
 | 場所項目 | `Sidebar.Places.Item.Home`, `Sidebar.Places.Item.PC`, `Sidebar.Places.Item.Favorites`, `Sidebar.Places.Item.Network`, `Sidebar.Places.Item.RecycleBin`, `Sidebar.Places.Item.{Kind}.{SHA256}` |
-| 履歴 | `Sidebar.History.Tree`, `Sidebar.History.Heading`, `Sidebar.History.ToggleBranches`, `Sidebar.History.Search`, `Sidebar.History.Item.{SHA256}` |
+| 履歴 | `Sidebar.History.Tree`, `Sidebar.History.Heading`, `Sidebar.History.ToggleBranches`, `Sidebar.History.Menu`, `Sidebar.History.Search`, `Sidebar.History.Item.{SHA256}`, `Sidebar.History.Cleanup`, `Sidebar.History.CleanupDialog.{Status,Message,Confirm,Cancel}` |
 | ステータスセンター | `StatusCenterButton`, `StatusCenter.Flyout`, `StatusCenter.Operations`, `StatusCenter.ClearCompleted` |
 | 操作カード | `StatusCenter.Operation.{id:N}` |
 | 操作カード内 | `Title`, `State`, `Summary`, `Progress`, `Details`, `ToggleDetails`, `Cancel`, `Dismiss` |

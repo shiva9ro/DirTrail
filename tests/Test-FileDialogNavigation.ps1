@@ -16,6 +16,7 @@ param(
     [int]$DirTrailProcessId,
     [string]$TargetPath,
     [string]$MarkerFolder,
+    [string]$MarkerFilePrefix,
     [ValidateRange(3,60)][int]$CountdownSeconds = 10,
     [ValidateRange(3,30)][int]$TimeoutSeconds = 10,
     [string]$WorkRoot = ($env:DIRTRAIL_TEST_FIXTURE_ROOT ?? (Join-Path $env:USERPROFILE 'Downloads/DirTrail-TestResults'))
@@ -27,6 +28,9 @@ if (!$RunInteractive -or !$IsWindows -or ![Environment]::UserInteractive -or
     throw 'Run on an unlocked Windows desktop using pwsh -STA -RunInteractive (see example in final output).'
 }
 if ($MarkerFolder -and !$TargetPath) { throw '-MarkerFolder requires -TargetPath.' }
+if ($MarkerFilePrefix -and (!$TargetPath -or !$MarkerFolder -or $InspectOnly -or $CancelPicker -or $MarkerFilePrefix -notmatch '^[A-Za-z0-9_-]+$')) {
+    throw '-MarkerFilePrefix requires a target, folder marker and a navigation test; use a literal fixture prefix.'
+}
 if ($UseDirTrailPicker -and (!$TargetPath -or $InspectOnly)) { throw '-UseDirTrailPicker requires -TargetPath and a navigation test.' }
 if ($UseDirTrailAutoPicker -and (!$TargetPath -or $InspectOnly -or $UseDirTrailPicker -or !$DirTrailProcessId)) { throw '-UseDirTrailAutoPicker requires -TargetPath and -DirTrailProcessId, without -UseDirTrailPicker or -InspectOnly.' }
 
@@ -46,12 +50,14 @@ $report = [ordered]@{
     ProcessName = $null; WindowName = $null; WindowClass = $null
     BeforePath = $null; AfterPath = $null; BeforeFileName = $null; AfterFileName = $null
     FilenameBackend = $null; FilenameLayout = $null; AddressBackend = $null
-    MarkerSeen = $null; FilenamePreserved = $null; AddressEditExited = $null
+    MarkerSeen = $null; MarkerFilePrefix = $MarkerFilePrefix; ListingProofKind = $null; ListingProofName = $null
+    FilenamePreserved = $null; AddressEditExited = $null
     PickerError = $null; Error = $null; DurationMs = $null
 }
 $script:capturedDialogHandle = [IntPtr]::Zero
 $script:capturedDialogProcessId = 0
 $script:lastFocus = ''
+$script:markerFileNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
 function Write-Step([string]$Message) {
     $line = "$(Get-Date -Format o) elapsedMs=$($watch.ElapsedMilliseconds) stage=$($report.Stage) $Message"
@@ -229,6 +235,29 @@ function Find-Marker([AutomationElement]$Root,[string]$Name) {
         if (!$item.Current.IsOffscreen) { return $item }
     }
 }
+function Get-VisibleDialogListItems([AutomationElement]$Root) {
+    $list = $Root.FindFirst([TreeScope]::Descendants,
+        [PropertyCondition]::new([AutomationElement]::AutomationIdProperty,'listview'))
+    if (!$list) { return }
+    $type = [OrCondition]::new(
+        [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::ListItem),
+        [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::DataItem))
+    foreach ($item in $list.FindAll([TreeScope]::Descendants,$type)) {
+        if (!$item.Current.IsOffscreen) { $item }
+    }
+}
+function Find-ListingProof([AutomationElement]$Root) {
+    $marker = Find-Marker $Root $MarkerFolder
+    if ($marker) { return [pscustomobject]@{Kind='Folder';Name=$marker.Current.Name} }
+    if ($MarkerFilePrefix) {
+        foreach ($item in Get-VisibleDialogListItems $Root) {
+            $name = $item.Current.Name
+            if ($name -and $script:markerFileNames.Contains($name)) {
+                return [pscustomobject]@{Kind='File';Name=$name}
+            }
+        }
+    }
+}
 function Invoke-DirTrailPicker([string]$Path) {
     Set-Stage 'InvokeDirTrailPicker'
     Assert-Foreground
@@ -333,20 +362,31 @@ namespace DirTrailFileDialogProbe {
         [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
         [DllImport("user32.dll")] private static extern IntPtr WindowFromPhysicalPoint(Point point);
         [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+        public static IntPtr RootAtPhysicalPoint(int x, int y) => GetAncestor(WindowFromPhysicalPoint(new Point { X=x, Y=y }), 2);
         [DllImport("user32.dll")] private static extern bool SetPhysicalCursorPos(int x, int y);
         [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
-        public static bool ClickToolbar(IntPtr dialog, IntPtr toolbar, uint expectedPid, int x, int y) {
-            bool Safe() {
+        public static bool ClickToolbar(IntPtr dialog, IntPtr toolbar, uint expectedPid, int x, int y, out string diagnostic) {
+            string Check() {
                 GetWindowThreadProcessId(toolbar, out uint pid);
-                if (pid != expectedPid || GetForegroundWindow() != dialog ||
-                    GetAncestor(WindowFromPhysicalPoint(new Point { X=x, Y=y }), 2) != toolbar) return false;
-                foreach (int key in new[] { 1, 2, 4, 16, 17, 18, 91, 92 }) if (GetAsyncKeyState(key) < 0) return false;
-                return true;
+                IntPtr foreground = GetForegroundWindow();
+                IntPtr hit = WindowFromPhysicalPoint(new Point { X=x, Y=y });
+                IntPtr root = GetAncestor(hit, 2);
+                var pressed = new System.Collections.Generic.List<string>();
+                foreach (int key in new[] { 1, 2, 4, 16, 17, 18, 91, 92 })
+                    if (GetAsyncKeyState(key) < 0) pressed.Add($"0x{key:X2}");
+                if (pid == expectedPid && foreground == dialog && root == toolbar && pressed.Count == 0) return null;
+                return $"pid={pid} expectedPid={expectedPid} foreground=0x{foreground.ToInt64():X} expectedDialog=0x{dialog.ToInt64():X} " +
+                    $"hit=0x{hit.ToInt64():X} hitRoot=0x{root.ToInt64():X} expectedPicker=0x{toolbar.ToInt64():X} pressed=[{String.Join(",", pressed)}]";
             }
-            if (!Safe() || !SetPhysicalCursorPos(x,y) || !Safe()) return false;
+            string problem = Check();
+            if (problem != null) { diagnostic = "before cursor move: " + problem; return false; }
+            if (!SetPhysicalCursorPos(x,y)) { diagnostic = "SetPhysicalCursorPos returned false"; return false; }
+            problem = Check();
+            if (problem != null) { diagnostic = "after cursor move: " + problem; return false; }
             mouse_event(2,0,0,0,UIntPtr.Zero);
             mouse_event(4,0,0,0,UIntPtr.Zero);
+            diagnostic = "safe click sent";
             return true;
         }
         [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
@@ -440,6 +480,18 @@ namespace DirTrailFileDialogProbe {
                 $MarkerFolder -in '.','..' -or ![IO.Directory]::Exists((Join-Path $TargetPath $MarkerFolder)))) {
             Block 'MarkerFolder must name an existing immediate child directory of TargetPath.'
         }
+        if ($MarkerFilePrefix) {
+            foreach ($file in [IO.Directory]::EnumerateFiles($TargetPath)) {
+                $name = [IO.Path]::GetFileName($file)
+                if ($name.StartsWith($MarkerFilePrefix,[StringComparison]::OrdinalIgnoreCase)) {
+                    [void]$script:markerFileNames.Add($name)
+                    # The shell may hide known file extensions in its display name.
+                    [void]$script:markerFileNames.Add([IO.Path]::GetFileNameWithoutExtension($name))
+                }
+            }
+            if (!$script:markerFileNames.Count) { Block 'No destination fixture files match MarkerFilePrefix.' }
+            Write-Step "fixture file evidence prefix=$MarkerFilePrefix accepted display names=$($script:markerFileNames.Count)"
+        }
         $report.TargetPath = $TargetPath; $report.MarkerFolder = $MarkerFolder
         Write-Step "target=$TargetPath marker=$MarkerFolder"
     }
@@ -487,7 +539,7 @@ namespace DirTrailFileDialogProbe {
         return
     }
     if ($Mode -eq 'Save' -and [string]::IsNullOrWhiteSpace($filename.Value)) { Block 'Save test requires a nonempty test filename.' }
-    if ($MarkerFolder -and (Find-Marker $root $MarkerFolder)) { Block 'Marker already visible before navigation; use a different starting folder.' }
+    if ($MarkerFolder -and (Find-ListingProof $root)) { Block 'Destination fixture evidence already visible before navigation; use a different starting folder.' }
 
     Set-Stage 'ReadOriginalAddress'
     $editor = Open-AddressEditor
@@ -509,16 +561,79 @@ namespace DirTrailFileDialogProbe {
                 foreach($row in $list.FindAll([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::ListItem))){
                     $exact=$row.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::NameProperty,$TargetPath))
                     if(($exact -or $row.Current.Name -eq $TargetPath) -and !$row.Current.IsOffscreen -and $row.Current.IsEnabled){
-                        return [pscustomobject]@{ Row=$row; Handle=[IntPtr]$window.Current.NativeWindowHandle }
+                        return [pscustomobject]@{ Row=$row; List=$list; Window=$window; Handle=[IntPtr]$window.Current.NativeWindowHandle }
                     }
                 }
             }
         }
         Assert-Foreground
-        $point=[System.Windows.Point]::new(0,0)
-        if (!$candidate.Row.TryGetClickablePoint([ref]$point) -or
-            ![DirTrailFileDialogProbe.Native]::ClickToolbar($script:capturedDialogHandle,$candidate.Handle,$DirTrailProcessId,[int]$point.X,[int]$point.Y)) {
-            throw 'Automatic picker destination row is not safely clickable.'
+        $bounds=$candidate.Row.Current.BoundingRectangle
+        $listBounds=$candidate.List.Current.BoundingRectangle
+        $windowBounds=$candidate.Window.Current.BoundingRectangle
+        $visible=[System.Windows.Rect]::Intersect([System.Windows.Rect]::Intersect($bounds,$listBounds),$windowBounds)
+        if($visible.IsEmpty -or $visible.Width -lt 8 -or $visible.Height -lt 8){
+            throw "Automatic picker row has insufficient visible geometry: row=[$bounds] list=[$listBounds] window=[$windowBounds]"
+        }
+        $uiaPoint=[System.Windows.Point]::new(0,0)
+        $points=[Collections.Generic.List[System.Windows.Point]]::new()
+        $clickable=$false
+        try { $clickable=$candidate.Row.TryGetClickablePoint([ref]$uiaPoint) }
+        catch [System.Management.Automation.MethodInvocationException] { Write-Step "UIA clickable-point query failed: $($_.Exception.GetBaseException().Message)" }
+        if($clickable){$points.Add([System.Windows.Point]::new([Math]::Round($uiaPoint.X),[Math]::Round($uiaPoint.Y)))}
+        Write-Step "automatic picker row bounds=[$bounds] list=[$listBounds] window=[$windowBounds] visible=[$visible] clickable=$clickable point=[$uiaPoint] picker=0x$($candidate.Handle.ToInt64().ToString('X'))"
+        # WinUI can omit a clickable point while exposing the visible row bounds.
+        # As in TabScroll, try the real screen geometry, excluding other controls.
+        foreach($fraction in 0.5,0.25,0.75){
+            $points.Add([System.Windows.Point]::new([Math]::Round($visible.Left+$visible.Width*$fraction),[Math]::Round($visible.Top+$visible.Height/2)))
+        }
+        $blockedCondition=[OrCondition]::new(
+            [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::ListItem),
+            [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::Button),
+            [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::ScrollBar),
+            [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::Thumb))
+        function Test-UniquePickerRowPoint([System.Windows.Point]$Point){
+            if(!$visible.Contains($Point)){return $false}
+            foreach($other in $candidate.List.FindAll([TreeScope]::Descendants,$blockedCondition)){
+                if(!$other.Equals($candidate.Row) -and !$other.Current.IsOffscreen -and $other.Current.BoundingRectangle.Contains($Point)){return $false}
+            }
+            return $true
+        }
+        $point=$null; $fallback=$null; $method=''
+        foreach($p in $points){
+            if(!(Test-UniquePickerRowPoint $p)){Write-Step "picker point=[$p] rejected: clipped or overlapping another control";continue}
+            $nativeRoot=[DirTrailFileDialogProbe.Native]::RootAtPhysicalPoint([int]$p.X,[int]$p.Y)
+            if($nativeRoot -ne $candidate.Handle){Write-Step "picker point=[$p] rejected: nativeRoot=$nativeRoot expected=$($candidate.Handle)";continue}
+            $hit=[AutomationElement]::FromPoint($p)
+            if(!$hit){Write-Step "picker point=[$p] rejected: no UIA hit";continue}
+            Write-Step "picker point=[$p] nativeRoot=$nativeRoot hit=$($hit.Current.ControlType.ProgrammaticName) name=[$($hit.Current.Name)] id=[$($hit.Current.AutomationId)] pid=$($hit.Current.ProcessId)"
+            $hostHit=($hit.Current.ControlType -eq [ControlType]::Pane -and !$hit.Current.Name -and !$hit.Current.AutomationId) -or
+                ($hit.Current.ProcessId -eq $DirTrailProcessId -and ($hit.Equals($candidate.List) -or $hit.Equals($candidate.Window)))
+            while($hit -and $hit.Current.ProcessId -eq $DirTrailProcessId){
+                if($hit.Equals($candidate.Row)){$point=$p;$method='UIA row hit';break}
+                if($hit.Current.ControlType -in [ControlType]::ListItem,[ControlType]::Button,[ControlType]::ScrollBar,[ControlType]::Thumb){$hostHit=$false;break}
+                $hit=[TreeWalker]::RawViewWalker.GetParent($hit)
+            }
+            if($null -ne $point){break}
+            if($hostHit -and $null -eq $fallback){$fallback=$p}
+        }
+        if($null -eq $point -and $null -ne $fallback){$point=$fallback;$method='verified host geometry'}
+        if($null -eq $point){throw 'Automatic picker destination row has no verified unobstructed click point.'}
+        # Do not click if the underlying row, list or window moved or changed.
+        $exact=$candidate.Row.FindFirst([TreeScope]::Descendants,[PropertyCondition]::new([AutomationElement]::NameProperty,$TargetPath))
+        if($candidate.Row.Current.IsOffscreen -or !$candidate.Row.Current.IsEnabled -or
+            (!$exact -and $candidate.Row.Current.Name -ne $TargetPath) -or
+            !$candidate.Row.Current.BoundingRectangle.Equals($bounds) -or
+            !$candidate.List.Current.BoundingRectangle.Equals($listBounds) -or
+            !$candidate.Window.Current.BoundingRectangle.Equals($windowBounds) -or
+            !(Test-UniquePickerRowPoint $point)){
+            throw 'Automatic picker destination row geometry or identity changed before click.'
+        }
+        Write-Step "automatic picker verified point=[$point] method=$method"
+        $clickDiagnostic=''
+        $clicked=[DirTrailFileDialogProbe.Native]::ClickToolbar($script:capturedDialogHandle,$candidate.Handle,$DirTrailProcessId,[int]$point.X,[int]$point.Y,[ref]$clickDiagnostic)
+        Write-Step "automatic picker click=$clicked diagnostic=$clickDiagnostic"
+        if (!$clicked) {
+            throw "Automatic picker destination row is not safely clickable: $clickDiagnostic"
         }
         [void](Wait-For 'automatic picker closed and original dialog restored' {
             if(![DirTrailFileDialogProbe.Native]::IsWindow($candidate.Handle)){
@@ -565,22 +680,27 @@ namespace DirTrailFileDialogProbe {
         return
     }
     Set-Stage 'VerifyNavigation'
-    $verified = Wait-For 'new folder displayed or address editor dismissed' {
+    $verified = Wait-For 'destination fixture item displayed or address editor dismissed' {
         Assert-Foreground
         $root = Get-Dialog
         if (!(Get-AddressEditor)) { $report.AddressEditExited = $true }
         if ($MarkerFolder) {
-            if (Find-Marker $root $MarkerFolder) { $report.MarkerSeen = $true; return $true }
+            $proof = Find-ListingProof $root
+            if ($proof) {
+                $report.MarkerSeen = $proof.Kind -eq 'Folder'
+                $report.ListingProofKind = $proof.Kind; $report.ListingProofName = $proof.Name
+                return $true
+            }
         } elseif ($report.AddressEditExited) { return $true }
     }
-    if ($MarkerFolder -and !$report.MarkerSeen) { throw 'Target folder marker not found.' }
+    if ($MarkerFolder -and !$report.ListingProofKind) { throw 'No visible destination fixture item found.' }
     if (!$report.AddressEditExited -and (Get-AddressEditor)) {
         # A visible marker independently proves navigation, even if the address editor stays open.
         Write-Step 'Address editor remained focused; independent fixture marker was observed.'
     }
     $editor = Open-AddressEditor
     $report.AfterPath = $editor.Value
-    Write-Step "after=$($editor.Value) markerSeen=$($report.MarkerSeen) addressEditExited=$($report.AddressEditExited)"
+    Write-Step "after=$($editor.Value) markerSeen=$($report.MarkerSeen) listingProof=$($report.ListingProofKind):$($report.ListingProofName) addressEditExited=$($report.AddressEditExited)"
     if (!(Same-Path $editor.Value $TargetPath)) { throw 'Observed destination does not match target.' }
 
     Set-Stage 'VerifyFilename'
@@ -601,6 +721,12 @@ namespace DirTrailFileDialogProbe {
     if ($script:capturedDialogHandle -ne [IntPtr]::Zero -and $report.ProcessName -and
         (!$expectedProcess -or $report.ProcessName -eq $expectedProcess) -and $report.WindowClass -eq '#32770') {
         Save-ControlEvidence 'failure-controls'
+        if ($MarkerFilePrefix) {
+            try {
+                $rows = @(Get-VisibleDialogListItems (Get-Dialog) | Select-Object -First 40 | ForEach-Object { $_.Current.Name })
+                ConvertTo-Json -InputObject $rows | Set-Content -LiteralPath (Join-Path $evidence 'failure-list-items.json') -Encoding utf8
+            } catch { Write-Step "list evidence unavailable: $($_.Exception.Message)" }
+        }
     }
 } finally {
     $report.DurationMs = $watch.ElapsedMilliseconds

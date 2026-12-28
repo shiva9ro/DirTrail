@@ -71,6 +71,23 @@ pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest FileDialogNavigation
 
 Install the candidate, exit DirTrail (including tray), and keep the desktop unlocked and untouched during the run. The test launches an isolated DirTrail profile and Windows Notepad with uniquely named test documents, then opens Notepad's standard Open/Save As dialogs. No Office or browser installation, manual dialog opening or input is required. It checks Ctrl+G with automatic display off, automatic picker display without activation, actual clicks in the tabs and history lists, reuse of the same picker by Ctrl+G, destination and marker, unchanged filename, cancellation, release on switching away, re-registration on returning, and availability of Ctrl+G in normal Notepad. It does not invoke the dialog's Open/Save confirmation or modify a user document. It attempts to close only the verified test tab, never terminates Notepad, and preserves unrelated tabs. Evidence includes per-case reports, UIA control dumps and Notepad window identities. The non-GUI `-Release` suite remains separate.
 
+### History cleanup
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest HistoryCleanup
+```
+
+The test seeds existing and missing folder visits in an isolated profile, opens cleanup using both the history heading's right-click menu and its ellipsis button, then verifies cancellation, local-only removal of the missing visit, preservation of the real folder, history tree updates, and the no-candidates state. It does not change the user's history or zoxide data.
+
+### Location recovery and pane layout
+
+```powershell
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest LocationRecovery
+pwsh -NoProfile -File ./tests/Invoke-Tests.ps1 -GuiTest PaneLayout
+```
+
+Run separately with the candidate installed and all DirTrail instances closed. LocationRecovery opens and persists two disposable folders, closes the app normally, removes only those folders, then verifies active and inactive restored tabs, warnings, an empty status center, recovery via Retry and F5, and a genuine error for deliberate invalid navigation. Physical USB removal notification remains a separate device check. PaneLayout measures real column and row bounds at normal, maximized and restored sizes, verifies paste into the horizontal background using file hashes, drags the preview past 800 DIP, and verifies its visible width and persisted preference after restart. A desktop lacking sufficient display width is recorded as blocked. Both tests use isolated profiles and do not change the user's settings or history.
+
 ## Device checks
 
 Record results in a copy of [release-cases.csv](../../tests/release-cases.csv). Record version, source, local changes, OS, CPU, package format, scale, tool versions, and evidence. Use disposable test data. Cover ARM64/x64, MSIX/unpackaged, and local/UNC; verify USB/MTP, Explorer integration and uninstall recovery in the environments you support. Keep organizational and UAC settings intact. Pass P0 cases and assess outstanding P1 cases before release.

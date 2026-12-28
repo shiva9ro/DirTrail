@@ -189,9 +189,6 @@
   <data name="Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
-  <data name="RestoreNetwork" xml:space="preserve">
-    <value>Open previous network folder</value>
-  </data>
   <data name="Preparing" xml:space="preserve">
     <value>Preparing</value>
   </data>
@@ -675,13 +672,15 @@ Could not confirm adding {0} folders:
   <data name="DuplicateTab" xml:space="preserve"><value>Duplicate tab</value></data>
   <data name="ReopenTab" xml:space="preserve"><value>Reopen closed tab</value></data>
   <data name="ResetTabs" xml:space="preserve"><value>Reset tabs</value></data>
-  <data name="WatchPaused" xml:space="preserve"><value>Automatic refresh paused. Waiting to reconnect (F5 to retry).</value></data>
+  <data name="LocationUnavailable" xml:space="preserve"><value>Folder unavailable</value></data>
+  <data name="WatchPausedTitle" xml:space="preserve"><value>Automatic refresh paused</value></data>
+  <data name="WatchPaused" xml:space="preserve"><value>Waiting to reconnect.</value></data>
   <data name="ExternalToolsNotice" xml:space="preserve"><value>External tool settings</value></data>
   <data name="ConnectionWaiting" xml:space="preserve"><value>Waiting for connection…</value></data>
   <data name="FolderPathRequired" xml:space="preserve"><value>Enter a folder path.</value></data>
   <data name="SomeItemsUnreadable" xml:space="preserve"><value>Some items could not be read</value></data>
   <data name="LoadingCanceled" xml:space="preserve"><value>Loading canceled.</value></data>
-  <data name="ReconnectTip" xml:space="preserve"><value>Retry connecting to the saved network folder.</value></data>
+  <data name="ReconnectTip" xml:space="preserve"><value>Retry loading the folder (F5).</value></data>
   <data name="LoadingFailed" xml:space="preserve"><value>Loading failed</value></data>
   <data name="FolderOpenFailed" xml:space="preserve"><value>Could not open folder</value></data>
   <data name="ViewSaveFailed" xml:space="preserve"><value>Could not save view settings</value></data>
@@ -872,8 +871,6 @@ Modified: {2}</value></data>
   <data name="DateUnknown" xml:space="preserve"><value>Unknown date</value></data>
   <data name="DateYear" xml:space="preserve"><value>{0}</value></data>
   <data name="FolderSizeCalculating" xml:space="preserve"><value>: calculating size…</value></data>
-  <data name="ReconnectPrefix" xml:space="preserve"><value>Could not connect. Click to retry:
-</value></data>
   <data name="MoveDestinationPrefix" xml:space="preserve"><value>Move to: </value></data>
   <data name="CopyDestinationPrefix" xml:space="preserve"><value>Copy to: </value></data>
   <data name="InstalledVersionOnly" xml:space="preserve"><value>Available in the installed version</value></data>
@@ -1052,6 +1049,11 @@ Modified: {2}</value></data>
   <data name="SettingsAdvanced" xml:space="preserve"><value>Advanced settings</value></data>
   <data name="SettingsHistoryRecording" xml:space="preserve"><value>History recording</value></data>
   <data name="SettingsHistoryCleanup" xml:space="preserve"><value>History cleanup</value></data>
+  <data name="HistoryCleanupMenu" xml:space="preserve"><value>Clean up missing history entries</value></data>
+  <data name="HistoryMenu" xml:space="preserve"><value>History menu</value></data>
+  <data name="HistoryCleanupAction" xml:space="preserve"><value>Clean up</value></data>
+  <data name="HistoryCleanupConfirm" xml:space="preserve"><value>Remove the proposed history entries? Locations that could not be checked will be kept.</value></data>
+  <data name="HistoryCleanupNoCandidates" xml:space="preserve"><value>No removal candidates were found in the checked locations.</value></data>
   <data name="SettingsHistoryDependency" xml:space="preserve"><value>History recording is off: visits are not sent to zoxide. Existing zoxide history is still displayed.</value></data>
   <data name="SettingsDisableLegacySharing" xml:space="preserve"><value>Turn off legacy one-way sharing</value></data>
   <data name="SettingsGoTerminal" xml:space="preserve"><value>Configure zoxide for PowerShell 7 outside DirTrail</value></data>

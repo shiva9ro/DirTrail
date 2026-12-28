@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using DirTrail.Services;
@@ -16,6 +18,106 @@ public sealed partial class FolderTree
     private Task<bool> _historyReady = Task.FromResult(false);
     private bool _rebuildingHistory;
     private bool _historyDirty = true;
+    private bool _historyCleanupOpen;
+
+    private MenuFlyout CreateHistoryMenu()
+    {
+        var menu = new MenuFlyout();
+        var cleanup = new MenuFlyoutItem { Text = UiText.Get("HistoryCleanupMenu"), IsEnabled = !_historyCleanupOpen };
+        AutomationProperties.SetAutomationId(cleanup, "Sidebar.History.Cleanup");
+        cleanup.Click += async (_, _) =>
+        {
+            await Task.Yield(); // Let the menu finish processing the click before opening a dialog.
+            await ShowHistoryCleanupAsync();
+        };
+        menu.Items.Add(cleanup);
+        return menu;
+    }
+
+    private void HistoryMenu_Click(object sender, RoutedEventArgs e) => CreateHistoryMenu().ShowAt(HistoryMenuButton);
+
+    private void HistoryHeading_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        CreateHistoryMenu().ShowAt(HistoryHeading, e.GetPosition(HistoryHeading));
+        e.Handled = true;
+    }
+
+    private async Task ShowHistoryCleanupAsync()
+    {
+        if (_historyCleanupOpen || XamlRoot is null) return;
+        _historyCleanupOpen = true;
+        using var cancellation = new CancellationTokenSource();
+        Task scan = Task.CompletedTask;
+        try
+        {
+            if (!await _historyReady) throw new InvalidOperationException(UiText.Get("HistoryLoadFailed"));
+            if (XamlRoot is null) return;
+            var status = new TextBlock { Text = UiText.Get("Loading"), TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(status, "Sidebar.History.CleanupDialog.Status");
+            var message = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(message, "Sidebar.History.CleanupDialog.Message");
+            var body = new StackPanel { Spacing = 8 };
+            body.Children.Add(status); body.Children.Add(message);
+            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = UiText.Get("SettingsHistoryCleanup"),
+                Content = body, PrimaryButtonText = UiText.Get("HistoryCleanupAction"), IsPrimaryButtonEnabled = false,
+                CloseButtonText = UiText.Get("CancelDialog"), DefaultButton = ContentDialogButton.Close };
+            AutomationProperties.SetAutomationId(dialog, "Sidebar.History.CleanupDialog");
+            Style ButtonStyle(string suffix)
+            {
+                var style = new Style { TargetType = typeof(Button) };
+                style.Setters.Add(new Setter(AutomationProperties.AutomationIdProperty, $"Sidebar.History.CleanupDialog.{suffix}"));
+                return style;
+            }
+            dialog.PrimaryButtonStyle = ButtonStyle("Confirm");
+            dialog.CloseButtonStyle = ButtonStyle("Cancel");
+            string[] missing = Array.Empty<string>();
+            bool removing = false;
+            async Task ScanAsync()
+            {
+                try
+                {
+                    var result = await HistoryCleanup.ScanAsync(HistoryPaths, cancellation.Token, progress =>
+                    {
+                        if (!cancellation.IsCancellationRequested)
+                            status.Text = UiText.Format("SettingsHistoryScanResult", progress.Checked, progress.Total, progress.Missing, progress.Unknown);
+                    });
+                    if (cancellation.IsCancellationRequested) return;
+                    missing = result.MissingPaths;
+                    AppLog.Write("history-cleanup", $"stage=scan-complete checked={result.Progress.Checked} total={result.Progress.Total} missing={result.Progress.Missing} unknown={result.Progress.Unknown}");
+                    message.Text = UiText.Get(missing.Length == 0 ? "HistoryCleanupNoCandidates" : "HistoryCleanupConfirm");
+                    dialog.IsPrimaryButtonEnabled = missing.Length > 0;
+                    if (missing.Length == 0) dialog.CloseButtonText = UiText.Get("Close");
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Write("history-cleanup", "stage=scan-failed", ex);
+                    if (!cancellation.IsCancellationRequested) message.Text = UiText.ErrorMessage(ex.Message);
+                }
+            }
+            dialog.Opened += (_, _) =>
+            {
+                AppLog.Write("history-cleanup", "stage=dialog-opened");
+                scan = ScanAsync();
+            };
+            dialog.Closing += (_, args) => { if (removing) args.Cancel = true; else cancellation.Cancel(); };
+            dialog.PrimaryButtonClick += async (_, args) =>
+            {
+                var deferral = args.GetDeferral();
+                removing = true; dialog.IsPrimaryButtonEnabled = false;
+                try { await RemoveHistoryAsync(missing, shared: false); AppLog.Write("history-cleanup", $"stage=removed count={missing.Length}"); }
+                catch (Exception ex) { AppLog.Write("history-cleanup", "stage=remove-failed", ex); args.Cancel = true; message.Text = UiText.ErrorMessage(ex.Message); dialog.IsPrimaryButtonEnabled = true; }
+                finally { removing = false; deferral.Complete(); }
+            };
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex) { HistoryError(ex); }
+        finally
+        {
+            cancellation.Cancel();
+            await scan;
+            _historyCleanupOpen = false;
+        }
+    }
     internal async Task<int> GetHistoryTrimCountAsync(int limit)
     {
         if (!await _historyReady) throw new InvalidOperationException(UiText.Get("HistoryLoadFailed"));

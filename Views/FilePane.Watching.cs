@@ -12,8 +12,7 @@ public sealed partial class FilePane
     private void PauseDirectoryWatching(Exception ex)
     {
         StopDirectoryWatching();
-        ConnectionStatus.Text = UiText.Get("WatchPaused");
-        ConnectionStatus.Visibility = Visibility.Visible;
+        ShowLocationWarning(UiText.Get("WatchPausedTitle"), UiText.Get("WatchPaused"));
         AppLog.Write("directory-watch", $"paused path={_currentPath}", ex);
         if (IsLoaded) _watchRetryTimer.Start();
     }

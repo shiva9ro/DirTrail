@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Linq;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -50,38 +49,20 @@ public sealed partial class MainWindow
         {
             scan.IsEnabled = false; cancel.Visibility = Visibility.Visible;
             remove.Visibility = shared.Visibility = candidates.Visibility = Visibility.Collapsed;
-            var missing = new System.Collections.Generic.List<string>();
-            var unavailableRoots = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string[] all = SharedTree.HistoryPaths;
-            string[] paths = all.Take(1000).ToArray();
-            int checkedCount = 0, unknown = 0;
             using var source = new CancellationTokenSource();
             cancellation = source;
             try
             {
-                foreach (string path in paths)
-                {
-                    source.Token.ThrowIfCancellationRequested();
-                    string root = Path.GetPathRoot(path) ?? path;
-                    try
-                    {
-                        if (unavailableRoots.Contains(root)) unknown++;
-                        else if (await DirectoryWork.RunAsync(() => HistoryCleanup.IsMissing(path), source.Token,
-                            network: path.StartsWith(@"\\", StringComparison.Ordinal))) missing.Add(path);
-                    }
-                    catch (OperationCanceledException) { throw; }
-                    catch (Exception) { unknown++; unavailableRoots.Add(root); }
-                    checkedCount++;
-                    status.Text = UiText.Format("SettingsHistoryScanResult", checkedCount, all.Length, missing.Count, unknown);
-                }
+                var result = await HistoryCleanup.ScanAsync(all, source.Token, progress =>
+                    status.Text = UiText.Format("SettingsHistoryScanResult", progress.Checked, progress.Total, progress.Missing, progress.Unknown));
+                candidates.ItemsSource = result.MissingPaths; candidates.SelectAll();
+                candidates.Visibility = remove.Visibility = shared.Visibility = result.MissingPaths.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             }
-            catch (OperationCanceledException) { }
+            catch (Exception ex) { status.Text = UiText.ErrorMessage(ex.Message); }
             finally
             {
                 cancellation = null; scan.IsEnabled = true; cancel.Visibility = Visibility.Collapsed;
-                status.Text = UiText.Format("SettingsHistoryScanResult", checkedCount, all.Length, missing.Count, unknown);
-                candidates.ItemsSource = missing; candidates.SelectAll();
-                candidates.Visibility = remove.Visibility = shared.Visibility = missing.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             }
         };
         cancel.Click += (_, _) => cancellation?.Cancel();

@@ -2,7 +2,7 @@
   {
     "Name": "HistoryCleanup",
     "Group": "Fixture",
-    "Note": "専用フォルダーで履歴整理の存在判定とパス境界を確認。実際の履歴は変更しない。"
+    "Note": "専用フォルダーで履歴整理の存在判定、パス境界、共通スキャン、中止、1000件上限を確認。実際の履歴は変更しない。-GuiTest HistoryCleanup は分離プロファイルでサイドバーからの整理を検証する。"
   },
   {
     "Name": "PowerShellZoxideProfile",
@@ -44,6 +44,11 @@
     "Name": "DirectoryWork",
     "Group": "Safe",
     "Note": "独立プロセスでロジックを確認。実ファイル操作・GUI操作はしない。"
+  },
+  {
+    "Name": "LocationReadFailure",
+    "Group": "Safe",
+    "Note": "復元・現在地の利用不能と、明示的な移動・予期しない障害を区別する本番判定を確認。実ドライブやネットワークは変更しない。"
   },
   {
     "Name": "Distribution",
@@ -125,7 +130,7 @@
   {
     "Name": "InstalledAppSmoke",
     "Group": "Integration",
-    "Note": "インストール済みMSIXを起動してGUI、クリップボード、ファイルを操作する。ExplorerTakeoverも含む。専用デスクトップで引数を指定して実行。"
+    "Note": "インストール済みMSIXを起動してGUI、クリップボード、ファイルを操作する。LocationRecovery（保存先の不存在・再試行・エラー区分）、PaneLayout（列幅・余白貼り付け・プレビュー幅と復元）も -GuiTest で個別実行。専用デスクトップ・隔離プロファイルを使用。"
   },
   {
     "Name": "InstallerDependencies",

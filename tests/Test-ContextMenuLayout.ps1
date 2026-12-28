@@ -49,6 +49,11 @@ public static class MenuChecks
 Add-Type -TypeDefinition ("#nullable enable`n" + $source + $checks)
 [DirTrail.Services.MenuChecks]::Run()
 [xml]$xaml = Get-Content (Join-Path $PSScriptRoot '../Views/FilePane.xaml') -Raw
-$button = @($xaml.SelectNodes("//*[local-name()='Button']") | Where-Object { $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') -eq 'RestoreNetworkButton' })
-if ($button.Count -ne 1 -or $button[0].GetAttribute('Visibility') -ne 'Collapsed' -or $button[0].GetAttribute('Click') -ne 'RestoreNetwork_Click') { throw 'Reconnect button must start hidden and retain its action' }
-'PASS: defaults, hidden items, order, duplicate/unknown IDs, shell separation, reconnect hidden default/action'
+$ns = 'http://schemas.microsoft.com/winfx/2006/xaml'
+$warning = @($xaml.SelectNodes("//*[local-name()='InfoBar']") | Where-Object { $_.GetAttribute('Name', $ns) -eq 'LocationWarningBanner' })
+$errorBar = @($xaml.SelectNodes("//*[local-name()='InfoBar']") | Where-Object { $_.GetAttribute('Name', $ns) -eq 'OperationFailureBanner' })
+if ($warning.Count -ne 1 -or $warning[0].GetAttribute('IsOpen') -ne 'False' -or $warning[0].GetAttribute('Severity') -ne 'Warning' -or $warning[0].GetAttribute('IsClosable') -ne 'False') { throw 'Location warning must start closed, and stay until recovery' }
+if ($errorBar.Count -ne 1 -or $errorBar[0].GetAttribute('Severity') -ne 'Error' -or $warning[0].ParentNode -ne $errorBar[0].ParentNode -or $warning[0].ParentNode.GetAttribute('Grid.Row') -ne '3') { throw 'Warning and operation failure must share the upper notification area' }
+$button = @($warning[0].SelectNodes(".//*[local-name()='Button']") | Where-Object { $_.GetAttribute('Name', $ns) -eq 'LocationRetryButton' })
+if ($button.Count -ne 1 -or $button[0].GetAttribute('Click') -ne 'LocationRetry_Click') { throw 'Location warning must offer retry' }
+'PASS: defaults, hidden items, order, duplicate/unknown IDs, shell separation, upper warning and retry'

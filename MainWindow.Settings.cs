@@ -109,7 +109,7 @@ public sealed partial class MainWindow
             };
             await SharedTree.ConfigureHistoryAsync(_preferences.HistoryLimit);
             _previewVisible = _preferences.PreviewVisible;
-            _previewWidth = double.IsFinite(_preferences.PreviewWidth) ? Math.Clamp(_preferences.PreviewWidth, 180, 800) : 320;
+            _previewWidth = PaneWidthPolicy.RestorePreviewWidth(_preferences.PreviewWidth);
             _sidebarWidth = double.IsFinite(_preferences.SidebarWidth) ? Math.Clamp(_preferences.SidebarWidth, 140, 600) : 220;
             ApplySidebarWidth();
             SharedTree.ConfigureHome(_preferences.HomeFolders);

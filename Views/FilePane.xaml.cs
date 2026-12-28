@@ -31,7 +31,7 @@ public sealed partial class FilePane : UserControl
     public event EventHandler? CommandStateChanged;
     internal event EventHandler? RevealInTreeRequested;
     internal bool IsOperationBusy => _copyInProgress || _inlineEditor is not null;
-    internal bool CanAcceptExternalOpen => _inlineEditor is null && !_copyInProgress && !_switchingTabs && _navigationCancellation is null && _currentPath.Length > 0;
+    internal bool CanAcceptExternalOpen => _inlineEditor is null && !_copyInProgress && !_switchingTabs && _navigationCancellation is null && SessionPath.Length > 0;
     internal FilePane? OtherPane { get; set; }
     internal bool FilesOnly { get; private set; }
     internal bool ShowHidden { get; private set; }
@@ -214,6 +214,8 @@ public sealed partial class FilePane : UserControl
         AutomationProperties.SetAutomationId(PaneStatus, $"{paneId}.PaneStatus");
         AutomationProperties.SetAutomationId(SelectionStatus, $"{paneId}.SelectionStatus");
         AutomationProperties.SetAutomationId(LoadingIndicator, $"{paneId}.LoadingIndicator");
+        AutomationProperties.SetAutomationId(LocationWarningBanner, $"{paneId}.LocationWarning");
+        AutomationProperties.SetAutomationId(LocationRetryButton, $"{paneId}.LocationRetry");
         AutomationProperties.SetAutomationId(ClosePaneButton, $"{paneId}.ClosePaneButton");
         _fileAutomationIds = new ItemAutomationIdConverter(path => ItemAutomationIdConverter.ForPath($"{paneId}.FileItem", path as string));
     }
@@ -292,6 +294,7 @@ public sealed partial class FilePane : UserControl
             FileList.ItemTemplate = (DataTemplate)Resources[_viewMode == 0 ? "DetailsTemplate" : _viewMode == 1 ? "ListTemplate" : "TilesTemplate"];
             FileList.ItemsPanel = (ItemsPanelTemplate)Resources[_viewMode switch { 2 => "MediumTilesPanel", 3 => "LargeTilesPanel", 4 => "ExtraLargeTilesPanel", _ => "RowsPanel" }];
             ColumnHeaders.Visibility = _viewMode == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateColumnGutter();
             foreach (var pair in _previews.ToArray()) pair.Key.SetItem(pair.Value, pair.Value.RecycleEntry is null && _viewMode >= 2, PreviewSize, allowNetworkThumbnails: _viewMode >= 3);
             foreach (var item in selected) if (!FileList.SelectedItems.Contains(item)) FileList.SelectedItems.Add(item);
         }
@@ -309,7 +312,10 @@ public sealed partial class FilePane : UserControl
         InitializeScrollPreservation();
 
         FileList.ItemsSource = _items;
+        FileList.SizeChanged += (_, _) => UpdateColumnGutter();
         FileList.SelectionChanged += (_, _) => { QueueSelectionStatus(); CommandStateChanged?.Invoke(this, EventArgs.Empty); };
+        FileList.GotFocus += (_, _) => CommandStateChanged?.Invoke(this, EventArgs.Empty);
+        FileList.LostFocus += (_, _) => CommandStateChanged?.Invoke(this, EventArgs.Empty);
         Unloaded += (_, _) => { CancelTabReads(); CancelFolderSizes(); CancelInlineEdit(); };
         // Include pointer events already handled by child controls such as ListView and TextBox.
         AddHandler(UIElement.PointerPressedEvent,
@@ -535,34 +541,45 @@ public sealed partial class FilePane : UserControl
 
     internal async Task InitializeLocationAsync(string path)
     {
+        _pendingStartupPath = path;
+        if (_activeTab?.Tag is PaneTabState owner) owner.RestorePending = true;
         if (NetworkLocation.IsNetwork(path))
         {
             // Restore the location immediately, but start network I/O only after startup unlocks the UI.
-            _pendingStartupPath = path;
-            UpdateAddressCrumbs();
             UpdateTabLocation(path);
-            PaneTitle.Text = PortableLocation.IsPortable(path) ? PortableDeviceService.DisplayName(path) : Path.GetFileName(path) is { Length: > 0 } name ? name : path;
+            UpdateAddressCrumbs();
+            PaneTitle.Text = TabLocationTitle(path);
             PaneStatus.Text = UiText.Get("ConnectionWaiting");
-            RestoreNetworkButton.Visibility = Visibility.Collapsed;
+            LocationWarningBanner.IsOpen = false;
             return;
         }
-        await LoadDirectoryAsync(path, NavigationKind.Navigate);
-        if (string.IsNullOrEmpty(_currentPath))
+        await LoadDirectoryAsync(path, NavigationKind.Navigate, restoreLocation: true);
+        // Keep expected unavailable locations. Other startup failures retain the
+        // existing home fallback and have already been reported as errors.
+        if (_currentPath.Length == 0 && !LocationWarningBanner.IsOpen)
+        {
+            _pendingStartupPath = null;
+            if (_activeTab?.Tag is PaneTabState failed) failed.RestorePending = false;
             await LoadDirectoryAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), NavigationKind.Navigate);
+        }
     }
 
     internal void StartPendingNetworkRestore()
     {
-        if (_pendingStartupPath is { } path)
+        if (_pendingStartupPath is { } path && !LocationWarningBanner.IsOpen)
         {
             AppLog.Write("startup-network", AppLog.DetailedLogging ? $"connect path={path}" : "connect");
-            _ = LoadDirectoryAsync(path, NavigationKind.Navigate);
+            _ = LoadDirectoryAsync(path, NavigationKind.Navigate, restoreLocation: true);
         }
     }
 
-    private void RestoreNetwork_Click(object sender, RoutedEventArgs e)
+    private void LocationRetry_Click(object sender, RoutedEventArgs e) => RefreshLocation();
+
+    private void ShowLocationWarning(string title, string message)
     {
-        if (_pendingStartupPath is { } path) NavigateTo(path);
+        LocationWarningBanner.Title = title;
+        LocationWarningBanner.Message = message;
+        LocationWarningBanner.IsOpen = true;
     }
 
     private Task<bool> LoadDirectory(string path, bool addHistory = true)
@@ -572,7 +589,7 @@ public sealed partial class FilePane : UserControl
         return LoadDirectoryAsync(path, addHistory ? NavigationKind.Navigate : NavigationKind.Refresh);
     }
 
-    private async Task<bool> LoadDirectoryAsync(string path, NavigationKind kind, bool background = false, bool resumeTab = false,
+    private async Task<bool> LoadDirectoryAsync(string path, NavigationKind kind, bool background = false, bool resumeTab = false, bool restoreLocation = false,
         [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         TraceTab("read-request", detail: $"caller={caller} kind={kind} background={background} requested={path}");
@@ -583,20 +600,17 @@ public sealed partial class FilePane : UserControl
         }
         if (_backgroundSuspended) { TraceTab("read-rejected", detail: "reason=background-suspended"); return false; }
         using var measurement = !background && kind != NavigationKind.Refresh ? DirectoryBench.NavigationMeasurement.Begin("DirTrail", path) : null;
-        if (!background)
-        {
-            CancelInlineEdit();
-            // Dismiss the previous operation's notice on explicit navigation/refresh.
-            // Watcher refreshes must not erase a message the user is reading.
-            RestoreNetworkButton.Visibility = Visibility.Collapsed;
-        }
+        if (!background) CancelInlineEdit();
         if (kind != NavigationKind.Refresh || !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
             CancelFolderSizes();
         if (_activeTab?.Tag is not PaneTabState owner) return false;
+        LocationRetryButton.IsEnabled = false;
+        restoreLocation |= resumeTab && owner.RestorePending && owner.ExternalRequestId is null;
         if (!resumeTab) CaptureFolderScroll(owner);
         CancellationTokenSource cancellation = null!;
         TabDirectoryRead<TabDirectoryResult>.Request? request = null;
         int version = ++_navigationVersion;
+        string originPath = _currentPath;
         var readStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         string readOutcome = "superseded-or-incomplete";
         TraceTab("read-start", detail: $"request={version} caller={caller} requested={path}");
@@ -633,14 +647,16 @@ public sealed partial class FilePane : UserControl
                         bool changed = first && !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
                         if (first)
                         {
+                            if (changed && !background && !resumeTab && kind != NavigationKind.Refresh)
+                                _ = ParkListFocus(FileList) ?? ParkListFocus(PathBox);
                             CaptureFolderScroll(owner);
                             InvalidateScrollContent();
                             _currentPath = path;
                             _pendingStartupPath = null;
+                            owner.RestorePending = false;
                             WatchDirectory(path);
                             _watchRetryTimer.Stop();
-                            ConnectionStatus.Visibility = Visibility.Collapsed;
-                            RestoreNetworkButton.Visibility = Visibility.Collapsed;
+                            LocationWarningBanner.IsOpen = false;
                             GroupByCreated = false;
                             if (changed) FilterBox.Text = "";
                             UpdateTabLocation(path);
@@ -675,7 +691,8 @@ public sealed partial class FilePane : UserControl
                 }
                 return new TabDirectoryResult(entries, skippedPortableItems, settings);
             }
-            if (resumeTab && owner.Read.Current is { } existing && string.Equals(existing.Path, path, StringComparison.OrdinalIgnoreCase))
+            if (resumeTab && owner.Read.Current is { } existing && string.Equals(existing.Path, path, StringComparison.OrdinalIgnoreCase) &&
+                !(restoreLocation && (existing.Completion.IsFaulted || existing.Completion.IsCanceled)))
             {
                 request = existing; cancellation = existing.Cancellation;
             }
@@ -704,6 +721,7 @@ public sealed partial class FilePane : UserControl
                 }
                 owner.HistoryApplied = request;
                 owner.CommittedPath = path; owner.Path = path; owner.Items = entries; owner.Error = null;
+                owner.RestorePending = false;
                 if (settings is not null)
                 {
                     owner.View = settings.ViewMode; owner.Sort = settings.SortColumn; owner.Descending = settings.SortDescending;
@@ -723,14 +741,18 @@ public sealed partial class FilePane : UserControl
                 readOutcome = "cached-in-hidden-tab";
                 return false;
             }
-            ConnectionStatus.Visibility = Visibility.Collapsed;
+            bool recovering = LocationWarningBanner.IsOpen;
+            LocationWarningBanner.IsOpen = false;
             _watchRetryTimer.Stop();
             WatchDirectory(path);
-            if (background && string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase) &&
+            if (background && !recovering && string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase) &&
                 _directoryItems.Count == entries.Length &&
                 _directoryItems.Select(ItemSnapshot).ToHashSet().SetEquals(entries.Select(ItemSnapshot)))
             { ApplyExternalSelection(owner); readOutcome = "unchanged"; return true; }
             bool pathChanged = !string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase);
+            bool navigationFocus = !background && !resumeTab && kind != NavigationKind.Refresh &&
+                !string.Equals(originPath, path, StringComparison.OrdinalIgnoreCase);
+            if (navigationFocus && pathChanged) _ = ParkListFocus(FileList) ?? ParkListFocus(PathBox);
             bool visited = kind != NavigationKind.Refresh && pathChanged;
             bool restoreAfterFocus = pathChanged || resumeTab || !_scrollContentReady;
             if (!portableCommitted) CaptureFolderScroll(owner);
@@ -738,7 +760,6 @@ public sealed partial class FilePane : UserControl
             if (kind != NavigationKind.Refresh || _pendingStartupPath is not null)
             {
                 _pendingStartupPath = null;
-                RestoreNetworkButton.Visibility = Visibility.Collapsed;
             }
             if (visited) FilterBox.Text = "";
             _currentPath = path;
@@ -786,6 +807,12 @@ public sealed partial class FilePane : UserControl
             else ApplySort(incremental: reuseRows);
             RestoreFolderScroll(owner, afterFocus: restoreAfterFocus);
             ApplyExternalSelection(owner);
+            if (navigationFocus && FileList.SelectedItems.Count == 0 && owner.PendingExternalSelection is not { Length: > 0 })
+            {
+                var focusTab = ParkListFocus(FileList);
+                if (focusTab is not null)
+                    RestoreListFocusAfterLayout(focusTab, kind == NavigationKind.Back ? originPath : null, navigationFocus: true);
+            }
             // A refresh is not navigation. Notifying the tree writes its diagnostic
             // log, which otherwise triggers another refresh when Downloads is open.
             if (pathChanged) CurrentPathChanged?.Invoke(this, path);
@@ -807,21 +834,29 @@ public sealed partial class FilePane : UserControl
         {
             readOutcome = ex.GetType().Name;
             if (!owner.Closed && request is not null && owner.Read.Current == request) owner.Error = ex.Message;
-            AppLog.Write("directory-read", $"failed background={background} active={_activeTab?.Tag == owner} path={path}", ex);
+            bool unavailable = !portableCommitted && LocationReadFailure.IsUnavailable(ex, restoreLocation,
+                kind == NavigationKind.Refresh && owner.PendingExternalSelection is null && SameTabLocation(originPath, path));
+            AppLog.Write("directory-read", $"failed background={background} restore={restoreLocation} unavailable={unavailable} active={_activeTab?.Tag == owner} path={path}", ex);
             if (version == _navigationVersion)
             {
-                if (background) PauseDirectoryWatching(ex);
+                if (background || (unavailable && !restoreLocation))
+                {
+                    PauseDirectoryWatching(ex);
+                    if (!background) PaneStatus.Text = UiText.Get("LoadingFailed");
+                }
                 else
                 {
                     PathBox.Text = PortableDeviceService.DisplayAddress(SessionPath);
-                    if (_pendingStartupPath is { } pendingPath)
-                    {
-                        RestoreNetworkText.Text = UiText.Get("ReconnectPrefix") + pendingPath;
-                        ToolTipService.SetToolTip(RestoreNetworkButton, UiText.Get("ReconnectTip"));
-                        RestoreNetworkButton.Visibility = Visibility.Visible;
-                    }
+                    if (_pendingStartupPath is { } pendingPath) owner.Path = pendingPath;
                     PaneStatus.Text = portableCommitted ? UiText.Format("LoadingFailedPartial", _directoryItems.Count) : UiText.Get("LoadingFailed");
-                    OperationCenter.ReportFailure(UiText.Get("FolderOpenFailed"), UiText.ErrorMessage(ex.Message), ex);
+                    if (unavailable && restoreLocation)
+                    {
+                        UpdateTabLocation(SessionPath);
+                        UpdateAddressCrumbs();
+                        PaneTitle.Text = TabLocationTitle(SessionPath);
+                        ShowLocationWarning(UiText.Get("LocationUnavailable"), UiText.ErrorMessage(ex.Message));
+                    }
+                    else OperationCenter.ReportFailure(UiText.Get("FolderOpenFailed"), UiText.ErrorMessage(ex.Message), ex);
                 }
             }
         }
@@ -833,6 +868,7 @@ public sealed partial class FilePane : UserControl
             {
                 if (portableCommitted && _activeTab?.Tag == owner) _scrollContentReady = true;
                 _navigationCancellation = null;
+                LocationRetryButton.IsEnabled = true;
                 LoadingIndicator.IsActive = false;
                 LoadingIndicator.Visibility = Visibility.Collapsed;
                 BackButton.IsEnabled = _history.BackTarget is not null;
@@ -872,7 +908,7 @@ public sealed partial class FilePane : UserControl
     private Task RefreshLocationAsync()
     {
         if (IsRecycleBinOpen) return RunRecycleAsync();
-        if (_pendingStartupPath is { } pending) return LoadDirectory(pending);
+        if (_pendingStartupPath is { } pending) return LoadDirectoryAsync(pending, NavigationKind.Navigate, restoreLocation: true);
         if (string.IsNullOrEmpty(_currentPath)) return Task.CompletedTask;
         StopDirectoryWatching();
         return LoadDirectory(_currentPath, false);
@@ -951,7 +987,7 @@ public sealed partial class FilePane : UserControl
         _parkedFocusTab = null;
     }
 
-    private void RestoreListFocusAfterLayout(TabViewItem? tab, string? preferredPath = null)
+    private void RestoreListFocusAfterLayout(TabViewItem? tab, string? preferredPath = null, bool navigationFocus = false)
     {
         if (tab is null) return;
         int version = ++_focusRestoreVersion;
@@ -971,7 +1007,34 @@ public sealed partial class FilePane : UserControl
                     return;
                 }
                 bool restored = false;
-                if (preferredPath is not null && navigationVersion == _navigationVersion &&
+                if (navigationFocus && navigationVersion == _navigationVersion && FileList.SelectedItems.Count == 0)
+                {
+                    var target = preferredPath is null ? null : _items.FirstOrDefault(item => item.IsDirectory &&
+                        string.Equals(item.FullPath, preferredPath, StringComparison.OrdinalIgnoreCase));
+                    // A revisited folder may have a saved scroll offset. Initialize
+                    // its cursor in the restored viewport rather than scrolling it back to the top.
+                    if (target is null)
+                    {
+                        FileList.UpdateLayout();
+                        int index = VisualChild<ScrollViewer>(FileList) is { VerticalOffset: > 0 } ?
+                            FileList.ItemsPanelRoot switch
+                            {
+                                ItemsStackPanel rows => rows.FirstVisibleIndex,
+                                ItemsWrapGrid tiles => tiles.FirstVisibleIndex,
+                                _ => -1
+                            } : 0;
+                        if (index >= 0 && index < FileList.Items.Count)
+                            target = FileList.Items[index] as FileItem;
+                    }
+                    if (target is not null)
+                    {
+                        FileList.ScrollIntoView(target);
+                        FileList.UpdateLayout();
+                        if (FileList.ContainerFromItem(target) is ListViewItem row)
+                            restored = row.Focus(FocusState.Programmatic);
+                    }
+                }
+                else if (preferredPath is not null && navigationVersion == _navigationVersion &&
                     FileList.SelectedItem is FileItem selected &&
                     string.Equals(selected.FullPath, preferredPath, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1191,6 +1254,7 @@ public sealed partial class FilePane : UserControl
         try { await FolderViewSettingsStore.Shared.SaveAsync(path, settings); }
         catch (Exception ex)
         {
+            AppLog.Write("folder-view", $"save failed path={path} mode={settings.ViewMode}", ex);
             OperationCenter.ReportFailure(UiText.Get("ViewSaveFailed"), UiText.ErrorMessage(ex.Message), ex);
         }
     }

@@ -15,11 +15,11 @@ English | [日本語](ui-automation.ja.md)
 | --- | --- |
 | Window and shared commands | `SharedCommands`, `NewCommand`, `CutCommand`, `CopyCommand`, `PasteCommand`, `RenameCommand`, `DeleteCommand`, `CopyPathCommand`, `FolderPathCommand`, `CompareCommand`, `FolderAppCommand`, `PaneModeCommand`, `PreviewCommand`, `ViewCommand` |
 | Pane roots | `Pane.Left`, `Pane.Right` |
-| Pane controls | `FileList`, `AddressCrumbs`, `EditAddress`, `AddressEditor`, `PaneTabs`, `BackButton`, `ForwardButton`, `ParentButton`, `RefreshButton`, `ToggleFilterButton`, `FilterBox`, `PaneStatus`, `SelectionStatus`, `LoadingIndicator`, `ClosePaneButton`, `ResetTabs` (tab context menu, assigned when opened) |
+| Pane controls | `FileList`, `AddressCrumbs`, `EditAddress`, `AddressEditor`, `PaneTabs`, `BackButton`, `ForwardButton`, `ParentButton`, `RefreshButton`, `ToggleFilterButton`, `FilterBox`, `PaneStatus`, `SelectionStatus`, `LoadingIndicator`, `LocationWarning`, `LocationRetry` (shown while the location is unavailable or automatic refresh is paused), `ClosePaneButton`, `ResetTabs` (tab context menu, assigned when opened) |
 | File rows | `Pane.Left.FileItem.{SHA256}`, `Pane.Right.FileItem.{SHA256}` |
 | Places trees | `Sidebar.Places.Left`, `Sidebar.Places.Right`, `Sidebar.Places.Heading`, `Sidebar.Places.ToggleBranches` |
 | Place items | `Sidebar.Places.Item.Home`, `Sidebar.Places.Item.PC`, `Sidebar.Places.Item.Favorites`, `Sidebar.Places.Item.Network`, `Sidebar.Places.Item.RecycleBin`, `Sidebar.Places.Item.{Kind}.{SHA256}` |
-| History | `Sidebar.History.Tree`, `Sidebar.History.Heading`, `Sidebar.History.ToggleBranches`, `Sidebar.History.Search`, `Sidebar.History.Item.{SHA256}` |
+| History | `Sidebar.History.Tree`, `Sidebar.History.Heading`, `Sidebar.History.ToggleBranches`, `Sidebar.History.Menu`, `Sidebar.History.Search`, `Sidebar.History.Item.{SHA256}`, `Sidebar.History.Cleanup`, `Sidebar.History.CleanupDialog.{Status,Message,Confirm,Cancel}` |
 | Status center | `StatusCenterButton`, `StatusCenter.Flyout`, `StatusCenter.Operations`, `StatusCenter.ClearCompleted` |
 | Operation cards | `StatusCenter.Operation.{id:N}` |
 | Operation card children | `Title`, `State`, `Summary`, `Progress`, `Details`, `ToggleDetails`, `Cancel`, `Dismiss` |

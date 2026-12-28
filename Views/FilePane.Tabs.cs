@@ -25,7 +25,7 @@ public sealed partial class FilePane
         public Task<bool>? RecycleTask;
         public int RecycleGeneration;
         public bool RecycleRefreshPending;
-        public bool Closed, ResumeTransferredNavigation;
+        public bool Closed, ResumeTransferredNavigation, RestorePending;
         public NavigationHistory History = new();
         public int View;
         public FolderScrollPositions ScrollPositions = new();
@@ -35,7 +35,7 @@ public sealed partial class FilePane
         public Guid? ExternalRequestId;
         public Guid? ExternalCreatedRequestId;
         public string[]? PendingExternalSelection;
-        public string Columns = "4,2.6,1.2,1.2";
+        public string Columns = new FolderViewSettings().ColumnWidths;
         public string VisibleColumns = "Name,Modified,Type,Size";
     }
     private TabViewItem? _activeTab;
@@ -79,7 +79,7 @@ public sealed partial class FilePane
     private void CaptureTabState()
     {
         if (_activeTab?.Tag is not PaneTabState state) return;
-        if (state.Read.Current is null) state.Path = SessionPath;
+        if (state.Read.Current is null || _pendingStartupPath is not null) state.Path = SessionPath;
         if (state.Read.Current is null || ReferenceEquals(state.HistoryApplied, state.Read.Current))
             state.CommittedPath = _currentPath;
         if (_scrollContentReady) state.Items = IsRecycleBinOpen ? _recycleItems.ToArray() : _directoryItems.ToArray();
@@ -115,10 +115,10 @@ public sealed partial class FilePane
             _items.Clear(); _directoryItems.Clear(); UpdateDateGroups();
             _activeTab = target; _history = next.History;
             _recycleItems = next.Path == RecyclePath ? next.Items ?? Array.Empty<FileItem>() : Array.Empty<FileItem>();
-            _currentPath = next.CommittedPath.Length > 0 ? next.CommittedPath : next.Path;
-            _pendingStartupPath = null;
-            ConnectionStatus.Visibility = Visibility.Collapsed;
-            RestoreNetworkButton.Visibility = Visibility.Collapsed;
+            _currentPath = next.RestorePending ? "" : next.CommittedPath.Length > 0 ? next.CommittedPath : next.Path;
+            _pendingStartupPath = next.RestorePending ? next.Path : null;
+            LocationWarningBanner.IsOpen = false;
+            LocationRetryButton.IsEnabled = true;
             FilesOnly = next.FilesOnly; ShowHidden = next.Hidden; ShowSystem = next.System;
             GroupByCreated = next.Path != RecyclePath && (next.DateGrouping ?? DownloadDateGroups.IsDownloads(next.Path));
             RestoreColumnWidths(next.Columns); RestoreVisibleColumns(next.VisibleColumns);
@@ -145,7 +145,7 @@ public sealed partial class FilePane
             LoadingIndicator.IsActive = false; LoadingIndicator.Visibility = Visibility.Collapsed;
             _ = RunRecycleAsync();
         }
-        else if (next.Items is null || (next.Read.Current is { } pendingRead &&
+        else if (next.RestorePending || next.Items is null || (next.Read.Current is { } pendingRead &&
             (!pendingRead.Completion.IsCompletedSuccessfully || next.HistoryApplied != pendingRead)))
         {
             var kind = next.ResumeTransferredNavigation ? next.ReadKind : next.Read.Current is null ? NavigationKind.Refresh : next.ReadKind;
@@ -218,7 +218,7 @@ public sealed partial class FilePane
 
     private async Task<bool> AddTabAsync(string path, bool reset = false, ExternalOpenRequest? external = null, CancellationToken cancellationToken = default, bool reuseExisting = false)
     {
-        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || (reset ? !CanResetTabs : _currentPath.Length == 0)) return false;
+        if (_copyInProgress || _switchingTabs || _inlineEditor is not null || (reset ? !CanResetTabs : SessionPath.Length == 0)) return false;
         cancellationToken.ThrowIfCancellationRequested();
         if (reuseExisting && FindLocationTab(path) is { } existing) return await ReuseLocationTabAsync(existing, external);
         var state = new PaneTabState { Path = path, View = _viewMode, Sort = IsRecycleBinOpen ? "Name" : _sortColumn, Descending = !IsRecycleBinOpen && _sortDescending,
@@ -435,7 +435,7 @@ public sealed partial class FilePane
                 if (i == saved.Active && item.Path != RecyclePath) { PaneTabs.TabItems.Add(initial); continue; }
                 bool recycle = item.Path == RecyclePath;
                 var tab = new TabViewItem { Header = TabLocationTitle(item.Path),
-                    Tag = new PaneTabState { Path = item.Path, View = item.View, Sort = item.Sort, Descending = item.Descending,
+                    Tag = new PaneTabState { Path = item.Path, RestorePending = !recycle, View = item.View, Sort = item.Sort, Descending = item.Descending,
                         Hidden = item.Hidden, System = item.System, FilesOnly = item.FilesOnly, Columns = new FolderViewSettings().ColumnWidths,
                         VisibleColumns = recycle ? "Name,OriginalLocation,Type,Size,Deleted" : new FolderViewSettings().VisibleColumns,
                         DateGrouping = recycle ? false : null } };

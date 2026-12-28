@@ -133,7 +133,7 @@ public sealed partial class FilePane
     {
         Path = state.Path, CommittedPath = state.CommittedPath, History = state.History.Clone(),
         ExternalRequestId = state.ExternalRequestId, PendingExternalSelection = state.PendingExternalSelection?.ToArray(),
-        ReadKind = state.ReadKind,
+        ReadKind = state.ReadKind, RestorePending = state.RestorePending,
         ResumeTransferredNavigation = state.Read.Current is { } request && state.HistoryApplied != request,
         Filter = state.Filter, Sort = state.Sort, Descending = state.Descending, View = state.View,
         FilesOnly = state.FilesOnly, Hidden = state.Hidden, System = state.System,
