@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -107,7 +108,7 @@ public sealed partial class MainWindow
         FolderAppCommand.Label = Services.UiText.Format("OpenWithApp", appName);
         ToolTipService.SetToolTip(FolderAppCommand, Services.UiText.Format("OpenFolderWithApp", appName));
         UpdatePreview();
-        ViewCommand.Label = Services.UiText.Format("ViewLabel", ViewNames[pane.ViewMode]);
+        AutomationProperties.SetName(ViewCommand, Services.UiText.Format("ViewLabel", ViewNames[pane.ViewMode]));
     }
 
     private void Commands_OverflowChanged(CommandBar sender, DynamicOverflowItemsChangingEventArgs args)

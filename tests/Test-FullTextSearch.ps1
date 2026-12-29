@@ -3,6 +3,9 @@ param(
     [switch]$BuildOnly,
     [string]$NuGetSource,
     [string]$BenchmarkRoot,
+    [ValidateSet('Legacy','Names','Contents')][string]$SpeedMode = 'Legacy',
+    [string]$SpeedResults,
+    [string]$ExpectedHitsFile,
     [switch]$CompareSearchAllocation,
     [switch]$FixedRipgrep4,
     [string]$Query = 'DIRTRAIL_BENCH_TARGET_2026',
@@ -17,6 +20,9 @@ $repo = (Resolve-Path "$PSScriptRoot/..").Path
 $files = 'Services/FileSearch.cs','Services/FileSearch.Coordinator.cs','Services/SearchProcess.cs','Services/SearchTools.cs','Models/FileItem.cs'
 if (!$BaselineRef) { $files += 'Services/PdfSearchWorkers.cs','Services/PdfSearchProtocol.cs' }
 if ($BaselineRef -and !$BenchmarkRoot) { throw '-BaselineRef requires -BenchmarkRoot' }
+if ($SpeedMode -ne 'Legacy' -and (!$BenchmarkRoot -or !$SpeedResults -or !$ExpectedHitsFile -or $BaselineRef -or $CompareSearchAllocation -or $FixedRipgrep4)) {
+    throw 'SpeedMode requires BenchmarkRoot, SpeedResults and ExpectedHitsFile, and the current default engine.'
+}
 if ($CompareSearchAllocation -and (!$BenchmarkRoot -or $BaselineRef)) {
     throw '-CompareSearchAllocation requires -BenchmarkRoot and the current implementation.'
 }
@@ -68,9 +74,34 @@ public static Task Main(string[] args) {
 #if LEGACY
  return Bench(args);
 #else
- return args[0]=="bench" ? Bench(args) : Run(args[1],args[2],args[3]);
+ return args[0]=="speed" ? Speed(args) : args[0]=="bench" ? Bench(args) : Run(args[1],args[2],args[3]);
 #endif
 }
+#if !LEGACY
+static async Task Speed(string[] args) {
+ string root=args[1], query=args[2], mode=args[4], resultFile=args[5];
+ var expected=File.ReadAllLines(args[6]).OrderBy(p=>p,StringComparer.OrdinalIgnoreCase).ToArray();
+ var options=new SearchOptions { Mode=mode=="Names" ? SearchMode.Names : SearchMode.Contents, Target=SearchTarget.Files, MaxResults=1000 };
+ var rows=new List<object>();
+ for(int i=0;i<=int.Parse(args[3]);i++) {
+  SearchReport? report=null;
+  var metrics=await global::BenchSample.Measure(async ()=> {
+   using var stop=new CancellationTokenSource(TimeSpan.FromMinutes(5));
+   report=await FileSearch.SearchAsync(root,query,options,null,stop.Token);
+   stop.Token.ThrowIfCancellationRequested();
+  });
+  var actual=report!.Results.Select(row=>Path.GetRelativePath(root,row.Path)).OrderBy(p=>p,StringComparer.OrdinalIgnoreCase).ToArray();
+  bool pass=expected.SequenceEqual(actual,StringComparer.OrdinalIgnoreCase) && report.FailedFiles==0 && report.SkippedDirectories==0 && !report.Limited && report.MissingTools.Length==0;
+  rows.Add(new { Mode=mode, Repetition=i, Warmup=i==0, Metrics=metrics, Hits=actual.Length, ExpectedHits=expected.Length,
+   report.FilesFound, report.ScannedFiles, report.TextCandidates, report.DocumentCandidates, report.FailedFiles, report.SkippedDirectories,
+   report.Limited, report.MissingTools, report.Warning, Status=pass?"PASS":"FAIL",
+   Missing=expected.Except(actual,StringComparer.OrdinalIgnoreCase).ToArray(), Unexpected=actual.Except(expected,StringComparer.OrdinalIgnoreCase).ToArray() });
+  File.WriteAllText(resultFile,System.Text.Json.JsonSerializer.Serialize(rows,new System.Text.Json.JsonSerializerOptions{WriteIndented=true}));
+  Console.WriteLine($"{mode} repetition={i} elapsedMs={metrics.ElapsedMs:F1} hits={actual.Length} expected={expected.Length} status={(pass?"PASS":"FAIL")}");
+  Check(pass,"Search inventory mismatch or incomplete search: "+resultFile);
+ }
+}
+#endif
 static async Task Bench(string[] args) {
  AppLog.Benchmark=true;
  AppLog.DetailedLogging=true;
@@ -356,6 +387,7 @@ $project = Join-Path $work 'FullTextChecks.csproj'
 </Project>
 "@ | Set-Content -LiteralPath $project
 Set-Content -LiteralPath (Join-Path $work 'FullTextChecks.cs') -Value ($source + "`n" + $checks)
+if (!$BaselineRef) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DirTrail.CopyBench/BenchSample.cs') -Destination $work }
 $build = @('build', $project, '-c', 'Release', '-p:NuGetAudit=false', '-o', (Join-Path $work 'output'))
 if ($RuntimeIdentifier) { $build += @('-r', $RuntimeIdentifier) }
 if ($NuGetSource) { $build += @('--source', $NuGetSource) }
@@ -363,7 +395,9 @@ if ($NuGetSource) { $build += @('--source', $NuGetSource) }
 if ($LASTEXITCODE -ne 0) { throw "Search test build failed ($LASTEXITCODE)" }
 $runner = Join-Path $work 'output/FullTextChecks.exe'
 if ($BuildOnly) { return $runner }
-if ($BenchmarkRoot) {
+if ($SpeedMode -ne 'Legacy') {
+    & $runner speed $benchmarkPath $Query $Repeats $SpeedMode ([IO.Path]::GetFullPath($SpeedResults)) (Resolve-Path -LiteralPath $ExpectedHitsFile).ProviderPath
+} elseif ($BenchmarkRoot) {
     $benchmarkArgs = @('bench', $benchmarkPath, $Query, $Repeats, $Office, $Pdf)
     if ($CompareSearchAllocation) { $benchmarkArgs += 'compare-allocation' }
     if ($FixedRipgrep4) { $benchmarkArgs += 'fixed-rg4' }

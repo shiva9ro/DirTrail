@@ -214,8 +214,6 @@ public sealed partial class FilePane : UserControl
         AutomationProperties.SetAutomationId(PaneStatus, $"{paneId}.PaneStatus");
         AutomationProperties.SetAutomationId(SelectionStatus, $"{paneId}.SelectionStatus");
         AutomationProperties.SetAutomationId(LoadingIndicator, $"{paneId}.LoadingIndicator");
-        AutomationProperties.SetAutomationId(LocationWarningBanner, $"{paneId}.LocationWarning");
-        AutomationProperties.SetAutomationId(LocationRetryButton, $"{paneId}.LocationRetry");
         AutomationProperties.SetAutomationId(ClosePaneButton, $"{paneId}.ClosePaneButton");
         _fileAutomationIds = new ItemAutomationIdConverter(path => ItemAutomationIdConverter.ForPath($"{paneId}.FileItem", path as string));
     }
@@ -303,13 +301,20 @@ public sealed partial class FilePane : UserControl
         CommandStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private static int _startupPaneSequence;
+
     public FilePane()
     {
+        // XAML assigns the pane's Name after construction; use creation order.
+        string startupPhase = $"window.filepane.{++_startupPaneSequence}";
+        StartupTiming.Mark(startupPhase + ".begin");
         InitializeComponent();
+        StartupTiming.Mark(startupPhase + ".xaml.end");
         InitializeMouseSelection();
         InitializeDirectoryWatching();
         InitializeTabs();
         InitializeScrollPreservation();
+        StartupTiming.Mark(startupPhase + ".services.end");
 
         FileList.ItemsSource = _items;
         FileList.SizeChanged += (_, _) => UpdateColumnGutter();
@@ -331,6 +336,7 @@ public sealed partial class FilePane : UserControl
             }
             Activated?.Invoke(this, EventArgs.Empty);
         };
+        StartupTiming.Mark(startupPhase + ".end");
     }
 
 
@@ -539,7 +545,7 @@ public sealed partial class FilePane : UserControl
         if (e.DropResult == DataPackageOperation.Move) RefreshLocation();
     }
 
-    internal async Task InitializeLocationAsync(string path)
+    internal async Task InitializeLocationAsync(string path, StartupDirectoryRead? startupRead = null)
     {
         _pendingStartupPath = path;
         if (_activeTab?.Tag is PaneTabState owner) owner.RestorePending = true;
@@ -550,13 +556,13 @@ public sealed partial class FilePane : UserControl
             UpdateAddressCrumbs();
             PaneTitle.Text = TabLocationTitle(path);
             PaneStatus.Text = UiText.Get("ConnectionWaiting");
-            LocationWarningBanner.IsOpen = false;
+            CloseLocationWarning();
             return;
         }
-        await LoadDirectoryAsync(path, NavigationKind.Navigate, restoreLocation: true);
+        await LoadDirectoryAsync(path, NavigationKind.Navigate, restoreLocation: true, startupRead: startupRead);
         // Keep expected unavailable locations. Other startup failures retain the
         // existing home fallback and have already been reported as errors.
-        if (_currentPath.Length == 0 && !LocationWarningBanner.IsOpen)
+        if (_currentPath.Length == 0 && !IsLocationWarningOpen)
         {
             _pendingStartupPath = null;
             if (_activeTab?.Tag is PaneTabState failed) failed.RestorePending = false;
@@ -566,20 +572,57 @@ public sealed partial class FilePane : UserControl
 
     internal void StartPendingNetworkRestore()
     {
-        if (_pendingStartupPath is { } path && !LocationWarningBanner.IsOpen)
+        if (_pendingStartupPath is { } path && !IsLocationWarningOpen)
         {
             AppLog.Write("startup-network", AppLog.DetailedLogging ? $"connect path={path}" : "connect");
             _ = LoadDirectoryAsync(path, NavigationKind.Navigate, restoreLocation: true);
         }
     }
 
+    // Only the display paths call FindName, which realizes the x:Load elements.
+    // Closing, polling and ordinary navigation must not instantiate either banner.
+    private InfoBar? _locationWarning;
+    private Button? _locationRetry;
+    private bool _locationRetryEnabled = true;
+    private bool IsLocationWarningOpen => _locationWarning?.IsOpen == true;
+    internal InfoBar? ExistingOperationFailureBanner { get; private set; }
+    internal event EventHandler? OperationFailureDetailsRequested;
+
+    internal InfoBar EnsureOperationFailureBanner()
+    {
+        return ExistingOperationFailureBanner ??= (InfoBar)FindName("OperationFailureBanner");
+    }
+
+    private void OperationFailureDetails_Click(object sender, RoutedEventArgs e)
+        => OperationFailureDetailsRequested?.Invoke(this, EventArgs.Empty);
+
+    private void CloseLocationWarning()
+    {
+        if (_locationWarning is not null) _locationWarning.IsOpen = false;
+    }
+
+    private void SetLocationRetryEnabled(bool enabled)
+    {
+        _locationRetryEnabled = enabled;
+        if (_locationRetry is not null) _locationRetry.IsEnabled = enabled;
+    }
+
     private void LocationRetry_Click(object sender, RoutedEventArgs e) => RefreshLocation();
 
     private void ShowLocationWarning(string title, string message)
     {
-        LocationWarningBanner.Title = title;
-        LocationWarningBanner.Message = message;
-        LocationWarningBanner.IsOpen = true;
+        if (_locationWarning is null)
+        {
+            _locationWarning = (InfoBar)FindName("LocationWarningBanner");
+            _locationRetry = (Button)_locationWarning.ActionButton;
+            string paneId = AutomationProperties.GetAutomationId(this);
+            AutomationProperties.SetAutomationId(_locationWarning, $"{paneId}.LocationWarning");
+            AutomationProperties.SetAutomationId(_locationRetry, $"{paneId}.LocationRetry");
+            _locationRetry.IsEnabled = _locationRetryEnabled;
+        }
+        _locationWarning.Title = title;
+        _locationWarning.Message = message;
+        _locationWarning.IsOpen = true;
     }
 
     private Task<bool> LoadDirectory(string path, bool addHistory = true)
@@ -590,7 +633,7 @@ public sealed partial class FilePane : UserControl
     }
 
     private async Task<bool> LoadDirectoryAsync(string path, NavigationKind kind, bool background = false, bool resumeTab = false, bool restoreLocation = false,
-        [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
+        [System.Runtime.CompilerServices.CallerMemberName] string caller = "", StartupDirectoryRead? startupRead = null)
     {
         TraceTab("read-request", detail: $"caller={caller} kind={kind} background={background} requested={path}");
         if (IsRecycleBinOpen)
@@ -604,7 +647,7 @@ public sealed partial class FilePane : UserControl
         if (kind != NavigationKind.Refresh || !string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
             CancelFolderSizes();
         if (_activeTab?.Tag is not PaneTabState owner) return false;
-        LocationRetryButton.IsEnabled = false;
+        SetLocationRetryEnabled(false);
         restoreLocation |= resumeTab && owner.RestorePending && owner.ExternalRequestId is null;
         if (!resumeTab) CaptureFolderScroll(owner);
         CancellationTokenSource cancellation = null!;
@@ -656,7 +699,7 @@ public sealed partial class FilePane : UserControl
                             owner.RestorePending = false;
                             WatchDirectory(path);
                             _watchRetryTimer.Stop();
-                            LocationWarningBanner.IsOpen = false;
+                            CloseLocationWarning();
                             GroupByCreated = false;
                             if (changed) FilterBox.Text = "";
                             UpdateTabLocation(path);
@@ -679,7 +722,11 @@ public sealed partial class FilePane : UserControl
                         () => PortableDeviceService.ReadLocationAsync(path, readToken, progress, Heartbeat), readToken, waitForPrevious: true);
                     portableFinished = true;
                 }
-                else entries = await DirectoryWork.RunAsync(() => _fileSystemService.GetEntries(path).ToArray(), cancellation.Token, network: NetworkLocation.IsNetwork(path));
+                else
+                {
+                    var prefetched = startupRead is null ? null : await startupRead.TryTakeAsync(path, cancellation.Token);
+                    entries = prefetched ?? await DirectoryWork.RunAsync(() => _fileSystemService.GetEntries(path).ToArray(), cancellation.Token, network: NetworkLocation.IsNetwork(path));
+                }
                 FolderViewSettings? settings = null;
                 if (!portable && kind != NavigationKind.Refresh && !string.Equals(owner.CommittedPath, path, StringComparison.OrdinalIgnoreCase))
                 {
@@ -741,8 +788,8 @@ public sealed partial class FilePane : UserControl
                 readOutcome = "cached-in-hidden-tab";
                 return false;
             }
-            bool recovering = LocationWarningBanner.IsOpen;
-            LocationWarningBanner.IsOpen = false;
+            bool recovering = IsLocationWarningOpen;
+            CloseLocationWarning();
             _watchRetryTimer.Stop();
             WatchDirectory(path);
             if (background && !recovering && string.Equals(_currentPath, path, StringComparison.OrdinalIgnoreCase) &&
@@ -868,7 +915,7 @@ public sealed partial class FilePane : UserControl
             {
                 if (portableCommitted && _activeTab?.Tag == owner) _scrollContentReady = true;
                 _navigationCancellation = null;
-                LocationRetryButton.IsEnabled = true;
+                SetLocationRetryEnabled(true);
                 LoadingIndicator.IsActive = false;
                 LoadingIndicator.Visibility = Visibility.Collapsed;
                 BackButton.IsEnabled = _history.BackTarget is not null;
@@ -1192,10 +1239,13 @@ public sealed partial class FilePane : UserControl
         // Also covers deletion and a renamed item being replaced in a date group.
         var parkedTab = !incremental || !_items.SequenceEqual(sorted) ? ParkListFocus(FileList) : null;
         if (probe != 0) LogGroupFocus("sort-after-park", probe);
-        if (incremental) CollectionReconciler.Apply(_items, sorted);
+        bool rebuiltEmptyRows = false;
+        if (incremental) rebuiltEmptyRows = CollectionReconciler.ApplyRows(_items, sorted);
         else _items.ReplaceAll(sorted);
         if (probe != 0) LogGroupFocus("sort-after-items", probe);
-        UpdateDateGroups(replaceSortedGroupRows);
+        // A suspended grouped list can still have old group rows even though
+        // the backing items were released. Do not reconcile them one by one.
+        UpdateDateGroups(replaceSortedGroupRows || rebuiltEmptyRows);
         if (probe != 0)
         {
             LogGroupFocus("sort-after-groups", probe);

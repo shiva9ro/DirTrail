@@ -10,49 +10,98 @@ namespace DirTrail;
 
 public sealed partial class MainWindow : Window
 {
+    // Startup A/B experiment: false = native Windows title bar; true = original DirTrail title bar.
+    private static readonly bool UseCustomTitleBar = false;
     private bool _leftActive = true;
     private Services.OleDropDiagnostic? _oleDiagnostic;
     private Services.WindowResizeBorder? _resizeBorder;
 
     public MainWindow()
     {
+        StartupTiming.Mark("window.constructor.begin");
         InitializeComponent();
+        StartupTiming.Mark("window.xaml.end");
         InitializeAdditionalShortcuts();
         LeftPane.InitializeAutomation();
         RightPane.InitializeAutomation();
         InitializeStatusCenter();
+        StartupTiming.Mark("window.automation-status.end");
         LeftPane.PreviewRequested += (_, _) => { Activate(true); SetPreviewVisible(true); };
         RightPane.PreviewRequested += (_, _) => { Activate(false); SetPreviewVisible(true); };
+        StartupTiming.Mark("window.titlebar.begin");
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
-            presenter.IsResizable = true;
-            presenter.SetBorderAndTitleBar(true, true);
+            // Avoid requesting a native window style update when it already matches.
+            if (!presenter.IsResizable)
+            {
+                presenter.IsResizable = true;
+                StartupTiming.Mark("window.titlebar.resizable.applied");
+            }
+            StartupTiming.Mark("window.titlebar.resizable.end");
+            if (!presenter.HasBorder || !presenter.HasTitleBar)
+            {
+                presenter.SetBorderAndTitleBar(true, true);
+                StartupTiming.Mark("window.titlebar.border.applied");
+            }
         }
-        // Extend the app background into the caption, retaining native caption
-        // buttons and the resizable window frame. Only this row is draggable.
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-        var caption = AppWindow.TitleBar;
-        caption.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
-        caption.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
-        caption.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
-        caption.ButtonForegroundColor = Microsoft.UI.Colors.White;
-        caption.ButtonInactiveForegroundColor = Microsoft.UI.Colors.Gray;
-        caption.ButtonHoverBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(255, 55, 55, 55);
-        caption.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
-        caption.ButtonPressedBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(255, 70, 70, 70);
-        caption.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
+        StartupTiming.Mark("window.titlebar.presenter.end");
+        if (UseCustomTitleBar)
+        {
+            // Extend the app background into the caption, retaining native caption
+            // buttons and the resizable window frame. Only this row is draggable.
+            ExtendsContentIntoTitleBar = true;
+            StartupTiming.Mark("window.titlebar.extend.end");
+            SetTitleBar(AppTitleBar);
+            StartupTiming.Mark("window.titlebar.drag-region.end");
+            var caption = AppWindow.TitleBar;
+            if (caption.PreferredHeightOption != Microsoft.UI.Windowing.TitleBarHeightOption.Standard)
+            {
+                caption.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
+                StartupTiming.Mark("window.titlebar.height.applied");
+            }
+            StartupTiming.Mark("window.titlebar.height.end");
+            caption.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+            caption.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+            caption.ButtonForegroundColor = Microsoft.UI.Colors.White;
+            caption.ButtonInactiveForegroundColor = Microsoft.UI.Colors.Gray;
+            caption.ButtonHoverBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(255, 55, 55, 55);
+            caption.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
+            caption.ButtonPressedBackgroundColor = Microsoft.UI.ColorHelper.FromArgb(255, 70, 70, 70);
+            caption.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
+        }
+        else
+        {
+            // WinUI's default native title bar is already enabled. Do not request a style update.
+            AppTitleBar.Visibility = Visibility.Collapsed;
+            StartupTiming.Mark("window.titlebar.native-test");
+            ApplyNativeTitleBarColors();
+        }
+        StartupTiming.Mark("window.titlebar.end");
         LeftPane.FavoriteRequested += (_, path) => SharedTree.AddFavoritePath(path);
         SharedTree.AddLocationCommands = (menu, path) => ActivePane.AddSidebarCommands(menu, path);
         RightPane.FavoriteRequested += (_, path) => SharedTree.AddFavoritePath(path);
         LeftPane.TabsChanged += (_, _) => SaveSession();
         RightPane.TabsChanged += (_, _) => SaveSession();
         Title = "DirTrail";
+        StartupTiming.Mark("window.icon.begin");
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "DirTrail.ico"));
+        StartupTiming.Mark("window.icon.end");
         LeftPane.AddressCommandHandler = input => HandleAddressCommandAsync(LeftPane, input);
         RightPane.AddressCommandHandler = input => HandleAddressCommandAsync(RightPane, input);
         LeftPane.OtherPane = RightPane;
         RightPane.OtherPane = LeftPane;
+        void FirstLoading(FrameworkElement sender, object args)
+        {
+            WindowRoot.Loading -= FirstLoading;
+            StartupTiming.Mark("window.loading.first");
+        }
+        void FirstLayoutUpdated(object? sender, object args)
+        {
+            WindowRoot.LayoutUpdated -= FirstLayoutUpdated;
+            StartupTiming.Mark("window.layout-updated.first");
+        }
+        WindowRoot.Loading += FirstLoading;
+        WindowRoot.LayoutUpdated += FirstLayoutUpdated;
         WindowRoot.Loaded += Startup_Loaded;
         AppWindow.Closing += Window_Closing;
         WindowRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(Window_PointerPressed), true);
@@ -63,11 +112,13 @@ public sealed partial class MainWindow : Window
             e.FocusState.ToString(), e.InputDevice.ToString());
         SharedTree.RecycleBinRequested += RecycleBin_Requested;
         SharedTree.IsRecycleBinOpen = () => ActivePane.IsRecycleBinOpen;
+        StartupTiming.Mark("window.native-hooks.begin");
         LeftPane.OwnerWindowHandle = RightPane.OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _sessionEndMonitor = new Services.SessionEndMonitor(LeftPane.OwnerWindowHandle, OnSessionEnd);
         _resizeBorder = new Services.WindowResizeBorder(LeftPane.OwnerWindowHandle);
         _resizeBorder.DevicesChanged = () => DispatcherQueue.TryEnqueue(() => SharedTree.NotifyDrivesChanged());
         _resizeBorder.MinimizedSizeChanged = ObserveRestoreSize;
+        StartupTiming.Mark("window.native-hooks.end");
         LeftPane.FilesCopied += RefreshCopiedLocation;
         RightPane.FilesCopied += RefreshCopiedLocation;
         LeftPane.RevealInTreeRequested += (_, _) => RevealPaneInTree(true);
@@ -84,11 +135,35 @@ public sealed partial class MainWindow : Window
         RightPane.LocationVisited += (_, path) => RecordLocationVisit(path);
         LeftPane.CommandStateChanged += (_, _) => QueueCommandUpdate();
         RightPane.CommandStateChanged += (_, _) => QueueCommandUpdate();
+        StartupTiming.Mark("window.clipboard.begin");
         Clipboard.ContentChanged += Clipboard_Changed;
         Services.CutSelection.Changed += RefreshCutAppearance;
         RefreshClipboardState();
+        StartupTiming.Mark("window.clipboard.end");
         Activate(true);
+        StartupTiming.Mark("window.constructor.end");
     }
+
+    // Keep the native caption and caption buttons; change only its colors via DWM.
+    private void ApplyNativeTitleBarColors()
+    {
+        const uint DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        const uint DWMWA_CAPTION_COLOR = 35;
+        const uint DWMWA_TEXT_COLOR = 36;
+        StartupTiming.Mark("window.titlebar.native-colors.begin");
+        IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        uint dark = 1, black = 0x000000, white = 0x00FFFFFF;
+        int darkResult = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(uint));
+        int backgroundResult = DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref black, sizeof(uint));
+        int textResult = DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref white, sizeof(uint));
+        StartupTiming.Mark("window.titlebar.native-colors.end");
+        // A rejected color attribute must not prevent the window from opening.
+        if (darkResult < 0 || backgroundResult < 0 || textResult < 0)
+            Services.AppLog.Write("titlebar", $"DWM colors: dark=0x{darkResult:X8} background=0x{backgroundResult:X8} text=0x{textResult:X8}");
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, uint attribute, ref uint value, uint attributeSize);
 
     // Diagnostic only: identify the actual focused control and its visual ancestry.
     private string DescribeFocusElement(object? element)

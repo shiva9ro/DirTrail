@@ -91,7 +91,7 @@ try {
         Install-MissingX64Runtime $windowsRuntime @('--quiet') {
             @(
                 Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime.2' -PackageTypeFilter Framework |
-                    Where-Object { $_.Architecture -eq 'X64' -and [version]$_.Version -ge [version]'2.5.1.0' }
+                    Where-Object { $_.Architecture -eq 'X64' -and [version]$_.Version -ge [version]'2.7.2.0' }
             ).Count -gt 0
         }
         Install-MissingX64Runtime $dotnetRuntime @('/install', '/quiet', '/norestart') {

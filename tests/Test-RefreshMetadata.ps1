@@ -29,14 +29,32 @@ namespace DirTrail.Views {
     using System.Collections.Generic;
     using System.Linq;
     using DirTrail.Models;
+    using DirTrail.Services;
     public sealed partial class FilePane {
-        private readonly ObservableCollection<FileItem> _items = new();
+        private readonly BulkObservableCollection<FileItem> _items = new();
         private string _sortColumn = "Name";
         private readonly FakeList FileList = new();
         private sealed class FakeList { public object? ItemsSource { get; set; } }
         private void ApplySort() => UpdateDateGroups();
         private void SaveFolderViewSettings() { }
         public static void RunChecks() {
+            var rows = new BulkObservableCollection<object>();
+            var restored = Enumerable.Range(0, 100_000).Select(_ => new object()).ToArray();
+            int listNotices = 0, listResets = 0;
+            rows.CollectionChanged += (_, e) => { listNotices++; if (e.Action == NotifyCollectionChangedAction.Reset) listResets++; };
+            if (CollectionReconciler.ApplyRows(rows, Array.Empty<object>()) || listNotices != 0)
+                throw new Exception("Empty refresh emitted notifications");
+            if (!CollectionReconciler.ApplyRows(rows, restored) || listNotices != 1 || listResets != 1 || !rows.SequenceEqual(restored))
+                throw new Exception("100,000-row restore must populate the empty list in one reset");
+            if (CollectionReconciler.ApplyRows(rows, restored) || listNotices != 1)
+                throw new Exception("Unchanged nonempty refresh must not notify");
+            var first = restored[0];
+            restored[restored.Length - 1] = new object();
+            if (CollectionReconciler.ApplyRows(rows, restored) || listResets != 1 || listNotices != 3 ||
+                !ReferenceEquals(rows[0], first) || !rows.SequenceEqual(restored))
+                throw new Exception("Nonempty refresh must preserve existing rows and use incremental notifications");
+            Console.WriteLine("PASS: 100,000-row empty restore uses one Reset; nonempty refresh stays incremental.");
+
             var today = DateTime.Today;
             var a = new FileItem { Name="a.zip", FullPath=@"C:\a.zip", Created=today, Modified=today, Size=1 };
             var b = new FileItem { Name="b.txt", FullPath=@"C:\b.txt", Created=today, Modified=today, Size=2 };
@@ -92,6 +110,18 @@ namespace DirTrail.Views {
             if (rowChanges != beforeSort + 1 || resets != 1 || unchangedNotices != 0)
                 throw new Exception("Unchanged sort must not notify groups.");
             Console.WriteLine("PASS: incremental metadata and row changes, stable groups/view, and one reset per explicitly reordered group.");
+
+            // Suspend releases backing rows but can leave old grouped rows.
+            pane._items.Clear();
+            var restoredRow = new FileItem { Name="restored.txt", FullPath=@"C:\restored.txt", Created=today };
+            bool rebuiltEmptyRows = CollectionReconciler.ApplyRows(pane._items, new[]{restoredRow});
+            int beforeRestore = rowChanges;
+            pane.UpdateDateGroups(replaceSortedGroupRows: rebuiltEmptyRows);
+            if (!rebuiltEmptyRows || rowChanges != beforeRestore + 1 ||
+                !ReferenceEquals(group,pane._dateGroups.Single()) || !ReferenceEquals(group.Single(),restoredRow) ||
+                !ReferenceEquals(view,pane.FileList.ItemsSource))
+                throw new Exception("Restored grouped rows must be replaced in bulk without replacing the group or view.");
+            Console.WriteLine("PASS: grouped restore bulk-replaces old rows and preserves the group/view.");
         }
     }
 }

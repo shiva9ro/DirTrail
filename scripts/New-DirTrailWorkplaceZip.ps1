@@ -40,9 +40,9 @@ foreach ($runtime in $windowsRuntime, $dotnetRuntime) {
         throw "Microsoft signature verification failed: $($runtime.Name)"
     }
 }
-if ($windowsRuntime.VersionInfo.ProductVersion -notmatch '^2\.5(?:\.|$)' -or
+if ($windowsRuntime.VersionInfo.ProductVersion -notmatch '^2\.7\.2(?:\.|$)' -or
     $dotnetRuntime.VersionInfo.ProductVersion -notmatch '^11\.0\.0(?:\.|$)') {
-    throw 'Runtime installers must match Windows App Runtime 2.5 and .NET Runtime 11.0.0.'
+    throw 'Runtime installers must match Windows App Runtime 2.7.2 and .NET Runtime 11.0.0.'
 }
 
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)

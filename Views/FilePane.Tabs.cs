@@ -53,10 +53,27 @@ public sealed partial class FilePane
     private void InitializeTabs()
     {
         InitializeTabDrag();
+        // Verify the scoped style as the standard TabView template materializes.
+        // Some template/resource resolution paths may still use the theme default.
+        PaneTabs.Loading += (_, _) => DisableTabStripTransitions("loading");
+        PaneTabs.Loaded += (_, _) => DisableTabStripTransitions("loaded");
         _activeTab = new TabViewItem { Header = UiText.Get("Folder"), IsClosable = false, Tag = new PaneTabState { History = _history } };
         PaneTabs.TabItems.Add(_activeTab);
         ConfigureTabMenu(_activeTab);
         SetTabSelection(_activeTab);
+    }
+    private void DisableTabStripTransitions(string stage)
+    {
+        if (VisualChild<Microsoft.UI.Xaml.Controls.Primitives.TabViewListView>(PaneTabs) is not { } tabStrip)
+        {
+            StartupTiming.Mark($"window.tab-transitions.{Name}.{stage}.not-found");
+            return;
+        }
+        int before = tabStrip.ItemContainerTransitions?.Count ?? 0;
+        if (before != 0)
+            tabStrip.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
+        int after = tabStrip.ItemContainerTransitions?.Count ?? 0;
+        StartupTiming.Mark($"window.tab-transitions.{Name}.{stage}.{before}-to-{after}");
     }
     private void SetTabSelection(TabViewItem tab)
     {
@@ -117,8 +134,8 @@ public sealed partial class FilePane
             _recycleItems = next.Path == RecyclePath ? next.Items ?? Array.Empty<FileItem>() : Array.Empty<FileItem>();
             _currentPath = next.RestorePending ? "" : next.CommittedPath.Length > 0 ? next.CommittedPath : next.Path;
             _pendingStartupPath = next.RestorePending ? next.Path : null;
-            LocationWarningBanner.IsOpen = false;
-            LocationRetryButton.IsEnabled = true;
+            CloseLocationWarning();
+            SetLocationRetryEnabled(true);
             FilesOnly = next.FilesOnly; ShowHidden = next.Hidden; ShowSystem = next.System;
             GroupByCreated = next.Path != RecyclePath && (next.DateGrouping ?? DownloadDateGroups.IsDownloads(next.Path));
             RestoreColumnWidths(next.Columns); RestoreVisibleColumns(next.VisibleColumns);

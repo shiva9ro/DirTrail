@@ -36,7 +36,7 @@ Use the [release checklist](release-testing.md) to verify install and startup on
 ./scripts/New-DirTrailWorkplaceZip.ps1 -BundlePath '<signed bundle>' -RuntimeDirectory '<runtime installer folder>'
 ```
 
-Supply `WindowsAppRuntimeInstall-x64.exe` (2.5 series) and `dotnet-runtime-11.0.0-win-x64.exe`. The script checks the signature, versions, and x64 support before writing the ZIP to `artifacts`. Users extract the archive, finish pending DirTrail operations, and double-click `Install-DirTrail.cmd`. The installer installs missing runtimes and uses `Add-AppxPackage` with the architecture-appropriate dependencies. It may require administrator approval under local policy and keeps the console open on errors. Update the certificate thumbprint in the project and installer when changing the signer.
+Supply `WindowsAppRuntimeInstall-x64.exe` (2.7.2) and `dotnet-runtime-11.0.0-win-x64.exe`. The script checks the signature, versions, and x64 support before writing the ZIP to `artifacts`. Users extract the archive, finish pending DirTrail operations, and double-click `Install-DirTrail.cmd`. The installer installs missing runtimes and uses `Add-AppxPackage` with the architecture-appropriate dependencies. It may require administrator approval under local policy and keeps the console open on errors. Update the certificate thumbprint in the project and installer when changing the signer.
 
 ### Open in DirTrail in Explorer
 

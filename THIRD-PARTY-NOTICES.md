@@ -6,10 +6,10 @@ DirTrail's code and documentation are licensed under the [MIT License](LICENSE) 
 
 ## Windows and .NET
 
-DirTrail uses WinUI 3 and the Windows App SDK. Distribution packages include the original redistribution terms and third-party notices for Microsoft.WindowsAppSDK 2.5.1.
+DirTrail uses WinUI 3 and the Windows App SDK. Distribution packages include the original redistribution terms and third-party notices for Microsoft.WindowsAppSDK 2.7.2.
 
-- [Microsoft Windows App SDK license](licenses/windows-app-sdk-2.5.1/license.txt)
-- [Microsoft Windows App SDK third-party notices](licenses/windows-app-sdk-2.5.1/NOTICE.txt)
+- [Microsoft Windows App SDK license](licenses/windows-app-sdk-2.7.2/license.txt)
+- [Microsoft Windows App SDK third-party notices](licenses/windows-app-sdk-2.7.2/NOTICE.txt)
 - WebView2 SDK 1.0.3719.77 [license](licenses/webview2-1.0.3719.77/LICENSE.txt) and [notices](licenses/webview2-1.0.3719.77/NOTICE.txt)
 - System.Numerics.Tensors 9.0.0 [license](licenses/system-numerics-tensors-9.0.0/LICENSE.TXT) and [notices](licenses/system-numerics-tensors-9.0.0/THIRD-PARTY-NOTICES.TXT)
 

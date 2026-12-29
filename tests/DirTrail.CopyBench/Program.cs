@@ -17,12 +17,13 @@ internal static class Program
                 "[--scenarios local-local,unc-local,local-unc] [--engines dirtrail,shell,robosharp,framework,portable,parcopy] " +
                 "[--compat] [--fresh-unc-source]");
             Console.WriteLine("Defaults: quick, local-local, all six engines.");
+            Console.WriteLine("Operation suite: --operations --root NEW_DIRECTORY --cases copy-small,copy-big,move,delete,recycle --repeats 2");
             Console.WriteLine("Single-file datasets: single-bin-512m, single-bin-4g. Optional engines: copyfile2, range-1, range-8, rclone-serial, rclone-1, rclone-4, rclone-8, rclone-folder, robosharp-j, robosharp-compress.");
             return 0;
         }
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
-        try { return await Run(args, stop.Token); }
+        try { return await (args.Contains("--operations") ? OperationBench.Run(args, stop.Token) : Run(args, stop.Token)); }
         catch (OperationCanceledException) { return 130; }
         catch (Exception ex) { Console.Error.WriteLine(ex.GetBaseException().Message); return 1; }
     }

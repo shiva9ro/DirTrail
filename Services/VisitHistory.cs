@@ -23,13 +23,13 @@ internal sealed class HistoryBranch
 // Stores path strings only. Rendering history never probes local or network folders.
 internal sealed class VisitHistory
 {
-    public const int Capacity = 1000;
+    public const int Capacity = 100;
     public int RetentionLimit { get; set; } = Capacity;
     public Task ClearAsync() => ChangeAsync(copy => { copy.Visits.Clear(); copy.Expansion.Clear(); });
     public Task TrimAsync() => ChangeAsync(copy => {
         int limit = Math.Clamp(RetentionLimit, 100, 10000);
         if (copy.Visits.Count > limit) copy.Visits.RemoveRange(limit, copy.Visits.Count - limit);
-    });
+    }, skipUnchangedTrim: true);
     internal async Task<bool> TrySetRetentionLimitAsync(int limit, int allowedRemovals)
     {
         limit = Math.Clamp(limit, 100, 10000);
@@ -51,6 +51,7 @@ internal sealed class VisitHistory
     private readonly SemaphoreSlim _gate = new(1);
     private Document _data = new();
     private bool _loaded;
+    private bool _needsPersistence;
     public VisitHistory(string file) => _file = file;
     public IReadOnlyList<FolderVisit> Visits => _data.Visits;
     public bool IsHidden(string path) => _data.HiddenPaths.Contains(path, StringComparer.OrdinalIgnoreCase);
@@ -86,6 +87,9 @@ internal sealed class VisitHistory
                 _data = new Document { Visits = visits.Values.OrderByDescending(v => v.LastVisited).Take(10000).ToList(),
                     HiddenPaths = document.HiddenPaths ?? new(),
                     Expansion = new Dictionary<string, bool>(document.Expansion ?? new(), StringComparer.OrdinalIgnoreCase) };
+                // Startup trimming must still persist any repairs performed by LoadAsync.
+                _needsPersistence = document.Visits is null || !_data.Visits.SequenceEqual(document.Visits)
+                    || document.HiddenPaths is null || document.Expansion is null;
             }
             _loaded = true;
         }
@@ -118,7 +122,8 @@ internal sealed class VisitHistory
         foreach (var pair in states) copy.Expansion[pair.Key] = pair.Value;
     });
 
-    private async Task ChangeAsync(Action<Document> change, Func<Document, bool>? canChange = null, Action? onChanged = null)
+    private async Task ChangeAsync(Action<Document> change, Func<Document, bool>? canChange = null, Action? onChanged = null,
+        bool skipUnchangedTrim = false)
     {
         await LoadAsync();
         await _gate.WaitAsync();
@@ -134,6 +139,10 @@ internal sealed class VisitHistory
             foreach (var visit in copy.Visits)
                 for (string? path = visit.Path; path is not null; path = TreeParent(path)) ancestors.Add(path);
             foreach (string key in copy.Expansion.Keys.Where(k => !ancestors.Contains(k)).ToArray()) copy.Expansion.Remove(key);
+            // Trim and obsolete-expansion pruning can only remove entries. Equal
+            // counts therefore mean no changes, unless loading repaired the document.
+            if (skipUnchangedTrim && !_needsPersistence && copy.Visits.Count == _data.Visits.Count
+                && copy.Expansion.Count == _data.Expansion.Count) return;
             string json = JsonSerializer.Serialize(copy);
             await Task.Run(async () =>
             {
@@ -147,6 +156,7 @@ internal sealed class VisitHistory
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
             });
             _data = copy;
+            _needsPersistence = false;
             onChanged?.Invoke();
         }
         finally { _gate.Release(); }

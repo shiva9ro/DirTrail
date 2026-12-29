@@ -141,19 +141,27 @@ public sealed partial class FolderTree : UserControl
 
     public FolderTree()
     {
+        StartupTiming.Mark("window.foldertree.begin");
         InitializeComponent();
+        StartupTiming.Mark("window.foldertree.xaml.end");
         _favorites.AddRange(ReadPaths(FavoritesFile));
         _manualFavoriteOrder = ReadPaths(FavoriteOrderFile).Contains("manual");
         if (!_manualFavoriteOrder) _favorites.Sort(FavoritePathComparer.Instance);
         _networkShares.AddRange(ReadPaths(NetworkFile));
+        StartupTiming.Mark("window.foldertree.paths.end");
         _left = BuildTree(LeftTree);
+        StartupTiming.Mark("window.foldertree.left.end");
         _right = BuildTree(RightTree);
+        StartupTiming.Mark("window.foldertree.right.end");
         _initialized = true;
         InitializeHistory();
+        StartupTiming.Mark("window.foldertree.history.end");
         InitializeSidebarLayout();
+        StartupTiming.Mark("window.foldertree.layout.end");
         Loaded += async (_, _) => { StartPortableWatcher(); _driveTimer.Start(); await RefreshDrivesAsync(); };
         Unloaded += (_, _) => { StopPortableWatcher(); _driveTimer.Stop(); };
         _driveTimer.Tick += async (_, _) => await RefreshDrivesAsync();
+        StartupTiming.Mark("window.foldertree.end");
     }
 
     private int _driveRetries;

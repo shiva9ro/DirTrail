@@ -1,9 +1,6 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Resources;
-using System.Text.Json;
-using System.Threading.Tasks;
 
 namespace DirTrail.Services;
 
@@ -91,20 +88,8 @@ internal static partial class UiText
         ?? throw new InvalidOperationException("Missing UI resource: " + key);
     internal static string Format(string key, params object[] values) => string.Format(CultureInfo.CurrentCulture, Get(key), values);
 
-    internal static async Task InitializeAsync()
+    internal static void Initialize(string preference)
     {
-        string preference = "";
-        string path = Path.Combine(AppDataPaths.DirectoryPath, "settings.json");
-        try
-        {
-            if (File.Exists(path))
-            {
-                using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-                if (document.RootElement.TryGetProperty("UiLanguage", out var value) && value.ValueKind == JsonValueKind.String)
-                    preference = value.GetString() ?? "";
-            }
-        }
-        catch (Exception ex) { AppLog.Write("localization", "Language preference could not be read: " + ex.Message); }
         var systemLanguages = Windows.System.UserProfile.GlobalizationPreferences.Languages;
         Language = Resolve(preference, systemLanguages.Count > 0 ? systemLanguages[0] : CultureInfo.CurrentUICulture.Name);
         // Do not change CurrentCulture: date/number formatting and filesystem behavior remain unchanged.

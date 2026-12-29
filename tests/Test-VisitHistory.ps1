@@ -11,6 +11,8 @@ public static class VisitHistoryChecks
         string file = Path.Combine(directory, "history.json");
         var store = new VisitHistory(file);
         await store.LoadAsync();
+        await store.TrimAsync();
+        Check(!File.Exists(file), "Empty unchanged history must not create a file");
         const string a = @"\\server\share\部門\総務\2026\案件A\資料";
         const string b = @"\\server\share\部門\総務\2026\案件A\提出用";
         const string c = @"\\server\share\部門\総務\2026\案件B\見積";
@@ -33,6 +35,10 @@ public static class VisitHistoryChecks
         var reloaded = new VisitHistory(file);
         await reloaded.LoadAsync();
         Check(reloaded.Visits.Count == 4 && !reloaded.IsExpanded(parent), "Persistence/expansion restore failed");
+        File.SetLastWriteTimeUtc(file, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var beforeTrim = File.GetLastWriteTimeUtc(file);
+        await reloaded.TrimAsync();
+        Check(File.GetLastWriteTimeUtc(file) == beforeTrim, "Unchanged history was rewritten");
         await reloaded.SetExpansionsAsync(new Dictionary<string, bool> { [parent] = true, [a] = false });
         Check(reloaded.IsExpanded(parent) && !reloaded.IsExpanded(a), "Batch expansion state failed");
         await reloaded.RemoveAsync(parent);
@@ -59,9 +65,17 @@ public static class VisitHistoryChecks
         var bounded = new VisitHistory(boundedFile);
         await bounded.LoadAsync();
         await bounded.TrimAsync();
-        Check(bounded.Visits.Count == VisitHistory.Capacity, "Retention bound missing");
+        Check(VisitHistory.Capacity == 100 && bounded.Visits.Count == VisitHistory.Capacity, "Default retention bound missing");
+        Check(JsonSerializer.Deserialize<VisitHistory.Document>(await File.ReadAllTextAsync(boundedFile))!.Visits.Count
+            == VisitHistory.Capacity, "Retention trimming was not persisted");
         Check(Flatten(VisitHistory.Build(bounded.Visits)).Count(n => n.Visit != null) == 100, "Recent display bound missing");
-        Check(Flatten(VisitHistory.Build(bounded.Visits, @"load\10")).Any(n => n.Path == @"C:\load\10"), "Search did not include older stored visits");
+        string customLimitFile = Path.Combine(directory, "custom-limit.json");
+        await File.WriteAllTextAsync(customLimitFile, JsonSerializer.Serialize(many));
+        var customLimit = new VisitHistory(customLimitFile) { RetentionLimit = 1000 };
+        await customLimit.TrimAsync();
+        Check(customLimit.Visits.Count == 1000, "Custom retention limit was not preserved");
+        Check(Flatten(VisitHistory.Build(customLimit.Visits)).Count(n => n.Visit != null) == 100, "Custom retention must not change display limit");
+        Check(Flatten(VisitHistory.Build(customLimit.Visits, @"load\10")).Any(n => n.Path == @"C:\load\10"), "Search did not include older stored visits");
         await reloaded.RemoveManyAsync(new[] { a, b, @"C:\external-only" });
         Check(!reloaded.Visits.Any(v => v.Path.Equals(a, StringComparison.OrdinalIgnoreCase) || v.Path == b), "Batch removal failed");
         var cleaned = new VisitHistory(file);
@@ -70,6 +84,18 @@ public static class VisitHistoryChecks
         Check(cleaned.Visits.Any(v => v.Path == c), "Batch removal changed a sibling");
         await cleaned.RecordAsync(a);
         Check(!cleaned.IsHidden(a) && cleaned.IsHidden(b), "Revisit must restore only the visited location");
+        string repairFile = Path.Combine(directory, "repair.json");
+        var repair = new VisitHistory.Document { Visits = new() { new FolderVisit(@"C:\repair\", DateTimeOffset.UtcNow, 0) } };
+        await File.WriteAllTextAsync(repairFile, JsonSerializer.Serialize(repair));
+        await new VisitHistory(repairFile).TrimAsync();
+        var repaired = JsonSerializer.Deserialize<VisitHistory.Document>(await File.ReadAllTextAsync(repairFile))!;
+        Check(repaired.Visits.Single().Path == @"C:\repair" && repaired.Visits.Single().Count == 1,
+            "Startup trim failed to persist normalization repairs");
+        repaired.Expansion[@"C:\obsolete"] = false;
+        await File.WriteAllTextAsync(repairFile, JsonSerializer.Serialize(repaired));
+        await new VisitHistory(repairFile).TrimAsync();
+        Check(!JsonSerializer.Deserialize<VisitHistory.Document>(await File.ReadAllTextAsync(repairFile))!.Expansion.ContainsKey(@"C:\obsolete"),
+            "Startup trim failed to persist obsolete expansion cleanup");
         Console.WriteLine("PASS: compressed branches, visited ancestors, deep paths, UNC/drive roots, search, deduplication, concurrent writes, persistence, expansion, removal, corruption protection, retention.");
     }
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using DirTrail.Services;
@@ -53,17 +52,36 @@ public sealed partial class MainWindow
         finally
         {
             bool fullScreen = IsFullScreen;
-            AppTitleBar.Visibility = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+            AppTitleBar.Visibility = fullScreen || !UseCustomTitleBar ? Visibility.Collapsed : Visibility.Visible;
             if (_resizeBorder is not null) _resizeBorder.ResizeHitTestEnabled = !fullScreen;
             if (!fullScreen) _windowedPresenter = null;
             _changingFullScreen = false;
         }
     }
 
-    internal async Task PrepareLaunchAsync()
+    internal void PrepareLaunch(StartupPreferences startup, StartupDirectoryRead? leftRead, StartupDirectoryRead? rightRead)
     {
-        try { _preferences = await _preferencesStore.LoadAsync(); _settingsWritable = true; }
-        catch (Exception ex) { ReportError(UiText.Get("SettingsLoadFailed"), ex); }
+        StartupTiming.Mark("placement.settings.begin");
+        _preferences = startup.Preferences;
+        _leftStartupRead = leftRead;
+        _rightStartupRead = rightRead;
+        _settingsWritable = startup.Error is null;
+        if (startup.Error is { } error) ReportError(UiText.Get("SettingsLoadFailed"), error);
+        StartupTiming.Mark("placement.settings.end");
+
+        StartupTiming.Mark("placement.layout.begin");
+        _previewVisible = _preferences.PreviewVisible;
+        _previewWidth = PaneWidthPolicy.RestorePreviewWidth(_preferences.PreviewWidth);
+        _sidebarWidth = double.IsFinite(_preferences.SidebarWidth) ? Math.Clamp(_preferences.SidebarWidth, 140, 600) : 220;
+        _sidebarVisible = _preferences.SidebarVisible;
+        // Select the saved pane while switching is still allowed, then collapse
+        // its counterpart before the first visible layout.
+        bool left = !_preferences.RestoreSession || _preferences.LeftActive;
+        if (left != _leftActive) Activate(left);
+        _dualPane = _preferences.DualPane;
+        ApplyPaneMode();
+        StartupTiming.Mark("placement.layout.end");
+
         var saved = _preferences.RestoreWindow ? _preferences.WindowPlacement : null;
         if (saved is not null && (saved.Width <= 0 || saved.Height <= 0 || !double.IsFinite(saved.Scale) || saved.Scale <= 0)) saved = null;
         var display = saved is null
@@ -89,6 +107,7 @@ public sealed partial class MainWindow
         }
         _placementReady = true;
         AppWindow.Changed += PlacementChanged;
+        StartupTiming.Mark("placement.window.end");
     }
 
     private void PlacementChanged(AppWindow sender, AppWindowChangedEventArgs args)

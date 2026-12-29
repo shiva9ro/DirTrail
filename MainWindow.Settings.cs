@@ -13,6 +13,7 @@ public sealed partial class MainWindow
 {
     private readonly AppPreferencesStore _preferencesStore = new(Path.Combine(AppDataPaths.DirectoryPath, "settings.json"));
     private AppPreferences _preferences = new();
+    private StartupDirectoryRead? _leftStartupRead, _rightStartupRead;
     private bool _startupStarted, _sessionReady, _settingsWritable, _closing, _allowClose;
     private Task _lastSave = Task.CompletedTask;
     private bool _dialogOpen;
@@ -85,8 +86,10 @@ public sealed partial class MainWindow
     {
         if (_startupStarted) return;
         _startupStarted = true;
+        StartupTiming.Mark("loaded.begin");
         WindowRoot.IsHitTestVisible = false;
         LeftPane.IsEnabled = RightPane.IsEnabled = SharedTree.IsEnabled = SharedCommands.IsEnabled = false;
+        bool startupCompleted = false;
         try
         {
             AppLog.Configure(_preferences.LogRetentionDays, _preferences.DetailedLogging);
@@ -107,28 +110,43 @@ public sealed partial class MainWindow
                 await removal;
                 await RefreshZoxideHistoryAsync();
             };
+            StartupTiming.Mark("loaded.history.begin");
             await SharedTree.ConfigureHistoryAsync(_preferences.HistoryLimit);
-            _previewVisible = _preferences.PreviewVisible;
-            _previewWidth = PaneWidthPolicy.RestorePreviewWidth(_preferences.PreviewWidth);
-            _sidebarWidth = double.IsFinite(_preferences.SidebarWidth) ? Math.Clamp(_preferences.SidebarWidth, 140, 600) : 220;
-            _sidebarVisible = _preferences.SidebarVisible;
-            ApplySidebarWidth();
+            StartupTiming.Mark("loaded.history.end");
             SharedTree.ConfigureHome(_preferences.HomeFolders);
-            await Task.WhenAll(LeftPane.InitializeLocationAsync(_preferences.StartPath(true)),
-                RightPane.InitializeLocationAsync(_preferences.StartPath(false)));
+            StartupTiming.Mark("loaded.sidebar.end");
+            async Task InitializePaneAsync(Views.FilePane pane, string path, StartupDirectoryRead? read, string phase)
+            {
+                StartupTiming.Mark(phase + ".begin");
+                try { await pane.InitializeLocationAsync(path, read); }
+                finally
+                {
+                    StartupTiming.Mark(phase + ".prefetch." + (read?.Outcome ?? "skipped"));
+                    StartupTiming.Mark(phase + ".end");
+                }
+            }
+            await Task.WhenAll(InitializePaneAsync(LeftPane, _preferences.StartPath(true), _leftStartupRead, "loaded.left"),
+                InitializePaneAsync(RightPane, _preferences.StartPath(false), _rightStartupRead, "loaded.right"));
+            StartupTiming.Mark("loaded.panes.end");
             if (_closing) return;
             if (_preferences.RestoreSession)
             {
+                StartupTiming.Mark("loaded.tabs.left.begin");
                 await LeftPane.RestoreTabsAsync(_preferences.LeftTabs);
+                StartupTiming.Mark("loaded.tabs.left.end");
                 await RightPane.RestoreTabsAsync(_preferences.RightTabs);
+                StartupTiming.Mark("loaded.tabs.right.end");
             }
+            // Refresh the saved active pane after the folder and tab state is
+            // restored. The layout itself was applied before window activation.
+            StartupTiming.Mark("loaded.active-pane.begin");
             Activate(!_preferences.RestoreSession || _preferences.LeftActive);
-            _dualPane = _preferences.DualPane;
-            ApplyPaneMode();
+            StartupTiming.Mark("loaded.active-pane.end");
 
             _sessionReady = true;
             ApplyFileDialogHotkey(false);
             ApplyExplorerTakeover(false);
+            StartupTiming.Mark("loaded.shell-integration.end");
             if (ShellRegistration.SupportsMenu)
                 _ = Task.Run(() =>
                 {
@@ -136,13 +154,33 @@ public sealed partial class MainWindow
                     catch (Exception ex) { AppLog.Write("zoxide", $"PowerShell executable refresh failed: {ex.GetType().Name}"); }
                 });
             InitializeNativeDrop();
+            StartupTiming.Mark("loaded.drop.end");
             ApplyMenuSettings();
+            StartupTiming.Mark("loaded.menu.end");
             _ = RefreshZoxideHistoryAsync();
+            StartupTiming.Mark("loaded.zoxide-dispatched");
+            startupCompleted = true;
         }
         finally
         {
+            _leftStartupRead?.Dispose(); _leftStartupRead = null;
+            _rightStartupRead?.Dispose(); _rightStartupRead = null;
             WindowRoot.IsHitTestVisible = true;
             LeftPane.IsEnabled = RightPane.IsEnabled = SharedTree.IsEnabled = SharedCommands.IsEnabled = true;
+            StartupTiming.Mark("loaded.ui-enabled");
+            // Disabling the initially focused command bar can move keyboard focus
+            // to the status center. Return it to the active list only on startup
+            // and only while this window remains in the foreground.
+            if (startupCompleted && !_closing && !_background &&
+                StatusCenterButton.FocusState == FocusState.Keyboard &&
+                GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(this))
+            {
+                ActivePane.FocusFileList();
+                // An empty list may require its existing scroll-view focus fallback.
+                if (StatusCenterButton.FocusState != FocusState.Unfocused)
+                    ActivePane.TryFocusFileListRegion();
+            }
+            StartupTiming.CompleteUi(startupCompleted && !_closing);
         }
         if (!_closing && _sessionReady)
         {

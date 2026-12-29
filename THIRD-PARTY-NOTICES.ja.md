@@ -5,10 +5,10 @@
 DirTrail本体のコード・資料は、別途の表示があるものを除き[MIT](LICENSE)です。依存製品のライセンスをMITへ変更するものではありません。
 
 ## Windows / .NET
-WinUI 3とWindows App SDKを利用します。配布物にMicrosoft.WindowsAppSDK 2.5.1の配布条件と第三者表示を原文のまま収録しています。
+WinUI 3とWindows App SDKを利用します。配布物にMicrosoft.WindowsAppSDK 2.7.2の配布条件と第三者表示を原文のまま収録しています。
 
-- [Microsoft Windows App SDK license](licenses/windows-app-sdk-2.5.1/license.txt)
-- [Microsoft Windows App SDK third-party notices](licenses/windows-app-sdk-2.5.1/NOTICE.txt)
+- [Microsoft Windows App SDK license](licenses/windows-app-sdk-2.7.2/license.txt)
+- [Microsoft Windows App SDK third-party notices](licenses/windows-app-sdk-2.7.2/NOTICE.txt)
 - WebView2 SDK 1.0.3719.77の [ライセンス](licenses/webview2-1.0.3719.77/LICENSE.txt) と [第三者表示](licenses/webview2-1.0.3719.77/NOTICE.txt)
 - System.Numerics.Tensors 9.0.0の [ライセンス](licenses/system-numerics-tensors-9.0.0/LICENSE.TXT) と [第三者表示](licenses/system-numerics-tensors-9.0.0/THIRD-PARTY-NOTICES.TXT)
 

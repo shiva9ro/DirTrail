@@ -62,7 +62,7 @@ Visual Studioで作成して動作確認した署名付きMSIXBundleと、Micros
 ./scripts/New-DirTrailWorkplaceZip.ps1 -BundlePath '<署名付きMSIXBundleのパス>' -RuntimeDirectory '<インストーラー2本を置いたフォルダー>'
 ```
 
-必要なファイルは `WindowsAppRuntimeInstall-x64.exe`（2.5系）と `dotnet-runtime-11.0.0-win-x64.exe` です。スクリプトは署名、バージョン、バンドルのx64対応を確認し、`artifacts` に職場向けZIPを作成します。
+必要なファイルは `WindowsAppRuntimeInstall-x64.exe`（2.7.2）と `dotnet-runtime-11.0.0-win-x64.exe` です。スクリプトは署名、バージョン、バンドルのx64対応を確認し、`artifacts` に職場向けZIPを作成します。
 
 利用者はZIPをすべて展開し、DirTrailで実行中の操作を終えてから `Install-DirTrail.cmd` をダブルクリックします。Windows標準のPowerShellで不足するランタイムとDirTrailを導入します。端末のポリシーにより管理者承認が必要です。初回の証明書登録もCMDから実行します。署名証明書を更新する場合は、DirTrail.csprojとInstall-DirTrail.ps1の拇印を更新します。
 

@@ -22,11 +22,13 @@
 
         <Grid x:Name="PlacesPanel" Grid.Row="1">
             <TreeView x:Name="LeftTree" AutomationProperties.AutomationId="Sidebar.Places.Left" AutomationProperties.Name="{loc:Text Key=PlacesExpanded}" SelectionMode="Single" SelectionChanged="Tree_SelectionChanged" ItemInvoked="Tree_ItemInvoked" Expanding="Tree_Expanding" Collapsed="Tree_Collapsed">
+                <TreeView.ItemContainerTransitions><TransitionCollection/></TreeView.ItemContainerTransitions>
                 <TreeView.ItemTemplate>
                     <DataTemplate><Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Loaded="TreeItemContent_Loaded" RightTapped="SidebarItem_RightTapped" ToolTipService.ToolTip="{Binding Content.Path}"><FontIcon Glyph="{Binding Content.IconGlyph}" Foreground="{Binding Content.IconBrush}" FontSize="16" Margin="0,0,10,0"/><TextBlock Grid.Column="1" Text="{Binding Content.DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><Button Grid.Column="2" Visibility="{Binding Content.AddVisibility}" Click="SectionAdd_Click" Width="26" Height="26" Padding="4" Margin="6,0,0,0" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{Binding Content.AddLabel}" AutomationProperties.Name="{Binding Content.AddLabel}"><FontIcon Glyph="&#xE710;" FontSize="12"/></Button></Grid></DataTemplate>
                 </TreeView.ItemTemplate>
             </TreeView>
             <TreeView x:Name="RightTree" AutomationProperties.AutomationId="Sidebar.Places.Right" AutomationProperties.Name="{loc:Text Key=PlacesExpanded}" Visibility="Collapsed" SelectionMode="Single" SelectionChanged="Tree_SelectionChanged" ItemInvoked="Tree_ItemInvoked" Expanding="Tree_Expanding" Collapsed="Tree_Collapsed">
+                <TreeView.ItemContainerTransitions><TransitionCollection/></TreeView.ItemContainerTransitions>
                 <TreeView.ItemTemplate>
                     <DataTemplate><Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Loaded="TreeItemContent_Loaded" RightTapped="SidebarItem_RightTapped" ToolTipService.ToolTip="{Binding Content.Path}"><FontIcon Glyph="{Binding Content.IconGlyph}" Foreground="{Binding Content.IconBrush}" FontSize="16" Margin="0,0,10,0"/><TextBlock Grid.Column="1" Text="{Binding Content.DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><Button Grid.Column="2" Visibility="{Binding Content.AddVisibility}" Click="SectionAdd_Click" Width="26" Height="26" Padding="4" Margin="6,0,0,0" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{Binding Content.AddLabel}" AutomationProperties.Name="{Binding Content.AddLabel}"><FontIcon Glyph="&#xE710;" FontSize="12"/></Button></Grid></DataTemplate>
                 </TreeView.ItemTemplate>
@@ -45,6 +47,7 @@
             <TextBox x:Name="HistorySearch" AutomationProperties.AutomationId="Sidebar.History.Search" Margin="8,0,8,6" PlaceholderText="{loc:Text Key=SearchHistory}" AutomationProperties.Name="{loc:Text Key=SearchVisits}" TextChanged="HistorySearch_TextChanged"/>
             <TextBlock x:Name="HistorySummary" Grid.Row="1" Margin="12,0,8,8" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             <TreeView x:Name="HistoryTree" AutomationProperties.AutomationId="Sidebar.History.Tree" AutomationProperties.Name="{loc:Text Key=History}" Grid.Row="2" SelectionMode="Single" ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto" ItemInvoked="History_ItemInvoked" Expanding="History_Expanding" Collapsed="History_Collapsed">
+                <TreeView.ItemContainerTransitions><TransitionCollection/></TreeView.ItemContainerTransitions>
                 <TreeView.ItemTemplate>
                     <DataTemplate><Grid ColumnDefinitions="Auto,Auto" Background="Transparent" Loaded="TreeItemContent_Loaded" RightTapped="History_RightTapped" ToolTipService.ToolTip="{Binding Content, Converter={StaticResource ItemDescriptionConverter}}"><FontIcon Glyph="&#xE8B7;" DataContextChanged="HistoryIcon_DataContextChanged" FontSize="16" Margin="0,0,8,0"/><TextBlock Grid.Column="1" Text="{Binding Content.Name}"/></Grid></DataTemplate>
                 </TreeView.ItemTemplate>

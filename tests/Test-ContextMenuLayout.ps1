@@ -54,6 +54,7 @@ $warning = @($xaml.SelectNodes("//*[local-name()='InfoBar']") | Where-Object { $
 $errorBar = @($xaml.SelectNodes("//*[local-name()='InfoBar']") | Where-Object { $_.GetAttribute('Name', $ns) -eq 'OperationFailureBanner' })
 if ($warning.Count -ne 1 -or $warning[0].GetAttribute('IsOpen') -ne 'False' -or $warning[0].GetAttribute('Severity') -ne 'Warning' -or $warning[0].GetAttribute('IsClosable') -ne 'False') { throw 'Location warning must start closed, and stay until recovery' }
 if ($errorBar.Count -ne 1 -or $errorBar[0].GetAttribute('Severity') -ne 'Error' -or $warning[0].ParentNode -ne $errorBar[0].ParentNode -or $warning[0].ParentNode.GetAttribute('Grid.Row') -ne '3') { throw 'Warning and operation failure must share the upper notification area' }
+if ($warning[0].GetAttribute('Load', $ns) -ne 'False' -or $errorBar[0].GetAttribute('Load', $ns) -ne 'False') { throw 'Both notification banners must be deferred until first use' }
 $button = @($warning[0].SelectNodes(".//*[local-name()='Button']") | Where-Object { $_.GetAttribute('Name', $ns) -eq 'LocationRetryButton' })
 if ($button.Count -ne 1 -or $button[0].GetAttribute('Click') -ne 'LocationRetry_Click') { throw 'Location warning must offer retry' }
 'PASS: defaults, hidden items, order, duplicate/unknown IDs, shell separation, upper warning and retry'

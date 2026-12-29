@@ -87,7 +87,16 @@
         <StackPanel Grid.Row="0">
         <Grid>
         <TabView x:Name="PaneTabs" Height="44" TabWidthMode="SizeToContent" CanDragTabs="False" CanReorderTabs="False"
-            AddTabButtonClick="Tabs_Add" TabCloseRequested="Tabs_Close" SelectionChanged="Tabs_SelectionChanged"/>
+            AddTabButtonClick="Tabs_Add" TabCloseRequested="Tabs_Close" SelectionChanged="Tabs_SelectionChanged">
+            <TabView.Resources>
+                <!-- Keep the default tab template; suppress only its item-container animations. -->
+                <Style TargetType="primitives:TabViewListView">
+                    <Setter Property="ItemContainerTransitions">
+                        <Setter.Value><TransitionCollection/></Setter.Value>
+                    </Setter>
+                </Style>
+            </TabView.Resources>
+        </TabView>
         <Border x:Name="TabDropMarker" Width="3" Height="36" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{ThemeResource SystemControlHighlightAccentBrush}" Visibility="Collapsed" IsHitTestVisible="False"/>
         </Grid>
         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
@@ -155,13 +164,13 @@
         </Border>
 
         <StackPanel Grid.Row="3">
-            <InfoBar x:Name="OperationFailureBanner" x:FieldModifier="internal" Severity="Error"
+            <InfoBar x:Name="OperationFailureBanner" x:Load="False" Severity="Error"
                      IsOpen="False" IsClosable="True">
                 <InfoBar.ActionButton>
-                    <Button x:Name="OperationFailureDetails" x:FieldModifier="internal" Content="{loc:Text Key=ShowDetails}"/>
+                    <Button x:Name="OperationFailureDetails" AutomationProperties.AutomationId="OperationFailureDetails" Content="{loc:Text Key=ShowDetails}" Click="OperationFailureDetails_Click"/>
                 </InfoBar.ActionButton>
             </InfoBar>
-            <InfoBar x:Name="LocationWarningBanner" Severity="Warning" IsOpen="False" IsClosable="False">
+            <InfoBar x:Name="LocationWarningBanner" x:Load="False" Severity="Warning" IsOpen="False" IsClosable="False">
                 <InfoBar.ActionButton>
                     <Button x:Name="LocationRetryButton" Content="{loc:Text Key=OperationRetry}" ToolTipService.ToolTip="{loc:Text Key=ReconnectTip}" Click="LocationRetry_Click"/>
                 </InfoBar.ActionButton>

@@ -3,11 +3,17 @@ using System.Runtime.InteropServices;
 public static class ShellEngine
 {
     internal static Task Run(string source, string target, CancellationToken token, Action<uint,uint> progress)
+        => RunCore(() => Copy(source, target, token, progress));
+
+    internal static Task RunOperation(string kind, string source, string target, CancellationToken token)
+        => RunCore(() => Copy(source, target, token, (_, _) => { }, kind));
+
+    internal static Task RunCore(Action action)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { Copy(source, target, token, progress); completion.SetResult(); }
+            try { action(); completion.SetResult(); }
             catch (Exception ex) { completion.SetException(ex); }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
@@ -15,7 +21,7 @@ public static class ShellEngine
         return completion.Task;
     }
 
-    private static void Copy(string source, string target, CancellationToken token, Action<uint,uint> progress)
+    private static void Copy(string source, string target, CancellationToken token, Action<uint,uint> progress, string kind = "legacy")
     {
         Marshal.ThrowExceptionForHR(OleInitialize(IntPtr.Zero));
         IFileOperation? operation = null;
@@ -28,7 +34,7 @@ public static class ShellEngine
             operation = (IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(
                 new Guid("3AD05575-8857-4850-9277-11B85BDB8E09"), true)!)!;
             operation.SetOwnerWindow(IntPtr.Zero);
-            operation.SetOperationFlags(0x0004);
+            operation.SetOperationFlags(kind == "legacy" ? 0x0004u : 0x0614u | (kind == "recycle" ? 0x00080000u : 0u));
             var callbacks = new Sink(token, progress);
             sink = Marshal.GetComInterfaceForObject(callbacks, typeof(ICopyProgress));
             operation.Advise(sink, out uint registration);
@@ -39,14 +45,16 @@ public static class ShellEngine
             {
                 token.ThrowIfCancellationRequested();
                 try { items.Add(CreateItem(path)); }
-                catch (Exception ex) when (File.Exists(path) &&
+                catch (Exception ex) when (kind == "legacy" && File.Exists(path) &&
                     ex.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070003) or unchecked((int)0x800700CE))
                 {
                     fallback.Add((path, Path.Combine(target, Path.GetFileName(path))));
                 }
             }
             foreach (IntPtr item in items.Skip(1))
-                operation.CopyItem(item, folder, null, IntPtr.Zero);
+                if (kind == "move") operation.MoveItem(item, folder, null, IntPtr.Zero);
+                else if (kind is "delete" or "recycle") operation.DeleteItem(item, IntPtr.Zero);
+                else operation.CopyItem(item, folder, null, IntPtr.Zero);
             if (items.Count > 1)
             {
                 token.ThrowIfCancellationRequested();
@@ -87,12 +95,12 @@ public static class ShellEngine
         public int PreRenameItem(uint f, IntPtr i, string n) => Check();
         public int PostRenameItem(uint f, IntPtr i, string n, int hr, IntPtr c) => 0;
         public int PreMoveItem(uint f, IntPtr i, IntPtr d, string n) => Check();
-        public int PostMoveItem(uint f, IntPtr i, IntPtr d, string n, int hr, IntPtr c) => 0;
+        public int PostMoveItem(uint f, IntPtr i, IntPtr d, string n, int hr, IntPtr c) { if (hr < 0) Error = hr; return Check(); }
         public int PreCopyItem(uint f, IntPtr i, IntPtr d, string n) => Check();
         public int PostCopyItem(uint f, IntPtr i, IntPtr d, string n, int hr, IntPtr c)
         { if (hr < 0) Error = hr; return Check(); }
         public int PreDeleteItem(uint f, IntPtr i) => Check();
-        public int PostDeleteItem(uint f, IntPtr i, int hr, IntPtr c) => 0;
+        public int PostDeleteItem(uint f, IntPtr i, int hr, IntPtr c) { if (hr < 0) Error = hr; return Check(); }
         public int PreNewItem(uint f, IntPtr d, string n) => Check();
         public int PostNewItem(uint f, IntPtr d, string n, string t, uint a, int hr, IntPtr c) => 0;
         public int UpdateProgress(uint total, uint done) { progress(done, total); return Check(); }

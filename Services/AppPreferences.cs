@@ -15,7 +15,7 @@ internal sealed record AppPreferences
     // Only profiles that cannot register with Windows use this local capture preference.
     public bool ExplorerTakeoverEnabled { get; init; }
     public bool RecordHistory { get; init; } = true;
-    public int HistoryLimit { get; init; } = 1000;
+    public int HistoryLimit { get; init; } = 100;
     public string HistoryExcludedPaths { get; init; } = "";
     public bool RememberFolderViews { get; init; } = true;
     public bool ShowFileExtensions { get; init; } = true;
@@ -76,17 +76,59 @@ internal sealed record AppPreferences
     }
 }
 
+internal sealed record StartupPreferences(AppPreferences Preferences, string LanguagePreference,
+    Exception? Error = null, Exception? LanguageError = null);
+
 internal sealed class AppPreferencesStore
 {
     private readonly string _file;
     private readonly SemaphoreSlim _gate = new(1);
     public AppPreferencesStore(string file) => _file = file;
-    public async Task<AppPreferences> LoadAsync()
+    private async Task<string?> ReadAsync()
+        => File.Exists(_file) ? await File.ReadAllTextAsync(_file).ConfigureAwait(false) : null;
+
+    private static AppPreferences Deserialize(string? text)
     {
-        if (!File.Exists(_file)) return new();
-        return JsonSerializer.Deserialize<AppPreferences>(await File.ReadAllTextAsync(_file))
+        if (text is null) return new();
+        return JsonSerializer.Deserialize<AppPreferences>(text)
             ?? throw new InvalidDataException("設定ファイルを読み取れません。");
     }
+
+    public async Task<AppPreferences> LoadAsync() => Deserialize(await ReadAsync());
+
+    internal async Task<StartupPreferences> LoadForStartupAsync()
+    {
+        string? text = null;
+        try
+        {
+            text = await ReadAsync().ConfigureAwait(false);
+            var preferences = Deserialize(text);
+            return new(preferences, preferences.UiLanguage ?? "");
+        }
+        catch (Exception error)
+        {
+            // Keep an explicit language even when another setting is invalid.
+            // Only the exceptional path parses the already-read JSON again.
+            string language = "";
+            Exception? languageError = error;
+            if (text is not null)
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(text);
+                    if (document.RootElement.TryGetProperty("UiLanguage", out var value)
+                        && value.ValueKind == JsonValueKind.String)
+                        language = value.GetString() ?? "";
+                    languageError = null;
+                }
+                catch (Exception ex) { languageError = ex; }
+            }
+            // Preserve the previous fallback retention limit after a failed settings
+            // read. A corrupt profile is not a new profile.
+            return new(new AppPreferences { HistoryLimit = 1000 }, language, error, languageError);
+        }
+    }
+
     public async Task SaveAsync(AppPreferences settings)
     {
         await _gate.WaitAsync();

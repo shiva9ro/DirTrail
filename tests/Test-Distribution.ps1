@@ -68,7 +68,8 @@ function Test-StoreBundle([string]$Path) {
                     if ($app.Id -ne 'App' -or $app.Executable -ne 'DirTrail.exe') {
                         throw "Unexpected application entry point for $architecture."
                     }
-                    if ($appManifest.Package.Dependencies.PackageDependency.Name -notcontains 'Microsoft.WindowsAppRuntime.2' -or
+                    $windowsRuntime = @($appManifest.Package.Dependencies.PackageDependency | Where-Object Name -eq 'Microsoft.WindowsAppRuntime.2')
+                    if ($windowsRuntime.Count -ne 1 -or [version]$windowsRuntime[0].MinVersion -lt [version]'2.7.2.0' -or
                         $package.GetEntry('Microsoft.UI.Xaml.dll')) {
                         throw "Unexpected Windows App Runtime configuration for $architecture."
                     }
@@ -90,7 +91,7 @@ function Test-StoreBundle([string]$Path) {
                         'PdfOxide.dll', 'OfficeOxide.dll', 'Cleanup-FolderLauncher.ps1', 'Assets/DirTrail-Manual.html',
                         'LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.ja.md',
                         'licenses/dotnet-runtime/LICENSE.TXT', 'licenses/dotnet-runtime/THIRD-PARTY-NOTICES.TXT',
-                        'licenses/windows-app-sdk-2.5.1/license.txt', 'licenses/windows-app-sdk-2.5.1/NOTICE.txt',
+                        'licenses/windows-app-sdk-2.7.2/license.txt', 'licenses/windows-app-sdk-2.7.2/NOTICE.txt',
                         'licenses/webview2-1.0.3719.77/LICENSE.txt', 'licenses/webview2-1.0.3719.77/NOTICE.txt',
                         'licenses/system-numerics-tensors-9.0.0/LICENSE.TXT', 'licenses/system-numerics-tensors-9.0.0/THIRD-PARTY-NOTICES.TXT',
                         'licenses/files-mit/LICENSE', 'licenses/waydir/LICENSE', 'licenses/edenexplorer/LICENSE',

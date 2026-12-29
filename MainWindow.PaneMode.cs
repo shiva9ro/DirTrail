@@ -1,6 +1,7 @@
 using System;
 using DirTrail.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -46,8 +47,9 @@ public sealed partial class MainWindow
         RightPane.OtherPane = _dualPane ? LeftPane : null;
         LeftPane.SetClosePaneButton(_dualPane, UiText.Get("CloseLeftPane"));
         RightPane.SetClosePaneButton(_dualPane, UiText.Get("CloseRightPane"));
-        PaneModeCommand.Label = _dualPane ? DirTrail.Services.UiText.Get("OnePane") : DirTrail.Services.UiText.Get("TwoPanes");
-        ToolTipService.SetToolTip(PaneModeCommand, PaneModeCommand.Label + " (Ctrl+Shift+S)");
+        string paneModeName = _dualPane ? DirTrail.Services.UiText.Get("OnePane") : DirTrail.Services.UiText.Get("TwoPanes");
+        AutomationProperties.SetName(PaneModeCommand, paneModeName);
+        ToolTipService.SetToolTip(PaneModeCommand, paneModeName + " (Ctrl+Shift+S)");
 
         CompareCommand.IsEnabled = _dualPane;
         ApplySidebarWidth();

@@ -29,8 +29,8 @@ public sealed partial class MainWindow
     private ScrollViewer? _statusScroll;
     private void InitializeStatusCenter()
     {
-        LeftPane.OperationFailureDetails.Click += (_, _) => OpenFailureDetails(LeftPane);
-        RightPane.OperationFailureDetails.Click += (_, _) => OpenFailureDetails(RightPane);
+        LeftPane.OperationFailureDetailsRequested += (_, _) => OpenFailureDetails(LeftPane);
+        RightPane.OperationFailureDetailsRequested += (_, _) => OpenFailureDetails(RightPane);
         _statusTimer.Tick += (_, _) => RefreshStatusCenter();
         _statusHighlightTimer.Tick += (_, _) => ClearStatusHighlight();
         _statusTimer.Start();
@@ -57,8 +57,9 @@ public sealed partial class MainWindow
 
     private void OpenFailureDetails(FilePane pane)
     {
-        pane.OperationFailureBanner.IsOpen = false;
-        OpenStatusCenter(pane.OperationFailureBanner.Tag is Guid id ? id : null);
+        if (pane.ExistingOperationFailureBanner is not { } notice) return;
+        notice.IsOpen = false;
+        OpenStatusCenter(notice.Tag is Guid id ? id : null);
     }
 
     private void OpenStatusCenter(Guid? operationId = null)
@@ -121,7 +122,7 @@ public sealed partial class MainWindow
               string.Equals(pane.CurrentPath, operation.Destination, StringComparison.OrdinalIgnoreCase)));
         var otherPane = ReferenceEquals(ActivePane, LeftPane) ? RightPane : LeftPane;
         var pane = Matches(ActivePane) || !Matches(otherPane) ? ActivePane : otherPane;
-        var notice = pane.OperationFailureBanner;
+        var notice = pane.EnsureOperationFailureBanner();
         notice.Tag = operation.Id;
         var title = UiText.OperationLabel(operation.Title);
         notice.Title = operation.HasFailureHeadline ? title
@@ -215,9 +216,9 @@ public sealed partial class MainWindow
         _lastOperations = items;
         foreach (var failure in newFailures.Reverse()) ShowOperationFailure(failure);
         foreach (var pane in new[] { LeftPane, RightPane })
-            if (pane.OperationFailureBanner.IsOpen && pane.OperationFailureBanner.Tag is Guid id &&
+            if (pane.ExistingOperationFailureBanner is { IsOpen: true, Tag: Guid id } notice &&
                 !items.Any(item => item.Id == id && item.HasUnreviewedProblems))
-                pane.OperationFailureBanner.IsOpen = false;
+                notice.IsOpen = false;
         int waiting = items.Count(item => item.State == "待機中");
         int confirmation = items.Count(item => item.Prompt is not null);
         var active = items.Where(item => item.Active && item.State != "待機中" && item.Prompt is null).ToArray();

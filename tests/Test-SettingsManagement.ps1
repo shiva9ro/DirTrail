@@ -22,6 +22,39 @@ var store = new AppPreferencesStore(Path.Combine(root,"settings.json"));
 var defaults = await store.LoadAsync();
 Check(defaults.LeaveAppRunning,"Background default");
 Check(defaults.SidebarVisible,"Sidebar default shown");
+Check(defaults.HistoryLimit == 100 && defaults.HistoryLimit == VisitHistory.Capacity, "Default history retention must be 100");
+var missingStartup = await store.LoadForStartupAsync();
+Check(missingStartup.Error is null && missingStartup.LanguageError is null &&
+    missingStartup.LanguagePreference == "" && missingStartup.Preferences.RestoreSession && missingStartup.Preferences.DualPane &&
+    missingStartup.Preferences.HistoryLimit == 100,
+    "Missing startup settings use writable defaults");
+var startupPath = Path.Combine(root,"startup-settings.json");
+var startupStore = new AppPreferencesStore(startupPath);
+foreach (var language in new[] { "", "ja", "en" }) {
+    await startupStore.SaveAsync(defaults with { UiLanguage = language, DualPane = false, SidebarWidth = 280, HistoryLimit = 1000 });
+    var startup = await startupStore.LoadForStartupAsync();
+    Check(startup.Error is null && startup.LanguageError is null && startup.LanguagePreference == language &&
+        startup.Preferences.UiLanguage == language && !startup.Preferences.DualPane && startup.Preferences.SidebarWidth == 280 &&
+        startup.Preferences.HistoryLimit == 1000,
+        "Startup settings and language roundtrip");
+}
+var invalidSetting = "{\"UiLanguage\":\"en\",\"DualPane\":123}";
+File.WriteAllText(startupPath,invalidSetting);
+var recovered = await startupStore.LoadForStartupAsync();
+Check(recovered.Error is not null && recovered.LanguageError is null && recovered.LanguagePreference == "en" &&
+    recovered.Preferences.DualPane && recovered.Preferences.HistoryLimit == 1000 && File.ReadAllText(startupPath) == invalidSetting,
+    "Invalid setting preserves valid language and leaves file untouched");
+foreach (var invalidJson in new[] { "{", "null" }) {
+    File.WriteAllText(startupPath,invalidJson);
+    var broken = await startupStore.LoadForStartupAsync();
+    Check(broken.Error is not null && broken.LanguageError is not null && broken.LanguagePreference == "" &&
+        broken.Preferences.DualPane && File.ReadAllText(startupPath) == invalidJson,
+        "Malformed or null startup settings preserve file and use defaults");
+}
+File.WriteAllText(startupPath,"{\"UiLanguage\":123}");
+var invalidLanguage = await startupStore.LoadForStartupAsync();
+Check(invalidLanguage.Error is not null && invalidLanguage.LanguageError is null && invalidLanguage.LanguagePreference == "",
+    "Invalid language setting uses system language and reports settings failure");
 var legacySidebarPath = Path.Combine(root,"legacy-sidebar.json");
 File.WriteAllText(legacySidebarPath,"{\"SidebarWidth\":280}");
 var legacySidebar = await new AppPreferencesStore(legacySidebarPath).LoadAsync();
